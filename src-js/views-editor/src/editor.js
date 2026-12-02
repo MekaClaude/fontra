@@ -9,7 +9,10 @@ import {
   registerAction,
   registerActionCallbacks,
 } from "@fontra/core/actions.js";
-import { applicationSettingsController } from "@fontra/core/application-settings.js";
+import {
+  applicationSettings,
+  applicationSettingsController,
+} from "@fontra/core/application-settings.js";
 import { Backend } from "@fontra/core/backend-api.js";
 import { CanvasController } from "@fontra/core/canvas-controller.js";
 import { recordChanges } from "@fontra/core/change-recorder.js";
@@ -75,7 +78,7 @@ import "@fontra/web-components/inline-svg.js";
 import { MenuItemDivider, showMenu } from "@fontra/web-components/menu-panel.js";
 import { dialog, dialogSetup, message } from "@fontra/web-components/modal-dialog.js";
 import { registerQuickMenuAction } from "./quick-menu.js";
-import { parsePluginBasePath } from "@fontra/web-components/plugin-manager.js";
+import { parsePluginBasePath } from "@fontra/core/plugins.js";
 import { BrushToolAdvanced } from "./edit-tools-brush-advanced.js";
 import { CJKDesignFrame } from "./cjk-design-frame.js";
 import { CurveTrajectoryTool } from "./edit-tools-curve-trajectory.js";
@@ -839,13 +842,13 @@ export class EditorController extends ViewController {
 
   // Enable the plug-ins that are built into the application.
   //
-  // The plug-in list lives in the browser's local storage, so a fresh
-  // installation starts out with none of them — the editor looks like plain
-  // Fontra, and the panels that ship with it are nowhere to be seen. The
-  // server knows which plug-ins are bundled, so ask it, once, on the first
-  // run. After that the list belongs to the user: plug-ins they remove stay
-  // removed.
-  async _enableBundledPlugins(observablePlugins) {
+  // The plug-in list lives in the application settings (and hence in the
+  // browser's local storage), so a fresh installation starts out with none
+  // of them — the editor looks like plain Fontra, and the panels that ship
+  // with it are nowhere to be seen. The server knows which plug-ins are
+  // bundled, so ask it, once, on the first run. After that the list belongs
+  // to the user: plug-ins they remove stay removed.
+  async _enableBundledPlugins() {
     const seedKey = "fontra.plugins.bundledEnabled";
     try {
       if (localStorage.getItem(seedKey)) {
@@ -858,9 +861,10 @@ export class EditorController extends ViewController {
       const info = await response.json();
       const bundled = (info.plugins || []).map((plugin) => ({
         address: plugin.address,
+        types: ["editor"],
       }));
-      if (bundled.length && !observablePlugins.model.plugins.length) {
-        observablePlugins.setItem("plugins", bundled);
+      if (bundled.length && !applicationSettings.plugins.length) {
+        applicationSettings.plugins = bundled;
       }
       localStorage.setItem(seedKey, "1");
     } catch (e) {
@@ -869,11 +873,7 @@ export class EditorController extends ViewController {
   }
 
   async initPlugins() {
-    const observablePlugins = new ObservableController({
-      plugins: [],
-    });
-    observablePlugins.synchronizeWithLocalStorage("fontra.plugins");
-    await this._enableBundledPlugins(observablePlugins);
+    await this._enableBundledPlugins();
     // Give plugins access to the action system (enumerate, title, execute,
     // register). Plugins can't import @fontra modules themselves.
     this.actionExecutor = {
@@ -887,7 +887,11 @@ export class EditorController extends ViewController {
       registerAction,
       registerActionCallbacks,
     };
-    const loadPlugin = async ({ address }) => {
+    const loadPlugin = async ({ address, types }) => {
+      // Legacy plug-ins predate plug-in types; they are editor plug-ins.
+      if (types && !types.includes("editor")) {
+        return;
+      }
       let pluginPath;
       try {
         pluginPath = parsePluginBasePath(address);
@@ -904,8 +908,17 @@ export class EditorController extends ViewController {
         console.error(`${address} Plugin metadata not found.`, e);
         return;
       }
-      const initScript = meta.init;
-      const functionName = meta.function;
+      // Support both the legacy init/function metadata and the newer
+      // entry-points format.
+      const entryPoint = meta["entry-points"]?.find(
+        ({ type }) => type === "editor"
+      );
+      const initScript = entryPoint ? entryPoint.script : meta.init;
+      const functionName = entryPoint ? entryPoint.function : meta.function;
+      if (!initScript || !functionName) {
+        console.error(`${address} No editor entry point found.`);
+        return;
+      }
       let module;
       try {
         // webpackIgnore: keep this a real dynamic import at runtime; the plug-in
@@ -935,7 +948,7 @@ export class EditorController extends ViewController {
     // not hold up the others, and must not hold up the deferred restore of
     // the sidebar tabs either.
     await Promise.allSettled(
-      observablePlugins.model.plugins.map((plugin) => loadPlugin(plugin))
+      applicationSettings.plugins.map((plugin) => loadPlugin(plugin))
     );
   }
 
