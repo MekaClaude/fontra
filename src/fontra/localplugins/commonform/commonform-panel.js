@@ -341,9 +341,12 @@ export default class CommonformPanel extends Panel {
       nearFloor: state.nearFloor,
       nearFactor: state.nearFactor,
       signatureCount: this._signatureCount || DEFAULT_SIGNATURE_COUNT,
-      // The shape the designer is looking at is not a copy of itself: the
-      // glyph it came from is left out of the results.
+      // Only the selected contours are the shape the designer is looking at.
+      // Other contours of the same glyph are ordinary candidates and must be
+      // reported — they are exactly the in-glyph repetitions we want to find.
       sourceGlyphName: state.query?.glyphName ?? null,
+      sourceContourIndices:
+        state.query?.contours?.map((contour) => contour.contourIndex) ?? null,
     };
   }
 

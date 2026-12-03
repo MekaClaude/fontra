@@ -20,8 +20,9 @@ from .changes import (
     patternIntersect,
     patternUnion,
 )
-from .classes import Font, FontInfo, FontSource, ImageData, VariableGlyph
+from .classes import Font, FontInfo, FontSource, ImageData, ImageType, VariableGlyph
 from .lrucache import LRUCache
+from .security import validateImageIdentifier
 from .protocols import (
     ExportManager,
     MetaInfoProvider,
@@ -316,6 +317,7 @@ class FontHandler:
     ) -> dict | None:
         if not hasattr(self.backend, "getBackgroundImage"):
             return None
+        validateImageIdentifier(imageIdentifier)
         imageData = await self.backend.getBackgroundImage(imageIdentifier)
         if imageData is None:
             return None
@@ -346,9 +348,14 @@ class FontHandler:
         if not hasattr(self.backend, "putBackgroundImage"):
             logger.warning("Backend doesn't support writing of background images")
             return
+        # Both values become part of a file name on disk: validate them before
+        # any write is scheduled, so a hostile remote call cannot escape the
+        # project's background-images directory.
+        validateImageIdentifier(imageIdentifier)
+        imageType = ImageType(data["type"])
         await self.backend.putBackgroundImage(
             imageIdentifier,
-            ImageData(type=data["type"], data=base64.b64decode(data["data"])),
+            ImageData(type=imageType, data=base64.b64decode(data["data"])),
         )
 
     @remoteMethod

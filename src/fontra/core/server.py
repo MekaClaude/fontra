@@ -3,6 +3,8 @@ from __future__ import annotations
 import errno
 import json
 import logging
+import pathlib
+import secrets
 import socket
 import sys
 import traceback
@@ -18,6 +20,7 @@ from aiohttp import WSCloseCode, web
 
 from .protocols import ProjectManager
 from .remote import RemoteObjectConnection, RemoteObjectConnectionException
+from .security import ensurePathContained, websocketOriginIsAllowed
 from .serverutils import apiFunctions
 from .workers import shutdownWorkerPool
 
@@ -54,8 +57,13 @@ class FontraServer:
     allowedFileExtensions: frozenset[str] = frozenset(mimeTypes.keys())
     contentRoot: Traversable | None = None
     pluginsDirectory: Traversable | None = None
+    sessionCookieName: str = "fontra-session-token"
 
     def setup(self) -> None:
+        # A browser must prove it loaded a page from this server before it may
+        # open a WebSocket. The token is readable by page scripts (so they can
+        # echo it in the first WS message) but not by a drive-by site.
+        self.sessionToken = secrets.token_urlsafe(32)
         self.startupTime = datetime.now(timezone.utc).replace(microsecond=0)
         self.httpApp = web.Application()
         self.projectManager.setupWebRoutes(self)
@@ -191,6 +199,15 @@ class FontraServer:
         if projectIdentifier is None:
             raise web.HTTPNotFound()
 
+        origin = request.headers.get("Origin")
+        if not websocketOriginIsAllowed(origin, request.host):
+            logger.warning("refusing WebSocket from origin %r for host %r", origin, request.host)
+            raise web.HTTPForbidden()
+        if origin is not None and request.cookies.get(self.sessionCookieName) != self.sessionToken:
+            # A browser from another site cannot read this cookie, and cannot
+            # forge a request with a matching Origin header.
+            raise web.HTTPForbidden()
+
         readOnly = request.query.get("read-only", "").lower() == "true"
 
         remote = request.headers.get("X-FORWARDED-FOR", request.remote)
@@ -220,6 +237,7 @@ class FontraServer:
                 subject,
                 True,
                 authorizationToken=token,
+                requiredToken=self.sessionToken if origin is not None else None,
             )
             async with subject.useConnection(connection):
                 await connection.handleConnection()
@@ -328,34 +346,41 @@ class FontraServer:
 
         decoded = unquote(path)
         segments = decoded.split("/")
-        # Block traversal segments, backslashes (Windows path separators) and null bytes.
+        # Block traversal segments, backslashes, drive-letter/colon segments
+        # (Windows path splice) and null bytes.
         if (
             any(seg in (".", "..") for seg in segments)
-            or any("\\" in seg or "\x00" in seg for seg in segments)
-            or "\x00" in decoded
+            or any("\\" in seg or ":" in seg or "\x00" in seg for seg in segments)
         ):
             raise web.HTTPNotFound()
+        if isinstance(contentRoot, pathlib.Path):
+            try:
+                ensurePathContained(contentRoot, contentRoot.joinpath(*segments))
+            except ValueError:
+                raise web.HTTPNotFound()
 
         ifModSince = request.if_modified_since
         if ifModSince is not None and ifModSince >= self.startupTime:
             raise web.HTTPNotModified()
 
-        resourcePath = contentRoot.joinpath(*path.split("/"))
-
-        try:
-            data = resourcePath.read_bytes()
-        except (FileNotFoundError, IsADirectoryError, ModuleNotFoundError):
-            raise web.HTTPNotFound()
+        resourcePath = contentRoot.joinpath(*segments)
 
         resourceName = resourcePath.name
         ext = resourceName.rsplit(".", 1)[-1].lower()
         if ext not in self.allowedFileExtensions:
+            raise web.HTTPNotFound()
+
+        try:
+            data = resourcePath.read_bytes()
+        except (FileNotFoundError, IsADirectoryError, ModuleNotFoundError):
             raise web.HTTPNotFound()
         # Use the lower-cased extension for the MIME lookup as well: the
         # extension is case-insensitive, so "EN.JS" must resolve to
         # "application/javascript" just like "en.js".
         contentType = mimeTypes.get(ext, "")
         response = web.Response(body=data, content_type=contentType)
+        if ext == "html":
+            self._setSessionCookie(response, request)
         response.last_modified = self.startupTime
         # Force revalidation on every load: the content root is versioned by
         # the server's startup time, and plugin assets change between builds.
@@ -365,8 +390,20 @@ class FontraServer:
     async def notFoundHandler(self, request: web.Request) -> web.Response:
         return web.HTTPNotFound()
 
+    def _setSessionCookie(self, response: web.Response, request: web.Request) -> None:
+        response.set_cookie(
+            self.sessionCookieName,
+            self.sessionToken,
+            max_age=self.cookieMaxAge,
+            path="/",
+            httponly=False,  # the client must echo it in the first WS message
+            samesite="Strict",
+            secure=request.scheme == "https",
+        )
+
     async def rootDocumentHandler(self, request: web.Request) -> web.Response:
         response = await self.projectManager.rootDocumentHandler(request)
+        self._setSessionCookie(response, request)
         return response
 
 

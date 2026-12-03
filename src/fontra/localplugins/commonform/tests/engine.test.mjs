@@ -426,6 +426,37 @@ test("findMatches leaves out the glyph the query shape came from", () => {
   assert.equal(matches[0].glyphName, "d");
 });
 
+test("findMatches keeps sibling contours of the source glyph", () => {
+  // Only the contour the query came from is the query itself. The other
+  // contours of that glyph are ordinary candidates: hiding them loses the
+  // evidence that a shape recurs inside the same glyph (e.g. counters in O).
+  const query = prepared(bowlContour(120, 200, 24));
+  const options = {
+    ...defaultSearchOptions(),
+    sourceGlyphName: "b",
+    sourceContourIndices: [1],
+  };
+  const candidates = [
+    {
+      prepared: prepared(translatedContour(bowlContour(120, 200, 24), 3, 4)),
+      meta: { glyphName: "b", contourIndex: 1 },
+    },
+    {
+      prepared: prepared(translatedContour(bowlContour(120, 200, 24), 80, 0)),
+      meta: { glyphName: "b", contourIndex: 0 },
+    },
+    {
+      prepared: prepared(translatedContour(bowlContour(120, 200, 24), 40, 0)),
+      meta: { glyphName: "d", contourIndex: 0 },
+    },
+  ];
+  const matches = findMatches(query, candidates, options);
+  assert.deepEqual(
+    matches.map((m) => `${m.glyphName}:${m.contourIndex}`).sort(),
+    ["b:0", "d:0"]
+  );
+});
+
 test("findMatches keeps the source glyph when no source glyph is given", () => {
   const query = prepared(bowlContour(120, 200, 24));
   const candidates = [

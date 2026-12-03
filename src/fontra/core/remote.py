@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import hmac
 import logging
 import traceback
 from typing import Any, AsyncGenerator, Generator
@@ -24,12 +25,14 @@ class RemoteObjectConnection:
         subject: Any,
         verboseErrors: bool,
         authorizationToken: str = "",
+        requiredToken: str | None = None,
     ):
         self.websocket = websocket
         self.path = path
         self.subject = subject
         self.verboseErrors = verboseErrors
         self.authorizationToken = authorizationToken
+        self.requiredToken = requiredToken
         self.clientUUID = None
         self.callReturnFutures: dict[str, asyncio.Future] = {}
         self.getNextServerCallID = _genNextServerCallID()
@@ -41,6 +44,12 @@ class RemoteObjectConnection:
     async def handleConnection(self) -> None:
         message = await anext(aiter(self.websocket))
         messageObj = message.json()
+        if self.requiredToken is not None:
+            presentedToken = messageObj.get("authorization-token", "")
+            if not isinstance(presentedToken, str) or not hmac.compare_digest(
+                presentedToken, self.requiredToken
+            ):
+                raise RemoteObjectConnectionException("unauthorized")
         self.clientUUID = messageObj.get("client-uuid")
         if self.clientUUID is None:
             raise RemoteObjectConnectionException("unrecognized message")

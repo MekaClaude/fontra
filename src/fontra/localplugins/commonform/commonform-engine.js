@@ -572,7 +572,29 @@ export function defaultSearchOptions() {
     // match of itself: the shape the designer is looking at is not a copy
     // of itself. Set it to `null` to keep the source glyph in the results.
     sourceGlyphName: null,
+    // Which contours of that glyph are the query itself. Without this, every
+    // contour of the source glyph is hidden, including its siblings — those
+    // are real evidence of a repeated shape, so they must stay in the results.
+    // Accepts an array or a Set of contour indices; null means the whole glyph.
+    sourceContourIndices: null,
   };
+}
+
+function isSourceContour(meta, options) {
+  if (!options.sourceGlyphName || meta?.glyphName !== options.sourceGlyphName) {
+    return false;
+  }
+  const indices = options.sourceContourIndices;
+  if (indices == null) {
+    return true;
+  }
+  if (Array.isArray(indices)) {
+    return indices.includes(meta.contourIndex);
+  }
+  if (typeof indices.has === "function") {
+    return indices.has(meta.contourIndex);
+  }
+  return false;
 }
 
 /**
@@ -734,7 +756,7 @@ export function findMatches(query, candidates, options = defaultSearchOptions())
     // glyph it came from is never reported as a match. Without this, the
     // query's own contour turns up as a 0.00-unit "identical" match, and
     // the results table disagrees with the summary that counts the copies.
-    if (options.sourceGlyphName && meta.glyphName === options.sourceGlyphName) {
+    if (isSourceContour(meta, options)) {
       continue;
     }
     const result = comparePrepared(query, candidate, options);
@@ -768,7 +790,7 @@ export function summarizeMatches(matches, options = defaultSearchOptions()) {
   }
   // The shape the designer is looking at is not a copy of itself, so it is
   // counted separately and left out of the numbers below.
-  const isCopy = (m) => m.glyphName !== options.sourceGlyphName;
+  const isCopy = (m) => !isSourceContour(m, options);
   const copies = matches.filter(isCopy);
   const self = matches.find((m) => !isCopy(m)) || null;
 
