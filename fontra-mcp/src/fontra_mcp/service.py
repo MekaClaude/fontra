@@ -46,6 +46,8 @@ from fontra.core.classes import (
 from fontra.core.fonthandler import FontHandler
 from fontra.core.protocols import WritableFontBackend
 
+from . import foundry
+
 # Mirror of the extensions registered via the `fontra.filesystem.backends`
 # entry points in the root pyproject.toml.
 SUPPORTED_EXTENSIONS = {
@@ -63,6 +65,7 @@ SUPPORTED_EXTENSIONS = {
 DEFAULT_MAX_GLYPHS = 500
 DEFAULT_MAX_KERN_PAIRS = 200
 DEFAULT_MAX_DEPTH = 3
+DEFAULT_MAX_ISSUES = 200
 
 # Kerning table key used when a font does not have a kerning table yet.
 DEFAULT_KERN_TABLE = "kern"
@@ -578,6 +581,456 @@ class FontService:
             "glyphs": graph,
         }
 
+    async def partLibrary(self, font: str) -> dict:
+        """List the font's part glyphs (the component library) — read-only.
+
+        A *part* is a non-exporting glyph named `_part.*`, `_corner.*` or
+        `_smart.*` (Glyphs-compatible). For each part this reports its kind,
+        the masters it has, its connection anchors, and which glyphs use it
+        as a component — so orphaned parts are visible at a glance.
+        """
+        handler = self._getHandler(font)
+        glyphMap = await handler.getGlyphMap()
+        graph = await self.getComponentGraph(font)
+        usedBy = graph.get("components", {})
+
+        parts: list[dict] = []
+        counts = {"part": 0, "corner": 0, "smart": 0}
+        orphans = 0
+        for name in sorted(glyphMap.keys()):
+            kind = foundry.partKind(name)
+            if kind is None:
+                continue
+            counts[kind] += 1
+            glyph = await handler.getGlyph(name)
+            layers = list(glyph.layers.keys()) if glyph else []
+            anchors = sorted(
+                {
+                    a.name
+                    for layer in (glyph.layers.values() if glyph else [])
+                    for a in (layer.glyph.anchors or [])
+                    if a.name
+                }
+            )
+            dependents = sorted(usedBy.get(name, []))
+            orphan = not dependents
+            if orphan:
+                orphans += 1
+            parts.append(
+                {
+                    "name": name,
+                    "kind": kind,
+                    "nonExporting": foundry.isNonExporting(name),
+                    "layers": layers,
+                    "anchors": anchors,
+                    "usedBy": dependents,
+                    "orphan": orphan,
+                }
+            )
+        return {
+            "font": font,
+            "count": len(parts),
+            "parts": parts,
+            "summary": {**counts, "orphans": orphans},
+            "note": (
+                "Parts are non-exporting glyphs (leading '_'); the exporter "
+                "drops them. 'usedBy' lists glyphs that reference the part as a "
+                "component; 'orphan' marks parts no glyph uses."
+            ),
+        }
+
+    async def partHealth(self, font: str, maxIssues: int = DEFAULT_MAX_ISSUES) -> dict:
+        """Read-only health report for the component/part graph.
+
+        Catches the problems that otherwise surface late (at interpolation or
+        export), before they bite:
+
+        - orphan-part: a part no glyph uses.
+        - component-mismatch: component names differ across masters (the
+          `InterpolationError` condition).
+        - unreconciled-location: per-component axis sets differ across
+          masters (locations would be silently defaulted).
+        - mixed-path-and-components: a layer has both contours and components
+          (ufo2ft decomposes these at build time).
+        - missing-component: a component references a glyph that is gone.
+        - component-cycle: components reference each other in a loop.
+        - deep-nesting: nested composites (some rasterizers mis-render them).
+        - missing-connection-anchor: a part expects `_X` but the base has no `X`.
+        - suggested-sharing: the glyph DNA says two glyphs should share parts
+          but they share no component (informational).
+        """
+        handler = self._getHandler(font)
+        glyphMap = await handler.getGlyphMap()
+        graph = await self.getComponentGraph(font)
+        usedBy = graph.get("components", {})
+
+        issues: list[dict] = []
+
+        def add(check: str, severity: str, glyph: str, message: str, **extra) -> None:
+            issues.append(
+                {"check": check, "severity": severity, "glyph": glyph,
+                 "message": message, **extra}
+            )
+
+        glyphs: dict[str, Any] = {}
+        for name in sorted(glyphMap.keys()):
+            glyphs[name] = await handler.getGlyph(name)
+
+        # 1. Orphan parts: a part nobody references.
+        for name in sorted(glyphMap.keys()):
+            if foundry.isPartGlyph(name) and not usedBy.get(name):
+                add("orphan-part", "warning", name,
+                    f"Part {name!r} is not used by any glyph.")
+
+        # Per-glyph layer checks.
+        madeOf: dict[str, set[str]] = {}
+        for name, glyph in glyphs.items():
+            if glyph is None:
+                continue
+            layers = dict(glyph.layers)
+            active = [
+                s.layerName
+                for s in (glyph.sources or [])
+                if not s.inactive and s.layerName in layers
+            ] or list(layers)
+
+            # 2. Component names must match across masters.
+            tuples = {
+                ln: tuple(c.name for c in (layers[ln].glyph.components or []))
+                for ln in active
+            }
+            if len(set(tuples.values())) > 1:
+                add("component-mismatch", "error", name,
+                    "Component lists differ across masters, so the glyph "
+                    "will not interpolate.",
+                    layers={ln: list(t) for ln, t in tuples.items()})
+            else:
+                # 3. Per-component axis sets must be reconcilable.
+                numComponents = len(next(iter(tuples.values()), ()))
+                for index in range(numComponents):
+                    axisSets = {
+                        frozenset((layers[ln].glyph.components[index].location or {}).keys())
+                        for ln in active
+                    }
+                    if len(axisSets) > 1:
+                        compoName = layers[active[0]].glyph.components[index].name
+                        add("unreconciled-location", "warning", name,
+                            f"Component #{index} ({compoName!r}) has different "
+                            "axis sets across masters; unspecified axes will be "
+                            "defaulted.",
+                            component=compoName, index=index)
+
+            # 4. Mixed contours + components get decomposed by ufo2ft.
+            mixedLayers = []
+            for ln, layer in layers.items():
+                sg = layer.glyph
+                packed = _asPackedPath(sg.path)
+                if packed is not None and not packed.isEmpty() and sg.components:
+                    mixedLayers.append(ln)
+            if mixedLayers:
+                add("mixed-path-and-components", "warning", name,
+                    "Layer(s) mix contours and components; a TTF build will "
+                    "decompose the components.",
+                    layers=mixedLayers)
+
+            # Union of components across layers, for the graph checks.
+            components = {
+                c.name
+                for layer in layers.values()
+                for c in (layer.glyph.components or [])
+            }
+            if components:
+                madeOf[name] = components
+
+        # 5. Missing component glyphs.
+        for name, components in madeOf.items():
+            for componentName in sorted(components - set(glyphMap.keys())):
+                add("missing-component", "error", name,
+                    f"Component {componentName!r} does not exist in the font.",
+                    component=componentName)
+
+        # 6. Cycles + nesting depth.
+        depths, cycles = foundry.componentDepths(madeOf)
+        for cycle in cycles:
+            add("component-cycle", "error", cycle[0],
+                "Component cycle: " + " → ".join(cycle))
+        for name, depth in sorted(depths.items()):
+            if depth >= 2:
+                add("deep-nesting", "warning", name,
+                    f"Component nesting depth {depth}; flatten for widest "
+                    "rasterizer compatibility.")
+
+        # 7. Connection anchors: a part's `_X` needs a base `X`.
+        partAnchorNames: dict[str, set[str]] = {}
+        for name, glyph in glyphs.items():
+            if glyph is None or not foundry.isPartGlyph(name):
+                continue
+            partAnchorNames[name] = {
+                a.name
+                for layer in glyph.layers.values()
+                for a in (layer.glyph.anchors or [])
+                if a.name
+            }
+        for name, glyph in glyphs.items():
+            if glyph is None:
+                continue
+            for ln, layer in glyph.layers.items():
+                baseAnchors = {a.name for a in (layer.glyph.anchors or []) if a.name}
+                for component in layer.glyph.components or []:
+                    required = foundry.requiredBaseAnchors(
+                        partAnchorNames.get(component.name, set())
+                    )
+                    missing = sorted(required - baseAnchors)
+                    if missing:
+                        add("missing-connection-anchor", "warning", name,
+                            f"Layer {ln!r} uses {component.name!r}, which "
+                            f"expects anchor(s) {missing} on the base.",
+                            layer=ln, component=component.name, missing=missing)
+
+        # 8. Suggested sharing from the glyph DNA (informational).
+        try:
+            from .workflow import WorkflowPlanner
+
+            planner = WorkflowPlanner()
+            if planner.available:
+                for name in sorted(set(glyphMap) & set(planner.dna)):
+                    record = planner.dna.get(name) or {}
+                    for build in record.get("builds_from", []) or []:
+                        source = build.get("glyph")
+                        partsUsed = build.get("parts_used") or []
+                        if (
+                            not source
+                            or source not in glyphMap
+                            or not partsUsed
+                            or build.get("confidence") != "high"
+                        ):
+                            continue
+                        if not (madeOf.get(name, set()) & madeOf.get(source, set())):
+                            add("suggested-sharing", "info", name,
+                                f"DNA says {name!r} builds from {source!r} using "
+                                f"{partsUsed}, but they share no component.",
+                                source=source, partsUsed=partsUsed)
+        except Exception:  # knowledge base is optional; never fail the report
+            pass
+
+        severities = {"error": 0, "warning": 0, "info": 0}
+        for issue in issues:
+            severities[issue["severity"]] += 1
+        shown = issues[:maxIssues]
+        return {
+            "font": font,
+            "ok": severities["error"] == 0,
+            "counts": severities,
+            "issues": shown,
+            "truncated": len(issues) > len(shown),
+            "checks": sorted({issue["check"] for issue in issues}),
+            "note": (
+                "'ok' is False only on errors (things that break interpolation "
+                "or export); warnings are portability/quality risks; info items "
+                "are suggestions."
+            ),
+        }
+
+    async def planRecipe(self, font: str, glyphName: str) -> dict:
+        """Suggest-only component plan for one glyph (never writes).
+
+        Turns the glyph-DNA `builds_from` / `parts_used` / `method` records
+        into an ordered list of tool calls (`copy_glyph` → `add_component` →
+        `set_anchors` → `set_glyph_layer`), matching the conceptual part names
+        to the font's actual part glyphs and snapping them by anchor where
+        possible. It also diffs the proposed parts against the components the
+        glyph already has.
+
+        Read-only: it works on a server started without write access. To apply
+        a step, call the real tool with `dry_run=True` first.
+        """
+        handler = self._getHandler(font)
+        fontPath = self._resolveFontPath(font)
+        glyphMap = await handler.getGlyphMap()
+        glyph = await handler.getGlyph(glyphName)
+
+        # Local import: workflow.py is a sibling module, but keep service.py
+        # free of a module-level dependency on the knowledge base.
+        from .workflow import WorkflowPlanner
+
+        planner = WorkflowPlanner()
+        dna = planner.glyphDNA(glyphName)
+        buildsFrom = list(dna.get("builds_from") or [])
+
+        # Prefer a source that exists in the font, and a high-confidence one.
+        sourceRecord = None
+        for build in buildsFrom:
+            if build.get("glyph") not in glyphMap:
+                continue
+            if sourceRecord is None or build.get("confidence") == "high":
+                sourceRecord = build
+                if build.get("confidence") == "high":
+                    break
+        if sourceRecord is None and buildsFrom:
+            sourceRecord = buildsFrom[0]
+        sourceName = sourceRecord.get("glyph") if sourceRecord else None
+
+        partsUsed: list[str] = []
+        for build in buildsFrom:
+            for token in build.get("parts_used") or []:
+                if token not in partsUsed:
+                    partsUsed.append(token)
+
+        # Base anchors (source glyph, default master) for snapping.
+        baseAnchors: dict[str, tuple] = {}
+        if sourceName:
+            sourceGlyph = await handler.getGlyph(sourceName)
+            if sourceGlyph is not None:
+                layerName = self._defaultLayerName(sourceGlyph)
+                baseAnchors = {
+                    a.name: (a.x, a.y)
+                    for a in (sourceGlyph.layers[layerName].glyph.anchors or [])
+                    if a.name
+                }
+
+        lib = await self.partLibrary(font)
+        partNames = [p["name"] for p in lib["parts"]]
+
+        matches: list[dict] = []
+        missingParts: list[str] = []
+        for token in partsUsed:
+            partName = foundry.matchPartToken(token, partNames)
+            if partName is None:
+                missingParts.append(token)
+                continue
+            partGlyph = await handler.getGlyph(partName)
+            partAnchors: dict[str, tuple] = {}
+            if partGlyph is not None:
+                layerName = self._defaultLayerName(partGlyph)
+                partAnchors = {
+                    a.name: (a.x, a.y)
+                    for a in (partGlyph.layers[layerName].glyph.anchors or [])
+                    if a.name
+                }
+            snap = None
+            for anchorName in sorted(partAnchors):
+                if anchorName.startswith("_") and anchorName[1:] in baseAnchors:
+                    snap = {
+                        "partAnchor": anchorName,
+                        "baseAnchor": anchorName[1:],
+                        "suggestedTransformation": foundry.suggestedTransform(
+                            partAnchors[anchorName], baseAnchors[anchorName[1:]]
+                        ),
+                    }
+                    break
+            matches.append(
+                {
+                    "token": token,
+                    "part": partName,
+                    "anchors": sorted(partAnchors),
+                    "snap": snap,
+                }
+            )
+
+        currentComponents: set[str] = set()
+        if glyph is not None:
+            for layer in glyph.layers.values():
+                currentComponents |= {
+                    c.name for c in (layer.glyph.components or [])
+                }
+
+        steps: list[dict] = []
+        if glyph is None:
+            if sourceName and sourceName in glyphMap:
+                steps.append(
+                    {
+                        "action": "copy_glyph",
+                        "args": {"source_name": sourceName, "new_name": glyphName},
+                        "reason": f"Start from the closest relative {sourceName!r}.",
+                    }
+                )
+            else:
+                steps.append(
+                    {
+                        "action": "set_glyph",
+                        "args": {"glyph_name": glyphName},
+                        "reason": "No relative glyph exists in this font; create it from scratch.",
+                    }
+                )
+        for match in matches:
+            args: dict = {
+                "glyph_name": glyphName,
+                "component_name": match["part"],
+            }
+            reason = f"Reuse {match['part']!r} for the {match['token']!r} part."
+            if match["snap"]:
+                args["transformation"] = match["snap"]["suggestedTransformation"]
+                reason += (
+                    f" Snap {match['snap']['partAnchor']} → "
+                    f"{match['snap']['baseAnchor']} (default master)."
+                )
+            steps.append({"action": "add_component", "args": args, "reason": reason})
+        for token in missingParts:
+            steps.append(
+                {
+                    "action": "component_from_selection",
+                    "args": {
+                        "glyph_name": sourceName if sourceName in glyphMap else glyphName,
+                        "part_name": f"_part.{token}",
+                    },
+                    "reason": (
+                        f"No part matches {token!r}; extract one from the source "
+                        "glyph first."
+                    ),
+                }
+            )
+        if matches:
+            baseAnchorNames = sorted(
+                {m["snap"]["baseAnchor"] for m in matches if m["snap"]}
+            )
+            steps.append(
+                {
+                    "action": "set_anchors",
+                    "args": {"glyph_name": glyphName, "anchors": baseAnchorNames},
+                    "reason": "Wire the junctions so later parts snap to them.",
+                }
+            )
+            steps.append(
+                {
+                    "action": "set_glyph_layer",
+                    "args": {"glyph_name": glyphName},
+                    "reason": "Adjust the advance and spacing after the parts are placed.",
+                }
+            )
+
+        return {
+            "font": self._fontId(fontPath),
+            "glyph": glyphName,
+            "found": bool(dna.get("found")),
+            "existsInFont": glyph is not None,
+            "source": (
+                {
+                    "glyph": sourceName,
+                    "method": sourceRecord.get("method"),
+                    "confidence": sourceRecord.get("confidence"),
+                    "inFont": sourceName in glyphMap,
+                }
+                if sourceRecord
+                else None
+            ),
+            "partsUsed": partsUsed,
+            "partMatches": matches,
+            "missingParts": missingParts,
+            "diff": foundry.componentDiff(
+                currentComponents, [m["part"] for m in matches]
+            ),
+            "steps": steps,
+            "writes": False,
+            "notes": [
+                "Suggest-only: this plan never writes. Apply a step with the real "
+                "tool, dry_run=True first.",
+                "Suggested transforms snap anchors in the default master; check "
+                "other masters after applying.",
+                "A part may be placed more than once (e.g. two arches in 'm'); "
+                "repeat the add_component step as needed.",
+            ],
+        }
+
     # ------------------------------------------------------------------
     # Writes (gated by FONTRA_MCP_ALLOW_WRITES=1)
     # ------------------------------------------------------------------
@@ -899,6 +1352,168 @@ class FontService:
         result["written"] = True
         return result
 
+    async def componentFromSelection(
+        self,
+        font: str,
+        glyphName: str,
+        contourIndices: list[int],
+        partName: str | None = None,
+        kind: str = "part",
+        layerName: str | None = None,
+        anchors: list[dict] | None = None,
+        dryRun: bool = True,
+    ) -> dict:
+        """Lift selected contours into a new part glyph, leaving a component behind.
+
+        This is the fork's *Component from Selection*: the selected contours
+        are moved (verbatim, so the glyph renders identically) into a new
+        non-exporting part glyph (`_part.*` by default), and a component that
+        references it is put in their place.
+
+        With `layerName=None` (default) the operation runs on *every* layer
+        that has the selected contours, so the part is a proper variable glyph
+        (a "smart part") with the same masters as the source. Pass `layerName`
+        to operate on a single master only.
+
+        The part keeps the source's axes/sources (filtered to the operated
+        layers) and starts with `xAdvance=0` (parts are non-exporting, so their
+        advance is irrelevant). Existing components and anchors on the source
+        layer are preserved.
+        """
+        self._requireWrites()
+        if kind not in ("part", "corner", "smart"):
+            raise FontServiceError(
+                f"Unknown part kind: {kind!r} (use part|corner|smart)"
+            )
+        handler = self._getHandler(font)
+        fontPath = self._resolveFontPath(font)
+
+        glyph = await handler.getGlyph(glyphName)
+        if glyph is None:
+            raise FontServiceError(f"Glyph not found: {glyphName!r}")
+
+        try:
+            indices = sorted({int(i) for i in contourIndices})
+        except (TypeError, ValueError):
+            raise FontServiceError("contourIndices must be a list of integers")
+        if not indices:
+            raise FontServiceError("No contour indices given.")
+
+        # Choose the layers to operate on.
+        if layerName is not None:
+            if layerName not in glyph.layers:
+                raise FontServiceError(
+                    f"Layer not found: {layerName!r} (layers: {list(glyph.layers)})"
+                )
+            targetLayers = [layerName]
+        else:
+            targetLayers = []
+            for ln, layer in glyph.layers.items():
+                packed = _asPackedPath(layer.glyph.path)
+                if packed is not None and len(packed.contourInfo) > max(indices):
+                    targetLayers.append(ln)
+        if not targetLayers:
+            counts = {
+                ln: len(_asPackedPath(l.glyph.path).contourInfo or [])
+                for ln, l in glyph.layers.items()
+            }
+            raise FontServiceError(
+                f"No layer of {glyphName!r} has contour index {max(indices)} "
+                f"(contours per layer: {counts})."
+            )
+
+        # Resolve a unique, convention-compliant part name.
+        resolvedPartName = partName or foundry.makePartName(kind, glyphName)
+        if not foundry.isPartGlyph(resolvedPartName):
+            raise FontServiceError(
+                "Part name must follow the naming convention, e.g. '_part.shoulder': "
+                f"{resolvedPartName!r}"
+            )
+        if resolvedPartName in (await handler.getGlyphMap()):
+            raise FontServiceError(
+                f"Glyph already exists: {resolvedPartName!r}. Pass a different part_name."
+            )
+
+        try:
+            partAnchors = [structure(a, Anchor) for a in (anchors or [])]
+        except Exception as e:
+            raise FontServiceError(f"Invalid anchor payload: {e}") from e
+
+        # Build the part glyph: one layer per operated layer, contours lifted
+        # verbatim. Sources are filtered to those layers so a single-layer
+        # extraction does not leave the part referencing missing layers.
+        partLayers: dict[str, Layer] = {}
+        for ln in targetLayers:
+            packed = _asPackedPath(glyph.layers[ln].glyph.path)
+            partLayers[ln] = Layer(
+                glyph=StaticGlyph(
+                    path=foundry.subsetContours(packed, indices),
+                    components=[],
+                    anchors=list(partAnchors),
+                    xAdvance=0.0,
+                )
+            )
+        partSources = [
+            s
+            for s in copy.deepcopy(list(glyph.sources or []))
+            if s.layerName in targetLayers
+        ]
+        if not partSources:
+            partSources = [GlyphSource(name="", layerName=targetLayers[0])]
+        partGlyph = VariableGlyph(
+            name=resolvedPartName,
+            axes=copy.deepcopy(list(glyph.axes or [])),
+            sources=partSources,
+            layers=partLayers,
+            customData={},
+        )
+
+        # Rebuild the source layers: the remaining contours plus a component
+        # that references the new part, placed with an identity transform.
+        newLayers = dict(glyph.layers)
+        for ln in targetLayers:
+            layer = glyph.layers[ln]
+            src = layer.glyph
+            packed = _asPackedPath(src.path)
+            remaining = foundry.withoutContours(packed, indices)
+            component = Component(
+                name=resolvedPartName,
+                transformation=_decomposedTransform({}),
+                location={},
+            )
+            newLayers[ln] = replace(
+                layer,
+                glyph=replace(
+                    src,
+                    path=remaining,
+                    components=list(src.components or []) + [component],
+                ),
+            )
+        newGlyph = replace(glyph, layers=newLayers)
+
+        cps = await self._codepointsFor(handler, glyphName, None)
+        result = {
+            "font": self._fontId(fontPath),
+            "glyph": glyphName,
+            "part": resolvedPartName,
+            "kind": kind,
+            "layers": targetLayers,
+            "contoursExtracted": indices,
+            "partSummary": _summarizeGlyph(partGlyph),
+            "summary": _summarizeGlyph(newGlyph),
+            "codepoints": cps,
+        }
+        if dryRun:
+            result["dryRun"] = True
+            return result
+
+        # Write the part first so the component reference resolves, then the
+        # source glyph. Both go through putGlyph, like the other write tools.
+        await self._writeGlyph(handler, resolvedPartName, partGlyph, [])
+        await self._writeGlyph(handler, glyphName, newGlyph, cps)
+        result["written"] = True
+        return result
+
     async def setAnchors(
         self,
         font: str,
@@ -1063,6 +1678,128 @@ class FontService:
             "glyph": glyphName,
             "layer": layerName,
             "components": [unstructure(c) for c in components],
+            "summary": _summarizeGlyph(newGlyph),
+        }
+        if dryRun:
+            result["dryRun"] = True
+            return result
+        await self._writeGlyph(handler, glyphName, newGlyph, cps)
+        result["written"] = True
+        return result
+
+    async def alignComponent(
+        self,
+        font: str,
+        glyphName: str,
+        componentName: str,
+        anchor: str | None = None,
+        layerName: str | None = None,
+        componentIndex: int | None = None,
+        dryRun: bool = True,
+    ) -> dict:
+        """Snap a placed component to a matching anchor pair (gated write).
+
+        `anchor` is the base anchor name (e.g. "connect"); the part anchor is
+        the same name with a leading underscore ("_connect"). When omitted, the
+        first `_X`/`X` pair that both glyphs expose is used. The component's
+        translation is adjusted so the two anchors coincide; rotation, scale
+        and skew are preserved.
+        """
+        self._requireWrites()
+        handler = self._getHandler(font)
+        fontPath = self._resolveFontPath(font)
+        glyph = await handler.getGlyph(glyphName)
+        if glyph is None:
+            raise FontServiceError(f"Glyph not found: {glyphName!r}")
+        layerName = layerName or self._defaultLayerName(glyph)
+        if layerName not in glyph.layers:
+            raise FontServiceError(
+                f"Layer not found: {layerName!r} (layers: {list(glyph.layers)})"
+            )
+        layer = glyph.layers[layerName]
+        components = list(layer.glyph.components or [])
+        matching = [i for i, c in enumerate(components) if c.name == componentName]
+        if not matching:
+            raise FontServiceError(
+                f"Component {componentName!r} not found on {glyphName!r} "
+                f"layer {layerName!r}."
+            )
+        index = componentIndex if componentIndex is not None else matching[0]
+        if index not in matching:
+            raise FontServiceError(
+                f"Component index {index} is not a {componentName!r} component "
+                f"(matching indices: {matching})."
+            )
+        component = components[index]
+
+        partGlyph = await handler.getGlyph(componentName)
+        if partGlyph is None:
+            raise FontServiceError(f"Component glyph not found: {componentName!r}")
+        partLayer = partGlyph.layers[self._defaultLayerName(partGlyph)]
+        partAnchors = {
+            a.name: (a.x, a.y) for a in (partLayer.glyph.anchors or []) if a.name
+        }
+        baseAnchors = {
+            a.name: (a.x, a.y) for a in (layer.glyph.anchors or []) if a.name
+        }
+
+        if anchor is None:
+            candidates = sorted(
+                name[1:]
+                for name in partAnchors
+                if name.startswith("_") and name[1:] in baseAnchors
+            )
+            if not candidates:
+                raise FontServiceError(
+                    "No matching anchor pair: part has "
+                    f"{sorted(n for n in partAnchors if n.startswith('_'))}, "
+                    f"base has {sorted(baseAnchors)}."
+                )
+            baseAnchorName = candidates[0]
+        else:
+            baseAnchorName = anchor[1:] if anchor.startswith("_") else anchor
+        partAnchorName = "_" + baseAnchorName
+        if partAnchorName not in partAnchors:
+            raise FontServiceError(
+                f"Part {componentName!r} has no {partAnchorName!r} anchor "
+                f"(anchors: {sorted(partAnchors)})."
+            )
+        if baseAnchorName not in baseAnchors:
+            raise FontServiceError(
+                f"Layer {layerName!r} of {glyphName!r} has no "
+                f"{baseAnchorName!r} anchor (anchors: {sorted(baseAnchors)})."
+            )
+
+        delta = foundry.snapTranslate(
+            component.transformation,
+            partAnchors[partAnchorName],
+            baseAnchors[baseAnchorName],
+        )
+        newTransform = replace(
+            component.transformation,
+            translateX=component.transformation.translateX + delta["translateX"],
+            translateY=component.transformation.translateY + delta["translateY"],
+        )
+        components[index] = replace(component, transformation=newTransform)
+        layers = dict(glyph.layers)
+        layers[layerName] = replace(
+            layer, glyph=replace(layer.glyph, components=components)
+        )
+        newGlyph = replace(glyph, layers=layers)
+        cps = await self._codepointsFor(handler, glyphName, None)
+        result = {
+            "font": self._fontId(fontPath),
+            "glyph": glyphName,
+            "layer": layerName,
+            "component": componentName,
+            "componentIndex": index,
+            "anchors": {"part": partAnchorName, "base": baseAnchorName},
+            "positions": {
+                "part": list(partAnchors[partAnchorName]),
+                "base": list(baseAnchors[baseAnchorName]),
+            },
+            "delta": delta,
+            "transformation": unstructure(newTransform),
             "summary": _summarizeGlyph(newGlyph),
         }
         if dryRun:

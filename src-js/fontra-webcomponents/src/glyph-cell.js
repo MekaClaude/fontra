@@ -129,6 +129,31 @@ export class GlyphCell extends UnlitElement {
     word-break: keep-all;
   }
 
+  .glyph-part-badge {
+    display: inline-block;
+    margin-inline-end: 0.25em;
+    padding: 0 0.3em;
+    border-radius: 0.3em;
+    background-color: var(--glyph-part-badge-background, #8884);
+    font-size: 0.75em;
+    line-height: 1.4;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    vertical-align: 0.08em;
+  }
+
+  .glyph-part-badge.part {
+    background-color: #4a86c866;
+  }
+
+  .glyph-part-badge.corner {
+    background-color: #c8864a66;
+  }
+
+  .glyph-part-badge.smart {
+    background-color: #8a4ac866;
+  }
+
   .glyph-status-color {
     height: 0.3rem;
     justify-self: stretch;
@@ -269,9 +294,9 @@ export class GlyphCell extends UnlitElement {
             html.div(
               {
                 class: "glyph-name-label",
-                style: `width: calc(${this.width}px * var(--glyph-cell-scale-factor));`,
+                style: `width: calc(${this.width}px * var(--glyph-cell-scale-factor, 1));`,
               },
-              [this.glyphName]
+              this._glyphNameLabelChildren()
             ),
             html.div({
               class: "glyph-status-color",
@@ -286,6 +311,24 @@ export class GlyphCell extends UnlitElement {
     this._updateSelectedState();
 
     return this._glyphCellContent;
+  }
+
+  _glyphNameLabelChildren() {
+    const partKind = getPartKind(this.glyphName);
+    const children = [];
+    if (partKind) {
+      children.push(
+        html.span(
+          {
+            class: `glyph-part-badge ${partKind}`,
+            title: `Non-exporting ${partKind} glyph`,
+          },
+          [partKind]
+        )
+      );
+    }
+    children.push(this.glyphName);
+    return children;
   }
 
   get selected() {
@@ -312,6 +355,15 @@ export class GlyphCell extends UnlitElement {
   set visible(onOff) {
     this.classList.toggle("visible", onOff);
   }
+}
+
+function getPartKind(glyphName) {
+  for (const kind of ["part", "corner", "smart"]) {
+    if (glyphName?.startsWith(`_${kind}.`)) {
+      return kind;
+    }
+  }
+  return null;
 }
 
 function getStatusColor(statusFieldDefinitions, varGlyph, sourceIndex) {

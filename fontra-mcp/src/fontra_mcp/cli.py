@@ -99,6 +99,13 @@ async def _run(args: argparse.Namespace) -> int:
                 _printJson(await service.getSources(args.font), args.compact)
             elif args.subcommand == "components":
                 _printJson(await service.getComponentGraph(args.font), args.compact)
+            elif args.subcommand == "parts":
+                _printJson(await service.partLibrary(args.font), args.compact)
+            elif args.subcommand == "health":
+                _printJson(
+                    await service.partHealth(args.font, maxIssues=args.max_issues),
+                    args.compact,
+                )
             return 0
 
         if args.command == "glyph":
@@ -186,10 +193,37 @@ async def _run(args: argparse.Namespace) -> int:
                     ),
                     args.compact,
                 )
+            elif args.subcommand == "align-component":
+                _printJson(
+                    await service.alignComponent(
+                        args.font, args.glyph, args.component,
+                        anchor=args.anchor, layerName=args.layer,
+                        componentIndex=args.index, dryRun=not args.write,
+                    ),
+                    args.compact,
+                )
             elif args.subcommand == "decompose":
                 _printJson(
                     await service.decomposeGlyph(
                         args.font, args.glyph, layerName=args.layer, dryRun=not args.write
+                    ),
+                    args.compact,
+                )
+            elif args.subcommand == "component-from-selection":
+                indices = [int(i) for i in args.contours.split(",") if i.strip()]
+                anchors = _parseJsonObject(args.anchors, "--anchors")
+                if anchors is not None and not isinstance(anchors, list):
+                    raise FontServiceError("--anchors must be a JSON list of anchor objects")
+                _printJson(
+                    await service.componentFromSelection(
+                        args.font,
+                        args.glyph,
+                        indices,
+                        partName=args.part_name,
+                        kind=args.kind,
+                        layerName=args.layer,
+                        anchors=anchors,
+                        dryRun=not args.write,
                     ),
                     args.compact,
                 )
@@ -274,6 +308,10 @@ async def _run(args: argparse.Namespace) -> int:
                     else list(DEFAULT_START_GLYPHS)
                 )
                 _printJson(planner.plan(names), args.compact)
+            elif args.subcommand == "recipe":
+                _printJson(
+                    await service.planRecipe(args.font, args.glyph), args.compact
+                )
             return 0
 
         if args.command == "serve":
@@ -319,6 +357,11 @@ def buildParser() -> argparse.ArgumentParser:
     _addFontArgs(p)
     p = fsub.add_parser("components")
     _addFontArgs(p)
+    p = fsub.add_parser("parts", help="List the font's part glyphs (read-only)")
+    _addFontArgs(p)
+    p = fsub.add_parser("health", help="Component/part health report (read-only)")
+    _addFontArgs(p)
+    p.add_argument("--max-issues", type=int, default=200)
 
     pGlyph = sub.add_parser("glyph", help="Glyph queries")
     gsub = pGlyph.add_subparsers(dest="subcommand", required=True)
@@ -406,10 +449,34 @@ def buildParser() -> argparse.ArgumentParser:
     p.add_argument("--layer", default=None, help="Layer name (default: the default layer)")
     p.add_argument("--write", action="store_true", help="Actually write (default is dry-run)")
 
+    p = gsub.add_parser("align-component", help="Snap a component to an anchor pair")
+    _addFontArgs(p)
+    p.add_argument("glyph")
+    p.add_argument("component")
+    p.add_argument("--anchor", default=None, help='Base anchor name, e.g. "connect" (default: first match)')
+    p.add_argument("--layer", default=None, help="Layer name (default: the default layer)")
+    p.add_argument("--index", type=int, default=None, help="Which component instance (default: first)")
+    p.add_argument("--write", action="store_true", help="Actually write (default is dry-run)")
+
     p = gsub.add_parser("decompose", help="Flatten the components of a glyph into outlines")
     _addFontArgs(p)
     p.add_argument("glyph")
     p.add_argument("--layer", default=None, help="Layer name (default: the default layer)")
+    p.add_argument("--write", action="store_true", help="Actually write (default is dry-run)")
+
+    p = gsub.add_parser(
+        "component-from-selection", help="Lift contours into a new part glyph"
+    )
+    _addFontArgs(p)
+    p.add_argument("glyph")
+    p.add_argument("contours", help="Comma-separated 0-based contour indices, e.g. '0,2'")
+    p.add_argument("--part-name", default=None, help="Part glyph name (default: _part.<glyph>)")
+    p.add_argument(
+        "--kind", default="part", choices=("part", "corner", "smart"),
+        help="Part flavour (default: part)",
+    )
+    p.add_argument("--layer", default=None, help="Layer name (default: all layers with the contours)")
+    p.add_argument("--anchors", default=None, help='Connection anchors JSON list, e.g. \'[{"name":"connect","x":50,"y":0}]\'')
     p.add_argument("--write", action="store_true", help="Actually write (default is dry-run)")
 
     p = gsub.add_parser("interpolate", help="Create an interpolated master between two layers")
@@ -473,6 +540,9 @@ def buildParser() -> argparse.ArgumentParser:
         default=None,
         help="Comma-separated starting glyphs (default: %s)" % ",".join(DEFAULT_START_GLYPHS),
     )
+    p = wsub.add_parser("recipe", help="Suggest-only component plan for one glyph")
+    _addFontArgs(p)
+    p.add_argument("glyph")
 
     sub.add_parser("serve", help="Run the MCP server over stdio")
     return parser

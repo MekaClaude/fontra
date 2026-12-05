@@ -74,6 +74,19 @@ export class GlyphSearchList extends SimpleElement {
       .dimmed {
         color: #999;
       }
+      .glyph-part-badge {
+        display: inline-block;
+        margin-inline-end: 0.25em;
+        padding: 0 0.3em;
+        border-radius: 0.3em;
+        background-color: #8884;
+        font-size: 0.75em;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+      }
+      .glyph-part-badge.part { background-color: #4a86c866; }
+      .glyph-part-badge.corner { background-color: #c8864a66; }
+      .glyph-part-badge.smart { background-color: #8a4ac866; }
     `);
     glyphNamesList.columnDescriptions = columnDescriptions;
 
@@ -98,9 +111,24 @@ export class GlyphSearchList extends SimpleElement {
   _cellFactory(item, description) {
     const glyphName = item.glyphName;
     const valueString = description.get(item);
-    return !this._fontGlyphMap || this._fontGlyphMap[glyphName]
+    const isInFont = !this._fontGlyphMap || this._fontGlyphMap[glyphName];
+    const valueElement = isInFont
       ? valueString
       : html.span({ class: "dimmed" }, [valueString]);
+    const partKind = description.key === "glyphName" ? getPartKind(glyphName) : null;
+    if (partKind) {
+      return html.span({}, [
+        html.span(
+          {
+            class: `glyph-part-badge ${partKind}`,
+            title: `Non-exporting ${partKind} glyph`,
+          },
+          [partKind]
+        ),
+        valueElement,
+      ]);
+    }
+    return valueElement;
   }
 
   focusSearchField() {
@@ -172,6 +200,15 @@ export class GlyphSearchList extends SimpleElement {
   getFilteredGlyphNames() {
     return this.glyphNamesList.items.map((item) => item.glyphName);
   }
+}
+
+function getPartKind(glyphName) {
+  for (const kind of ["part", "corner", "smart"]) {
+    if (glyphName?.startsWith(`_${kind}.`)) {
+      return kind;
+    }
+  }
+  return null;
 }
 
 customElements.define("glyph-search-list", GlyphSearchList);

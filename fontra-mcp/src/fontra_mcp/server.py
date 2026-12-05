@@ -31,9 +31,31 @@ You are connected to a Fontra font project through the Fontra MCP server.
 Tools are read-only unless the server was started with
 FONTRA_MCP_ALLOW_WRITES=1, in which case the write tools (set_glyph,
 add_component, set_anchors, copy_glyph, decompose_glyph,
-interpolate_glyph, add_source, set_kerning) are also available. Every
-write tool defaults to dry_run=True: call it with dry_run=True first to
-preview the payload, then dry_run=False to write.
+interpolate_glyph, add_source, set_kerning, component_from_selection,
+align_component) are also available. Every write tool defaults to
+dry_run=True: call it with dry_run=True first to preview the payload,
+then dry_run=False to write.
+
+Part Foundry (component-first design)
+- A *part* is a non-exporting glyph named `_part.*`, `_corner.*` or
+  `_smart.*`. It is reused as a component so a shape is drawn once and
+  stays in sync everywhere.
+- part_library — read-only list of the font's parts, their connection
+  anchors, which glyphs use them, and orphan parts nobody uses.
+- part_health — read-only health report: orphan parts, component
+  mismatches across masters, mixed path+component layers, missing or
+  cyclic components, deep nesting, missing connection anchors.
+- plan_recipe — suggest-only component plan for one glyph: DNA parts
+  matched to real part glyphs, anchor-snapped transforms, and a diff
+  against the glyph's current components. Never writes.
+- align_component — snap a placed component to a matching anchor pair
+  (gated write, dry_run first). Keeps rotation/scale/skew.
+- component_from_selection — draw a shape in a foundation glyph, select
+  its contours, and lift them into a new part (dry_run=True first). Run
+  on all layers to get a variable "smart part". Add connection anchors
+  with set_anchors so later parts snap to it.
+- Then build derived glyphs with copy_glyph + add_component + set_anchors,
+  and verify sharing with get_component_graph / part_library.
 
 Component workflow (recommended order)
 1. plan_workflow — given a starting set (e.g. "n,o,H,O,I"), get the ordered
@@ -142,6 +164,39 @@ def buildServer(service: FontService) -> FastMCP:
         """Which glyph uses which component — the map of a component-based font."""
         return await service.getComponentGraph(font)
 
+    @mcp.tool()
+    async def part_library(font: str) -> dict:
+        """List the font's part glyphs (`_part.*`, `_corner.*`, `_smart.*`).
+
+        Read-only. For each part reports its kind, masters, connection anchors
+        and which glyphs use it — plus orphaned parts nobody uses.
+        """
+        return await service.partLibrary(font)
+
+    @mcp.tool()
+    async def part_health(font: str, max_issues: int = 200) -> dict:
+        """Read-only health report for the component/part graph.
+
+        Flags orphan parts, component mismatches across masters, unreconciled
+        variable-component locations, mixed path+component layers, missing or
+        cyclic components, deep nesting, missing connection anchors, and
+        DNA-suggested sharing that is not happening. `ok` is False only when
+        there are errors; warnings and info do not fail the report.
+        """
+        return await service.partHealth(font, maxIssues=max_issues)
+
+    @mcp.tool()
+    async def plan_recipe(font: str, glyph_name: str) -> dict:
+        """Suggest-only component plan for one glyph (read-only, never writes).
+
+        Turns the glyph-DNA `builds_from` / `parts_used` / `method` records into
+        ordered `copy_glyph` → `add_component` → `set_anchors` steps, matching
+        conceptual part names to the font's actual part glyphs and snapping them
+        by anchor where possible. Diffs the proposal against the glyph's
+        current components. Apply a step with the real tool, `dry_run=True` first.
+        """
+        return await service.planRecipe(font, glyph_name)
+
     # ------------------------------------------------------------------
     # Writes (only usable when the server runs with FONTRA_MCP_ALLOW_WRITES=1)
     # ------------------------------------------------------------------
@@ -234,6 +289,40 @@ def buildServer(service: FontService) -> FastMCP:
         )
 
     @mcp.tool()
+    async def component_from_selection(
+        font: str,
+        glyph_name: str,
+        contour_indices: list[int],
+        part_name: str | None = None,
+        kind: str = "part",
+        layer_name: str | None = None,
+        anchors: list[dict] | None = None,
+        dry_run: bool = True,
+    ) -> dict:
+        """Lift selected contours into a new part glyph, leaving a component behind.
+
+        The core authoring primitive of the Part Foundry (gated write). The
+        chosen contours are moved verbatim into a new non-exporting part glyph
+        (`_part.*` by default) and replaced in the source by a component that
+        references it. With `layer_name=None` the extraction runs on every
+        layer that has the contours, so the part is a variable glyph.
+
+        `anchors` is an optional list of `{"name", "x", "y"}` to give the new
+        part connection anchors. `kind` is 'part', 'corner' or 'smart'.
+        With `dry_run=True` (default) nothing is written.
+        """
+        return await service.componentFromSelection(
+            font,
+            glyph_name,
+            contour_indices,
+            partName=part_name,
+            kind=kind,
+            layerName=layer_name,
+            anchors=anchors,
+            dryRun=dry_run,
+        )
+
+    @mcp.tool()
     async def add_component(
         font: str,
         glyph_name: str,
@@ -275,6 +364,34 @@ def buildServer(service: FontService) -> FastMCP:
         """Remove every component named `component_name` from a glyph layer."""
         return await service.removeComponent(
             font, glyph_name, component_name, layerName=layer_name, dryRun=dry_run
+        )
+
+    @mcp.tool()
+    async def align_component(
+        font: str,
+        glyph_name: str,
+        component_name: str,
+        anchor: str | None = None,
+        layer_name: str | None = None,
+        component_index: int | None = None,
+        dry_run: bool = True,
+    ) -> dict:
+        """Snap a placed component to a matching anchor pair (gated write).
+
+        `anchor` is the base anchor name (e.g. "connect"); the part anchor is
+        the same name prefixed with an underscore ("_connect"). When omitted,
+        the first `_X`/`X` pair both glyphs expose is used. The component's
+        translation is adjusted; rotation, scale and skew are preserved.
+        With `dry_run=True` (default) nothing is written.
+        """
+        return await service.alignComponent(
+            font,
+            glyph_name,
+            component_name,
+            anchor=anchor,
+            layerName=layer_name,
+            componentIndex=component_index,
+            dryRun=dry_run,
         )
 
     @mcp.tool()

@@ -18,6 +18,7 @@ export const strings = {
   "action.add-guideline-between-points": "Add Guideline Between Points",
   "action.break-contour": "Break Contour",
   "action.break-contour.plural": "Break Contours",
+  "action.component-from-selection": "Component from Selection",
   "action.close-contour": "Close %0 Contour",
   "action.close-contour.plural": "Close %0 Contours",
   "action.copy": "Copy",
@@ -197,6 +198,15 @@ export const strings = {
   "dialog.cant-add-component.content-2":
     "It uses the current glyph as a component, and would cause a cyclic reference.",
   "dialog.cant-add-component.title": "Glyph '%0' cannot be used as a component here",
+  "dialog.component-from-selection.done":
+    "Created “%0” from %1 contour(s) and replaced them with a component.",
+  "dialog.component-from-selection.exists":
+    "A glyph named “%0” already exists. Choose another name.",
+  "dialog.component-from-selection.invalid-name":
+    "The part name must start with “_part.”, “_corner.” or “_smart.” so it stays non-exporting.",
+  "dialog.component-from-selection.no-selection":
+    "Select one or more contours first.",
+  "dialog.component-from-selection.title": "Component from Selection",
   "dialog.cant-create-glyph.title": "Can’t create glyph “%0”",
   "dialog.cant-edit-font.title": "Can't make changes",
   "dialog.cant-edit-glyph.content": "The font is read-only.",

@@ -218,3 +218,47 @@ class MyCustomAction(BaseFilter):
         # Transform glyph
         return glyph
 ```
+
+## Part Foundry (MCP/CLI tools)
+
+The Part Foundry is a component-first authoring layer exposed through the
+`fontra-mcp` service, MCP server and CLI (not a workflow *filter action*). It
+reuses the existing component model, designspace variable-component backend
+and instancer. See `docs/component-foundry-blueprint.md` and
+`RESEARCH_2026-12-04-components-for-fonts.md` for the design.
+
+- **`part_library`** (read-only) — lists the font's part glyphs
+  (`_part.*`, `_corner.*`, `_smart.*`): kind, masters, connection anchors,
+  which glyphs use each part, and orphan parts. CLI:
+  `fontra-cli --root <dir> font parts <font>`.
+- **`part_health`** (read-only) — health report for the component/part graph:
+  orphan parts, component mismatches across masters, unreconciled
+  variable-component locations, mixed path+component layers, missing or
+  cyclic components, deep nesting, missing connection anchors, and
+  DNA-suggested sharing. Errors set `ok` to false; warnings and info do not.
+  CLI: `fontra-cli --root <dir> font health <font>`.
+- **`plan_recipe`** (read-only, suggest-only) — turns the glyph-DNA
+  `builds_from`/`parts_used`/`method` records into an ordered
+  `copy_glyph` → `add_component` → `set_anchors` plan: matches conceptual part
+  names to the font's real part glyphs, snaps them by anchor where possible,
+  and diffs the proposal against the glyph's current components. It never
+  writes. CLI: `fontra-cli --root <dir> workflow recipe <font> <glyph>`.
+- **`component_from_selection`** (gated write, dry-run default) — lifts the
+  selected contours of a glyph verbatim into a new non-exporting part glyph
+  and leaves a component in their place. With no layer specified it operates
+  on every layer that has the contours, producing a **variable part** (the
+  fork-native equivalent of a Glyphs Smart Component). CLI:
+  `fontra-cli --root <dir> glyph component-from-selection <font> <glyph> 0,2
+  --part-name _part.shoulder --write`.
+
+The extracted part keeps the original coordinates, so decomposing the
+modified glyph restores the original outline exactly. The leading underscore
+marks the glyph non-exporting so the exporter drops it.
+
+- **`align_component`** (gated write, dry-run default) — snaps an already
+  placed component to a matching anchor pair: the base anchor `connect` and
+  the part anchor `_connect` (when `anchor` is omitted, the first `_X`/`X`
+  pair both glyphs expose is used). The component's translation is adjusted
+  while rotation, scale and skew are preserved. CLI:
+  `fontra-cli --root <dir> glyph align-component <font> <glyph> <component>
+  --anchor connect --write`.

@@ -631,6 +631,366 @@ async def test_set_kerning_accepts_pair_objects(writeService):
 
 
 # ----------------------------------------------------------------------
+# Part Foundry (component-from-selection + read-only part library)
+# ----------------------------------------------------------------------
+
+
+async def test_component_from_selection_creates_part_and_replaces_contours(writeService):
+    """The source keeps its advance; the chosen contours become a part glyph."""
+    before = await writeService.getGlyph("MutatorSans.fontra", "A")
+    sourceBefore = before["layers"]["light-condensed"]
+    assert sourceBefore["numContours"] == 4
+    assert sourceBefore["components"] == []
+
+    result = await writeService.componentFromSelection(
+        "MutatorSans.fontra",
+        "A",
+        contourIndices=[0],
+        layerName="light-condensed",
+        dryRun=False,
+    )
+    assert result["written"] is True
+    assert result["part"] == "_part.A"
+    assert result["layers"] == ["light-condensed"]
+
+    part = await writeService.getGlyph("MutatorSans.fontra", "_part.A")
+    assert part["layers"]["light-condensed"]["numContours"] == 1
+    assert part["layers"]["light-condensed"]["components"] == []
+
+    source = await writeService.getGlyph("MutatorSans.fontra", "A")
+    layer = source["layers"]["light-condensed"]
+    assert layer["numContours"] == 3
+    assert [c["name"] for c in layer["components"]] == ["_part.A"]
+    assert layer["xAdvance"] == sourceBefore["xAdvance"]
+
+    users = await writeService.findGlyphsUsing("MutatorSans.fontra", "_part.A")
+    assert "A" in users["glyphs"]
+
+
+async def test_component_from_selection_dry_run_does_not_write(writeService):
+    result = await writeService.componentFromSelection(
+        "MutatorSans.fontra", "A", [0], layerName="light-condensed", dryRun=True
+    )
+    assert result["dryRun"] is True
+    assert "written" not in result
+    glyphMap = await writeService._getHandler("MutatorSans.fontra").getGlyphMap()
+    assert "_part.A" not in glyphMap
+
+
+async def test_component_from_selection_all_layers_is_variable(writeService):
+    """With no layer given, every layer that has the contours gets the part."""
+    result = await writeService.componentFromSelection(
+        "MutatorSans.fontra", "A", [0], dryRun=False
+    )
+    assert result["written"] is True
+    part = await writeService.getGlyph("MutatorSans.fontra", "_part.A")
+    # A has 4 contours in 4 masters + a 0-contour support layer, which is skipped
+    assert set(part["layers"]) == {
+        "light-condensed",
+        "light-wide",
+        "bold-condensed",
+        "bold-wide",
+    }
+    assert len(part["sources"]) >= 4
+
+
+async def test_component_from_selection_accepts_connection_anchors(writeService):
+    await writeService.componentFromSelection(
+        "MutatorSans.fontra",
+        "A",
+        [0],
+        layerName="light-condensed",
+        anchors=[{"name": "connect", "x": 100, "y": 0}],
+        dryRun=False,
+    )
+    part = await writeService.getGlyph("MutatorSans.fontra", "_part.A")
+    assert part["layers"]["light-condensed"]["anchors"] == ["connect"]
+
+
+async def test_component_from_selection_requires_writes(service):
+    with pytest.raises(FontServiceError, match="Writes are disabled"):
+        await service.componentFromSelection("MutatorSans.fontra", "A", [0])
+
+
+async def test_component_from_selection_rejects_duplicate_name(writeService):
+    await writeService.componentFromSelection(
+        "MutatorSans.fontra", "A", [0], layerName="light-condensed", dryRun=False
+    )
+    with pytest.raises(FontServiceError, match="already exists"):
+        await writeService.componentFromSelection(
+            "MutatorSans.fontra", "A", [1], layerName="light-condensed", dryRun=False
+        )
+
+
+async def test_part_library_lists_parts_and_dependents(service, writeService):
+    # On the pristine read-only font there are no parts yet.
+    empty = await service.partLibrary("MutatorSans.fontra")
+    assert empty["count"] == 0
+
+    await writeService.componentFromSelection(
+        "MutatorSans.fontra", "A", [0], layerName="light-condensed", dryRun=False
+    )
+    lib = await writeService.partLibrary("MutatorSans.fontra")
+    assert lib["count"] == 1
+    part = lib["parts"][0]
+    assert part["name"] == "_part.A"
+    assert part["kind"] == "part"
+    assert part["nonExporting"] is True
+    assert "A" in part["usedBy"]
+    assert part["orphan"] is False
+    assert lib["summary"]["part"] == 1
+    assert lib["summary"]["orphans"] == 0
+
+
+async def test_part_library_flags_orphans(service, writeService):
+    """A part nobody uses is reported as an orphan."""
+    # Create a scratch part with no dependents via component-from-selection,
+    # then delete the source glyph that was using it.
+    await writeService.componentFromSelection(
+        "MutatorSans.fontra", "acute", [0], layerName="light-condensed", dryRun=False
+    )
+    await writeService.deleteGlyph("MutatorSans.fontra", "acute", dryRun=False)
+    lib = await writeService.partLibrary("MutatorSans.fontra")
+    part = next(p for p in lib["parts"] if p["name"] == "_part.acute")
+    assert part["usedBy"] == []
+    assert part["orphan"] is True
+    assert lib["summary"]["orphans"] >= 1
+
+
+# ----------------------------------------------------------------------
+# Part health report (read-only)
+# ----------------------------------------------------------------------
+
+
+async def test_part_health_baseline_is_structured(service):
+    health = await service.partHealth("MutatorSans.fontra")
+    assert health["ok"] is True
+    assert health["counts"]["error"] == 0
+    # The baseline font exercises several checks.
+    assert "deep-nesting" in health["checks"]
+    assert "mixed-path-and-components" in health["checks"]
+    assert "unreconciled-location" in health["checks"]
+
+
+async def test_part_health_reports_component_mismatch(writeService):
+    await writeService.addComponent(
+        "MutatorSans.fontra", "Aacute", "A", layerName="light-condensed", dryRun=False
+    )
+    health = await writeService.partHealth("MutatorSans.fontra")
+    assert health["ok"] is False
+    issue = next(
+        i for i in health["issues"]
+        if i["check"] == "component-mismatch" and i["glyph"] == "Aacute"
+    )
+    assert "light-condensed" in issue["layers"]
+
+
+async def test_part_health_reports_mixed_path_and_components(writeService):
+    await writeService.addComponent(
+        "MutatorSans.fontra", "A", "acute", layerName="light-condensed", dryRun=False
+    )
+    health = await writeService.partHealth("MutatorSans.fontra")
+    assert any(
+        i["check"] == "mixed-path-and-components" and i["glyph"] == "A"
+        for i in health["issues"]
+    )
+
+
+async def test_part_health_reports_missing_component(writeService):
+    await writeService.deleteGlyph("MutatorSans.fontra", "acute", dryRun=False)
+    health = await writeService.partHealth("MutatorSans.fontra")
+    assert health["ok"] is False
+    assert any(
+        i["check"] == "missing-component" and i.get("component") == "acute"
+        for i in health["issues"]
+    )
+
+
+async def test_part_health_reports_orphan_part(writeService):
+    await writeService.componentFromSelection(
+        "MutatorSans.fontra", "acute", [0], layerName="light-condensed", dryRun=False
+    )
+    await writeService.deleteGlyph("MutatorSans.fontra", "acute", dryRun=False)
+    health = await writeService.partHealth("MutatorSans.fontra")
+    assert any(
+        i["check"] == "orphan-part" and i["glyph"] == "_part.acute"
+        for i in health["issues"]
+    )
+
+
+async def test_part_health_reports_missing_connection_anchor(writeService):
+    await writeService.componentFromSelection(
+        "MutatorSans.fontra",
+        "A",
+        [0],
+        layerName="light-condensed",
+        anchors=[{"name": "_connect", "x": 50, "y": 0}],
+        dryRun=False,
+    )
+    health = await writeService.partHealth("MutatorSans.fontra")
+    issue = next(
+        i for i in health["issues"]
+        if i["check"] == "missing-connection-anchor" and i["glyph"] == "A"
+    )
+    assert issue["missing"] == ["connect"]
+
+
+# ----------------------------------------------------------------------
+# Recipe planner (suggest-only)
+# ----------------------------------------------------------------------
+
+
+async def test_plan_recipe_is_suggest_only(service):
+    plan = await service.planRecipe("MutatorSans.fontra", "A")
+    assert plan["writes"] is False
+    assert "written" not in plan
+    assert plan["found"] is True
+    assert plan["existsInFont"] is True
+    assert plan["source"]["glyph"] == "V"
+    assert plan["source"]["inFont"] is True
+    assert plan["steps"]
+    for step in plan["steps"]:
+        assert {"action", "args", "reason"} <= set(step)
+
+
+async def test_plan_recipe_reports_missing_parts(service):
+    plan = await service.planRecipe("MutatorSans.fontra", "A")
+    assert plan["missingParts"] == ["diagonals"]
+    assert any(
+        s["action"] == "component_from_selection"
+        and s["args"]["part_name"] == "_part.diagonals"
+        for s in plan["steps"]
+    )
+
+
+async def test_plan_recipe_matches_part_and_snaps_by_anchor(writeService):
+    await writeService.componentFromSelection(
+        "MutatorSans.fontra",
+        "V",
+        [0],
+        partName="_part.diagonals",
+        layerName="light-condensed",
+        anchors=[{"name": "_connect", "x": 10, "y": 5}],
+        dryRun=False,
+    )
+    await writeService.setAnchors(
+        "MutatorSans.fontra",
+        "V",
+        [{"name": "connect", "x": 110, "y": 45}],
+        layerName="light-condensed",
+        dryRun=False,
+    )
+    plan = await writeService.planRecipe("MutatorSans.fontra", "A")
+    match = next(m for m in plan["partMatches"] if m["token"] == "diagonals")
+    assert match["part"] == "_part.diagonals"
+    assert match["snap"]["partAnchor"] == "_connect"
+    assert match["snap"]["baseAnchor"] == "connect"
+    assert match["snap"]["suggestedTransformation"] == {
+        "translateX": 100,
+        "translateY": 40,
+    }
+    step = next(s for s in plan["steps"] if s["action"] == "add_component")
+    assert step["args"]["component_name"] == "_part.diagonals"
+    assert step["args"]["transformation"] == {"translateX": 100, "translateY": 40}
+    assert "_part.diagonals" in plan["diff"]["missing"]
+
+
+async def test_plan_recipe_new_glyph_without_source_in_font(service):
+    plan = await service.planRecipe("MutatorSans.fontra", "m")
+    assert plan["existsInFont"] is False
+    assert plan["source"]["inFont"] is False
+    assert plan["steps"][0]["action"] == "set_glyph"
+    # The missing part is extracted from the glyph being built, not a phantom source.
+    step = next(s for s in plan["steps"] if s["action"] == "component_from_selection")
+    assert step["args"]["glyph_name"] == "m"
+
+
+# ----------------------------------------------------------------------
+# Align component (anchor snapping, gated write)
+# ----------------------------------------------------------------------
+
+
+async def _connectPartOnV(writeService):
+    """Create _part.diagonals with _connect(10,5); put connect(110,45) on A."""
+    await writeService.componentFromSelection(
+        "MutatorSans.fontra",
+        "V",
+        [0],
+        partName="_part.diagonals",
+        layerName="light-condensed",
+        anchors=[{"name": "_connect", "x": 10, "y": 5}],
+        dryRun=False,
+    )
+    await writeService.setAnchors(
+        "MutatorSans.fontra",
+        "A",
+        [{"name": "connect", "x": 110, "y": 45}],
+        layerName="light-condensed",
+        dryRun=False,
+    )
+
+
+async def test_align_component_snaps_to_anchor(writeService):
+    await _connectPartOnV(writeService)
+    await writeService.addComponent(
+        "MutatorSans.fontra", "A", "_part.diagonals",
+        layerName="light-condensed", dryRun=False,
+    )
+    result = await writeService.alignComponent(
+        "MutatorSans.fontra", "A", "_part.diagonals",
+        anchor="connect", layerName="light-condensed", dryRun=False,
+    )
+    assert result["written"] is True
+    assert result["anchors"] == {"part": "_connect", "base": "connect"}
+    assert result["delta"] == {"translateX": 100.0, "translateY": 40.0}
+    glyph = await writeService.getGlyph("MutatorSans.fontra", "A")
+    component = next(
+        c for c in glyph["layers"]["light-condensed"]["components"]
+        if c["name"] == "_part.diagonals"
+    )
+    assert component["transformation"]["translateX"] == 100.0
+    assert component["transformation"]["translateY"] == 40.0
+
+
+async def test_align_component_dry_run_does_not_write(writeService):
+    await _connectPartOnV(writeService)
+    await writeService.addComponent(
+        "MutatorSans.fontra", "A", "_part.diagonals",
+        layerName="light-condensed", dryRun=False,
+    )
+    # anchor=None auto-picks the first _X / X pair.
+    result = await writeService.alignComponent(
+        "MutatorSans.fontra", "A", "_part.diagonals",
+        layerName="light-condensed", dryRun=True,
+    )
+    assert result["dryRun"] is True
+    assert result["anchors"] == {"part": "_connect", "base": "connect"}
+    glyph = await writeService.getGlyph("MutatorSans.fontra", "A")
+    component = next(
+        c for c in glyph["layers"]["light-condensed"]["components"]
+        if c["name"] == "_part.diagonals"
+    )
+    assert component["transformation"].get("translateX", 0) == 0
+
+
+async def test_align_component_rejects_missing_anchor(writeService):
+    await writeService.addComponent(
+        "MutatorSans.fontra", "A", "acute",
+        layerName="light-condensed", dryRun=False,
+    )
+    with pytest.raises(FontServiceError, match="_connect"):
+        await writeService.alignComponent(
+            "MutatorSans.fontra", "A", "acute",
+            anchor="connect", layerName="light-condensed",
+        )
+
+
+async def test_align_component_requires_writes(service):
+    with pytest.raises(FontServiceError, match="Writes are disabled"):
+        await service.alignComponent("MutatorSans.fontra", "A", "acute")
+
+
+# ----------------------------------------------------------------------
 # Multi-root + CLI + server
 # ----------------------------------------------------------------------
 
@@ -716,6 +1076,11 @@ def test_mcp_server_lists_tools():
         "add_source",
         "set_kerning",
         "set_glyph_layer",
+        "part_library",
+        "part_health",
+        "plan_recipe",
+        "component_from_selection",
+        "align_component",
     ):
         assert expected in names
     assert len(names) == len(tool_names), "duplicate tool name registered"

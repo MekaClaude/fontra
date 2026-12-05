@@ -18,7 +18,7 @@ was fixed.
 
 ## What you get
 
-- **MCP server** (stdio) with 44 tools, 7 resources and 3 prompts.
+- **MCP server** (stdio) with 50 tools, 7 resources and 3 prompts.
 - **CLI** (`fontra-cli`) over the same service layer — same operations,
   JSON on stdout, scriptable.
 - **A component workflow planner** that turns a set of starting glyphs
@@ -99,6 +99,58 @@ find_glyphs_using(n)         # prove the component is shared
 the editor draws it as a missing-glyph placeholder. `delete_glyph` cleans
 up scratch glyphs.
 
+### The Part Foundry (component-first authoring)
+
+A *part* is a non-exporting glyph named `_part.*`, `_corner.*` or
+`_smart.*` (the Glyphs convention). It is drawn once and reused as a
+component everywhere, so a shape stays in sync across the family. The
+Foundry adds three tools around the existing component machinery:
+
+```
+part_library(font)            # read-only: parts, their anchors, their users, orphans
+part_health(font)             # read-only: mismatches, missing/cyclic components,
+                              #   mixed layers, deep nesting, missing anchors
+plan_recipe(font, glyph)      # read-only: DNA parts -> real parts, anchor-snapped
+                              #   transforms, ordered steps + a component diff
+component_from_selection(font, glyph, [0,2], layer_name=None,
+                          part_name="_part.shoulder", kind="part",
+                          anchors=[{"name":"connect","x":50,"y":0}])   # dry-run first
+align_component(font, glyph, "_part.shoulder", anchor="connect")      # dry-run first
+```
+
+`part_health` reports each issue with a severity: **errors** (component
+mismatches across masters, missing or cyclic components) set `ok` to false;
+**warnings** (mixed path+component layers, deep nesting, unreconciled
+variable-component locations, missing connection anchors) are quality or
+portability risks; **info** items are DNA-based suggestions.
+
+`component_from_selection` lifts the chosen contours *verbatim* into a new
+part glyph and leaves a component in their place, so the glyph renders
+identically. With `layer_name=None` it runs on **every** layer that has
+those contours, producing a variable "smart part" with the same masters as
+the source. Give the part connection anchors with `set_anchors` (or the
+`anchors` argument) so later parts snap to it. The part's leading
+underscore keeps it out of the exported font.
+
+A typical loop:
+
+```
+# draw and extract a part from a foundation glyph
+component_from_selection(font, "n", [0], part_name="_part.shoulder",
+                         anchors=[{"name":"connect","x":120,"y":0}], dry_run=False)
+# build the next glyph by copying + reusing that part
+copy_glyph(font, "n", "m", codepoints=[109])
+add_component(font, "m", "_part.shoulder", transformation={...})
+set_anchors(font, "m", [...])
+part_library(font)            # confirm the part is shared, not redrawn
+```
+
+See `RESEARCH_2026-12-04-components-for-fonts.md` (root) and
+`docs/component-foundry-blueprint.md` for the full design and the
+standards background. The editor-side "Component from Selection" command
+and part badges are planned (Slice A+B server tools are implemented here;
+the client bundle is intentionally left unchanged).
+
 ## Usage
 
 ```bash
@@ -110,6 +162,10 @@ fontra-cli --root test-common fonts
 fontra-cli --root test-common font open MutatorSans.fontra
 fontra-cli --root test-common glyph get MutatorSans.fontra A
 fontra-cli --root test-common glyph analyze MutatorSans.fontra A
+fontra-cli --root test-common/fonts --compact font parts MutatorSans.fontra
+fontra-cli --root test-common/fonts --compact font health MutatorSans.fontra
+fontra-cli --root test-common/fonts --compact workflow recipe MutatorSans.fontra A
+fontra-cli --root test-common/fonts --compact glyph component-from-selection MutatorSans.fontra A 0 --part-name _part.A --write
 fontra-cli workflow plan n,o,H,O,I
 fontra-cli guide dna n
 fontra-cli serve          # start the MCP server
@@ -124,10 +180,17 @@ fontra-cli serve          # start the MCP server
 **Glyphs** — `get_glyph`, `get_glyph_full`, `find_glyphs_using`,
 `get_component_graph`, `analyze_glyph`
 
+**Part Foundry** — `part_library` (read-only list of `_part.*`/`_corner.*`/
+`_smart.*` glyphs, their anchors and dependents), `part_health` (read-only
+component/part health report), `plan_recipe` (read-only, suggest-only
+component plan for one glyph), `component_from_selection` (gated write: lift
+selected contours into a new part glyph), `align_component` (gated write:
+snap a placed component to an anchor pair).
+
 **Writes** (need `FONTRA_MCP_ALLOW_WRITES=1`, dry-run by default) —
 `set_glyph`, `set_glyph_layer`, `copy_glyph`, `delete_glyph`,
 `add_component`, `remove_component`, `set_anchors`, `decompose_glyph`,
-`interpolate_glyph`, `add_source`, `set_kerning`
+`interpolate_glyph`, `add_source`, `set_kerning`, `component_from_selection`
 
 **Design knowledge** — `get_glyph_tips`, `get_design_phase`,
 `get_design_phases`, `get_pro_advice`, `get_optical_corrections`,
