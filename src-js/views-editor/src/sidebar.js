@@ -37,12 +37,19 @@ export class Sidebar {
       `.tab-overlay-container.${this.identifier}`
     );
 
-    const iconElement = panelElement.inlineSVG
-      ? html.createDomElement("inline-svg")
-      : html.createDomElement("inline-svg", { src: panelElement.iconPath });
-
+    let iconElement;
     if (panelElement.inlineSVG) {
+      iconElement = html.createDomElement("inline-svg");
       iconElement.innerHTML = panelElement.inlineSVG;
+    } else if (panelElement.iconPath) {
+      iconElement = html.createDomElement("inline-svg", {
+        src: panelElement.iconPath,
+      });
+    } else {
+      // A panel without an icon still needs a usable tab.
+      iconElement = html.span({ class: "sidebar-tab-fallback-icon" }, [
+        (panelElement.identifier || "?")[0].toUpperCase(),
+      ]);
     }
 
     // Separate extension tabs from the core ones so a crowded rail stays

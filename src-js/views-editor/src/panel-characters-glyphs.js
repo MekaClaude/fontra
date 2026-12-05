@@ -257,9 +257,11 @@ export default class CharactersGlyphsPanel extends Panel {
 
       .indent-block {
         display: inline-block;
-        width: 1em; // don't change: it'll change the icon size
+        /* don't change: it'll change the icon size */
+        width: 1em;
         height: 1em;
-        margin-right: 0.2em; // change this to tune the indent level
+        /* change this to tune the indent level */
+        margin-right: 0.2em;
       }
 
       .changed-icon {

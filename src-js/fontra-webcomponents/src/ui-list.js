@@ -79,7 +79,6 @@ export class UIList extends UnlitElement {
     }
 
     .header-resize-handle {
-      // background-color: red;
       display: block;
       position: absolute;
       opacity: 40%;

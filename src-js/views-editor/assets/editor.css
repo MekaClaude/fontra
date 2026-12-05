@@ -323,6 +323,16 @@ body {
   height: 2.2em;
 }
 
+.sidebar-tab-fallback-icon {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  font-weight: 700;
+  font-size: 1.1em;
+  opacity: 0.75;
+}
+
 .glyphs-navigation {
   display: flex;
   flex-direction: column;
