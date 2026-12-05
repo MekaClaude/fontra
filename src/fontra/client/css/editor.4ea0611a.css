@@ -377,9 +377,24 @@ body {
   transform: translateX(-50%);
   /* Never let the toolbar grow past the visible editor area. */
   max-width: calc(100% - 2em);
-  flex-wrap: wrap;
+  /* Keep the tools on one line while resizing; only a tiny window may wrap
+     (see the media query at the end of this file). */
+  flex-wrap: nowrap;
   justify-content: center;
   box-sizing: border-box;
+}
+
+/* The edit tools are the part that grows: let them shrink and scroll
+   horizontally instead of pushing the zoom tools off screen or wrapping. */
+#edit-tools {
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+#edit-tools::-webkit-scrollbar {
+  display: none;
 }
 
 .tools-overlay.tools-overlay--bottom {
@@ -729,4 +744,12 @@ kerning-handle.positive {
 
 kerning-handle.negative {
   --kern-bg-color: var(--negative-metrics-handle-color);
+}
+
+/* The toolbar stays on one line at every normal size. Only a genuinely
+   tiny window may break it into two lines. */
+@media (max-width: 420px) {
+  .tools-overlay {
+    flex-wrap: wrap;
+  }
 }
