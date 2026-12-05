@@ -106,6 +106,19 @@ async def _run(args: argparse.Namespace) -> int:
                     await service.partHealth(args.font, maxIssues=args.max_issues),
                     args.compact,
                 )
+            elif args.subcommand == "export-varc":
+                glyphs = (
+                    [g.strip() for g in args.glyphs.split(",") if g.strip()]
+                    if args.glyphs
+                    else None
+                )
+                _printJson(
+                    await service.exportVARC(
+                        args.font, args.destination, glyphs=glyphs,
+                        dryRun=not args.write,
+                    ),
+                    args.compact,
+                )
             return 0
 
         if args.command == "glyph":
@@ -362,6 +375,11 @@ def buildParser() -> argparse.ArgumentParser:
     p = fsub.add_parser("health", help="Component/part health report (read-only)")
     _addFontArgs(p)
     p.add_argument("--max-issues", type=int, default=200)
+    p = fsub.add_parser("export-varc", help="Convert composite glyphs to VARC (writes a TTF copy)")
+    _addFontArgs(p)
+    p.add_argument("--destination", required=True, help="Output .ttf path")
+    p.add_argument("--glyphs", default=None, help="Comma-separated glyph names (default: all composites)")
+    p.add_argument("--write", action="store_true", help="Actually write (default is dry-run)")
 
     pGlyph = sub.add_parser("glyph", help="Glyph queries")
     gsub = pGlyph.add_subparsers(dest="subcommand", required=True)

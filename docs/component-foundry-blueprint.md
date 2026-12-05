@@ -1,7 +1,7 @@
 # Blueprint — The Part Foundry: a component-first system for building typefaces in Fontra
 
 **Date:** 2026-12-04
-**Status:** Design / brainstorm. No code changes. Companion to `RESEARCH_2026-12-04-components-for-fonts.md`.
+**Status:** Design + implementation record (see §12 for what is implemented). Companion to `RESEARCH_2026-12-04-components-for-fonts.md`.
 **Branch / HEAD:** `code-review-feedback-42427` @ `94d7e0b0c`.
 
 This document proposes a concrete, buildable tool — the **Part Foundry** — that turns the fork's existing component *mechanics* into a component-first *system* for designing typefaces. It is deliberately an **orchestration + UX** project: every primitive it needs already exists in the fork (data model, designspace variable-component round-trip, instancer, dependency graph, MCP write tools, glyph-DNA knowledge). The only genuinely new artefacts are a **naming/part convention**, a **recipe compiler**, and a **health report**.
@@ -204,7 +204,7 @@ Each example is a sequence of **existing** MCP calls; the Foundry only supplies 
 
 ## 9. MVP slices (each independently shippable, additive)
 
-**Status:** Slices A–E are implemented (see §12 for the current state); the client hook is next.
+**Status:** The Part Foundry (slices A–E), the client hook and the VARC encoding core are implemented (see §12 for the current state).
 
 1. **Slice A — Part naming + library view (read-only).**
    `_part`/`_corner` recognised; `part_library` + client badges; non-exporting honoured. No writes. *Value: the library becomes visible.*
@@ -216,7 +216,7 @@ Each example is a sequence of **existing** MCP calls; the Foundry only supplies 
    `plan_recipe` turns `glyph-dna` into an ordered `add_component` plan with a dry-run diff. *Value: the DNA knowledge becomes executable advice.*
 5. **Slice E — Anchor-snapped add.**
    `align_component` computes transforms from anchor pairs. *Value: parts snap, not guess.*
-6. **Deferred:** `apply_recipe` auto-write, smart-component parameter UI, corner/segment/brush authoring, `VARC` export.
+6. **Deferred:** `apply_recipe` auto-write, corner/segment/brush authoring, and a `compile-varc` workflow action (the VARC encoding core exists; see §12).
 
 Each slice reuses existing code; none touches the instancer's compatibility rules or the export path.
 
@@ -294,7 +294,40 @@ component's translation so `_X` lands on `X` (rotation/scale/skew preserved),
 reports the delta and the resulting transform, and is gated + dry-run by
 default like every other write.
 
+### Parameter UI for variable parts
+
+**Already provided upstream** in `src-js/views-editor/src/panel-selection-info.js`
+(verified, no change needed): when a component is selected, the panel lists
+every axis of the component glyph as an `edit-number-slider` keyed on
+`components/<index>/location/<axis>`, with a checkbox for global axes (to
+inherit the scene location), a reset-axis-values button, and an options menu.
+Part instances are covered because the component glyph *is* the part, so its
+own axes appear. The one documented gap is a TODO at lines 458-461: axes of
+*nested* components are not offered (they would need "add a value to
+component.location" support).
+
+### VARC export
+
+`fontra.core.varc` now encodes VARC from a TrueType font:
+
+- `convertCompositesToVARC(font)` moves classic composite component offsets
+  (and their `gvar` translation deltas) into VARC records +
+  `MultiItemVariationStore`, empties the converted `glyf` entries and drops
+  their `gvar` data. Static transforms (scale, 2×2 matrices) are preserved.
+- `drawVarCompositeGlyph(font, name, pen, location)` expands VARC (including
+  the varStore and internal axes) for validation/preview.
+- The `export_varc` MCP/CLI tool applies it to a TTF and writes a copy;
+  `test-py/test_varc.py` proves the expanded outlines match the original at
+  five locations (including an intermediate one) and that the reference
+  `MutatorSans-VARC.ttf` expands correctly.
+
+Still out of reach in this checkout: a `compile-varc` workflow output action,
+which first needs a source→TTF compiler (the absent ExportManager). The core
+above is the piece that action should call after fontmake. Rotation/scale
+variations (where `gvar` interpolates the raw matrix but VARC interpolates
+decomposed fields) are reported as `skipped`, never converted approximately.
+
 ### Next step
-Run the editor against the rebuilt bundle to exercise the context-menu command
-by hand, and consider the optional later work: a parameter UI for variable
-parts and `VARC` export.
+Run the editor against the rebuilt bundle to exercise the context menu by
+hand, and wire `compile-varc` into the export pipeline when ExportManager is
+available.

@@ -991,6 +991,81 @@ async def test_align_component_requires_writes(service):
 
 
 # ----------------------------------------------------------------------
+# VARC export
+# ----------------------------------------------------------------------
+
+TTF_PATH = REPO_ROOT / "test-py" / "data" / "mutatorsans" / "MutatorSans.ttf"
+
+
+@pytest.fixture()
+def ttfService(tmp_path):
+    shutil.copy(TTF_PATH, tmp_path / "MutatorSans.ttf")
+    return FontService(root=tmp_path, writesAllowed=True)
+
+
+async def test_export_varc_dry_run_does_not_write(ttfService):
+    result = await ttfService.exportVARC(
+        "MutatorSans.ttf", "out.ttf", dryRun=True
+    )
+    assert result["dryRun"] is True
+    assert result["converted"]
+    assert result["hasVariations"] is True
+    assert not (ttfService.root / "out.ttf").exists()
+
+
+async def test_export_varc_writes_a_readable_varc_font(ttfService):
+    from fontTools.ttLib import TTFont
+
+    result = await ttfService.exportVARC(
+        "MutatorSans.ttf", "out.ttf", glyphs=["Aacute", "colon"], dryRun=False
+    )
+    assert result["written"] is True
+    assert result["converted"] == ["Aacute", "colon"]
+    outPath = ttfService.root / "out.ttf"
+    assert outPath.exists()
+    exported = TTFont(outPath)
+    assert "VARC" in exported
+    assert list(exported["VARC"].table.Coverage.glyphs) == ["Aacute", "colon"]
+    # The source font is untouched.
+    assert "VARC" not in TTFont(ttfService.root / "MutatorSans.ttf")
+    # And Fontra can open the result.
+    summary = await ttfService.openFont("out.ttf")
+    assert summary["glyphCount"] > 0
+
+
+async def test_export_varc_rejects_non_ttf(ttfService):
+    shutil.copy(
+        REPO_ROOT / "test-py" / "data" / "sourcesans" / "SourceSans3-Regular.subset.otf",
+        ttfService.root / "SourceSans.otf",
+    )
+    with pytest.raises(FontServiceError, match=".ttf"):
+        await ttfService.exportVARC("SourceSans.otf", "out.ttf", dryRun=True)
+
+
+async def test_export_varc_rejects_escaping_destination(ttfService):
+    with pytest.raises(FontServiceError, match="destination"):
+        await ttfService.exportVARC(
+            "MutatorSans.ttf", "../../escape.ttf", dryRun=True
+        )
+
+
+async def test_export_varc_rejects_existing_varc(ttfService):
+    shutil.copy(
+        REPO_ROOT / "test-py" / "data" / "mutatorsans" / "MutatorSans-VARC.ttf",
+        ttfService.root / "HasVARC.ttf",
+    )
+    with pytest.raises(FontServiceError, match="already has a VARC"):
+        await ttfService.exportVARC("HasVARC.ttf", "out.ttf", dryRun=True)
+
+
+async def test_export_varc_requires_writes(tmp_path):
+    shutil.copy(TTF_PATH, tmp_path / "MutatorSans.ttf")
+    service = FontService(root=tmp_path)
+    with pytest.raises(FontServiceError, match="Writes are disabled"):
+        await service.exportVARC("MutatorSans.ttf", "out.ttf", dryRun=True)
+
+
+# ----------------------------------------------------------------------
 # Multi-root + CLI + server
 # ----------------------------------------------------------------------
 
@@ -1081,6 +1156,7 @@ def test_mcp_server_lists_tools():
         "plan_recipe",
         "component_from_selection",
         "align_component",
+        "export_varc",
     ):
         assert expected in names
     assert len(names) == len(tool_names), "duplicate tool name registered"

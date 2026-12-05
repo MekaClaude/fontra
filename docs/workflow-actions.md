@@ -262,3 +262,15 @@ marks the glyph non-exporting so the exporter drops it.
   while rotation, scale and skew are preserved. CLI:
   `fontra-cli --root <dir> glyph align-component <font> <glyph> <component>
   --anchor connect --write`.
+- **`export_varc`** (gated write, dry-run default) — converts the composite
+  glyphs of a TrueType font into `VARC` records (ISO Open Font Format 5)
+  and saves a copy at `destination`. Component translation variations move
+  from `gvar` into the VARC variation store; rotation/scale variations are
+  reported in `skipped` and keep their `glyf` entry. The source font is
+  never modified. CLI:
+  `fontra-cli --root <dir> font export-varc <font>.ttf --destination out.ttf --write`.
+
+  The encoding core is `fontra.core.varc` (`convertCompositesToVARC` plus
+  `drawVarCompositeGlyph` for validation/preview); the same module is what a
+  future `compile-varc` workflow output action should call after compiling a
+  source font to TTF.

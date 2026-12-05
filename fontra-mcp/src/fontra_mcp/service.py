@@ -25,6 +25,7 @@ from __future__ import annotations
 import copy
 import os
 import pathlib
+import shutil
 import uuid
 from dataclasses import asdict, replace
 from typing import Any
@@ -45,6 +46,7 @@ from fontra.core.classes import (
 )
 from fontra.core.fonthandler import FontHandler
 from fontra.core.protocols import WritableFontBackend
+from fontra.core.varc import convertCompositesToVARC
 
 from . import foundry
 
@@ -342,6 +344,31 @@ class FontService:
             if self._isUnder(fontPath, r):
                 return fontPath.relative_to(r).as_posix()
         return fontPath.as_posix()
+
+    def _resolveOutputPath(self, destination: str) -> pathlib.Path:
+        """Resolve a write destination, sandboxed under the MCP roots."""
+        if not destination:
+            raise FontServiceError("No destination given.")
+        if "\x00" in destination:
+            raise FontServiceError(f"Invalid destination: {destination!r}")
+        candidate = pathlib.Path(destination)
+        if candidate.is_absolute():
+            resolved = pathlib.Path(os.path.normpath(candidate)).resolve()
+            if self._containingRoot(resolved) is None:
+                raise FontServiceError(
+                    f"Destination escapes the MCP roots: {destination!r}"
+                )
+        else:
+            resolved = pathlib.Path(
+                os.path.normpath(self.roots[0] / candidate)
+            ).resolve()
+            if not self._isUnder(resolved, self.roots[0]):
+                raise FontServiceError(f"Invalid relative destination: {destination!r}")
+        if not resolved.parent.is_dir():
+            raise FontServiceError(
+                f"Destination directory does not exist: {resolved.parent}"
+            )
+        return resolved
 
     def _getHandler(self, font: str) -> FontHandler:
         fontPath = self._resolveFontPath(font)
@@ -1807,6 +1834,94 @@ class FontService:
             return result
         await self._writeGlyph(handler, glyphName, newGlyph, cps)
         result["written"] = True
+        return result
+
+    async def exportVARC(
+        self,
+        font: str,
+        destination: str,
+        glyphs: list[str] | None = None,
+        dryRun: bool = True,
+    ) -> dict:
+        """Convert composite glyphs to a VARC table and write the result.
+
+        Reads a TrueType font, rewrites the selected composite glyphs as VARC
+        records (component translations move from `gvar` into the VARC
+        variation store), and saves a copy at `destination`. The source font is
+        never modified. Glyphs with rotation/scale variations are reported in
+        `skipped` and keep their `glyf` entry.
+
+        With `dryRun=True` (default) the conversion is computed and reported
+        but nothing is written.
+        """
+        self._requireWrites()
+        from fontTools.ttLib import TTFont
+
+        fontPath = self._resolveFontPath(font)
+        if fontPath.suffix.lower() != ".ttf":
+            raise FontServiceError(
+                "export_varc needs a .ttf input (TrueType outlines); "
+                f"got {fontPath.suffix!r}."
+            )
+        destinationPath = self._resolveOutputPath(destination)
+        if destinationPath.suffix.lower() != ".ttf":
+            raise FontServiceError(
+                f"Destination must be a .ttf file: {destinationPath.name!r}"
+            )
+        if destinationPath == fontPath:
+            raise FontServiceError("Destination must differ from the source font.")
+
+        if glyphs is not None:
+            glyphMap = await self._getHandler(font).getGlyphMap()
+            unknown = sorted(set(glyphs) - set(glyphMap))
+            if unknown:
+                raise FontServiceError(
+                    f"Unknown glyph(s): {unknown} (not in {fontPath.name})."
+                )
+
+        source = TTFont(fontPath)
+        if "glyf" not in source:
+            raise FontServiceError(
+                "export_varc needs TrueType outlines (the font has no 'glyf' table)."
+            )
+        if "VARC" in source:
+            raise FontServiceError(
+                "Font already has a VARC table; refusing to overwrite it."
+            )
+
+        result = {
+            "font": self._fontId(fontPath),
+            "destination": (
+                self._fontId(destinationPath)
+                if self._containingRoot(destinationPath)
+                else str(destinationPath)
+            ),
+        }
+
+        if dryRun:
+            report = convertCompositesToVARC(source, glyphNames=glyphs)
+            result.update(
+                {
+                    "converted": report["converted"],
+                    "skipped": report["skipped"],
+                    "hasVariations": report["hasVariations"],
+                    "dryRun": True,
+                }
+            )
+            return result
+
+        shutil.copyfile(fontPath, destinationPath)
+        exported = TTFont(destinationPath)
+        report = convertCompositesToVARC(exported, glyphNames=glyphs)
+        exported.save(destinationPath)
+        result.update(
+            {
+                "converted": report["converted"],
+                "skipped": report["skipped"],
+                "hasVariations": report["hasVariations"],
+                "written": True,
+            }
+        )
         return result
 
     async def decomposeGlyph(

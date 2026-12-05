@@ -18,7 +18,7 @@ was fixed.
 
 ## What you get
 
-- **MCP server** (stdio) with 50 tools, 7 resources and 3 prompts.
+- **MCP server** (stdio) with 51 tools, 7 resources and 3 prompts.
 - **CLI** (`fontra-cli`) over the same service layer — same operations,
   JSON on stdout, scriptable.
 - **A component workflow planner** that turns a set of starting glyphs
@@ -166,6 +166,7 @@ fontra-cli --root test-common/fonts --compact font parts MutatorSans.fontra
 fontra-cli --root test-common/fonts --compact font health MutatorSans.fontra
 fontra-cli --root test-common/fonts --compact workflow recipe MutatorSans.fontra A
 fontra-cli --root test-common/fonts --compact glyph component-from-selection MutatorSans.fontra A 0 --part-name _part.A --write
+fontra-cli --root test-py/data/mutatorsans --compact font export-varc MutatorSans.ttf --destination out.ttf --write
 fontra-cli workflow plan n,o,H,O,I
 fontra-cli guide dna n
 fontra-cli serve          # start the MCP server
@@ -185,7 +186,8 @@ fontra-cli serve          # start the MCP server
 component/part health report), `plan_recipe` (read-only, suggest-only
 component plan for one glyph), `component_from_selection` (gated write: lift
 selected contours into a new part glyph), `align_component` (gated write:
-snap a placed component to an anchor pair).
+snap a placed component to an anchor pair), `export_varc` (gated write:
+convert composite glyphs to a VARC table and save a TTF copy).
 
 **Writes** (need `FONTRA_MCP_ALLOW_WRITES=1`, dry-run by default) —
 `set_glyph`, `set_glyph_layer`, `copy_glyph`, `delete_glyph`,

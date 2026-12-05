@@ -503,6 +503,26 @@ def buildServer(service: FontService) -> FastMCP:
         )
 
     @mcp.tool()
+    async def export_varc(
+        font: str,
+        destination: str,
+        glyphs: list[str] | None = None,
+        dry_run: bool = True,
+    ) -> dict:
+        """Convert composite glyphs to VARC and write a copy at `destination` (gated write).
+
+        Keeps components instead of flattening them: the VARC table stores each
+        component's transform, its own designspace location, and their
+        variations (translation variations are converted exactly; glyphs with
+        rotation/scale variations are reported in `skipped` and keep their glyf
+        entry). The source font is never modified. `dry_run=True` (default)
+        reports the conversion without writing.
+        """
+        return await service.exportVARC(
+            font, destination, glyphs=glyphs, dryRun=dry_run
+        )
+
+    @mcp.tool()
     async def get_kerning(font: str, max_pairs: int = 200) -> dict:
         """Kerning pairs for the font (bounded output)."""
         return await service.getKerning(font, maxPairs=max_pairs)
