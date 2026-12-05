@@ -18,7 +18,7 @@ version_tuple: tuple[int | str, ...]
 commit_id: str | None
 __commit_id__: str | None
 
-__version__ = version = '2026.12.02.23'
-__version_tuple__ = version_tuple = (2026, 12, 2, 23)
+__version__ = version = '2026.12.05.09'
+__version_tuple__ = version_tuple = (2026, 12, 5, 9)
 
 __commit_id__ = commit_id = None
