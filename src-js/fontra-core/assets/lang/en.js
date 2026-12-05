@@ -351,6 +351,7 @@ export const strings = {
   "menubar.help": "Help",
   "menubar.help.changelog": "Latest changes",
   "menubar.help.documentation": "Documentation",
+  "menubar.help.feature-guide": "Feature Guide",
   "menubar.help.homepage": "Homepage",
   "menubar.view": "View",
   "menubar.view.add-glyph-after-selected-glyph": "Add glyph after selected glyph",

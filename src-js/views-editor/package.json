@@ -6,7 +6,9 @@
   "exports": {
     "./start.js": "./src/start.js",
     "./editor.js": "./src/editor.js",
-    "./editor.html": "./editor.html"
+    "./editor.html": "./editor.html",
+    "./featureguide.js": "./src/featureguide.js",
+    "./featureguide.html": "./featureguide.html"
   },
   "type": "module",
   "fontra": {

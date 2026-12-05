@@ -12,7 +12,7 @@ export class Sidebar {
     this.panelIdentifiers = [];
   }
 
-  addPanel(panelElement) {
+  addPanel(panelElement, origin = "core") {
     if (!this.container) {
       throw new Error("Sidebar needs to be attached to a container element.");
     }
@@ -45,11 +45,23 @@ export class Sidebar {
       iconElement.innerHTML = panelElement.inlineSVG;
     }
 
+    // Separate extension tabs from the core ones so a crowded rail stays
+    // legible. The separator is inserted once, before the first extension.
+    if (
+      origin === "plugin" &&
+      !tabOverlayContainer.querySelector(".sidebar-tab-group-separator")
+    ) {
+      tabOverlayContainer.appendChild(
+        html.div({ class: "sidebar-tab-group-separator" })
+      );
+    }
+
     tabOverlayContainer.appendChild(
       html.div(
         {
           "class": "sidebar-tab",
           "data-sidebarName": panelElement.identifier,
+          "data-origin": origin,
           "title": (() => {
             const key = "sidebar." + panelElement.identifier;
             const translated = translate(key);
@@ -99,6 +111,8 @@ export class Sidebar {
         contentElement.classList.remove("selected");
       }
     }
+    // Keep the selected tab visible when the rail is scrolled.
+    toggledTab?.scrollIntoView({ block: "nearest" });
     return toggledTab.classList.contains("selected");
   }
 

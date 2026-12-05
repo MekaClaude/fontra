@@ -1214,17 +1214,9 @@ export class EditorController extends ViewController {
       return;
     }
     const position = applicationSettingsController.model.toolsMenuPosition;
-    if (position === "bottom") {
-      toolsOverlay.classList.add("tools-overlay--bottom");
-      // Set CSS variable for bottom margin calculation (3.5x tools-overlay height)
-      const toolsOverlayHeight = toolsOverlay.offsetHeight;
-      toolsOverlay.parentElement.style.setProperty(
-        "--tools-overlay-height",
-        `${toolsOverlayHeight}px`
-      );
-    } else {
-      toolsOverlay.classList.remove("tools-overlay--bottom");
-    }
+    // The overlay is anchored inside the viewport-bound editor container, so
+    // a fixed bottom gutter always stays in view (see editor.css).
+    toolsOverlay.classList.toggle("tools-overlay--bottom", position === "bottom");
   }
 
   destroyToolsOverlayPosition() {
@@ -1453,6 +1445,7 @@ export class EditorController extends ViewController {
   initSidebars() {
     this.addSidebar(new Sidebar("left"));
     this.addSidebar(new Sidebar("right"));
+    this._addingCorePanels = true;
     this.addSidebarPanel(new SettingsPanel(this), "left");
     this.addSidebarPanel(new TextEntryPanel(this), "left");
     this.addSidebarPanel(new GlyphSearchPanel(this), "left");
@@ -1466,6 +1459,7 @@ export class EditorController extends ViewController {
     this.addSidebarPanel(new CharactersGlyphsPanel(this), "right");
     this.addSidebarPanel(new SpeedPunkPanel(this), "right");
     this.addSidebarPanel(new BrushPanel(this), "right");
+    this._addingCorePanels = false;
 
     // Upon reload, the "animating" class may still be set (why?), so remove it
     for (const sidebarContainer of document.querySelectorAll(".sidebar-container")) {
@@ -1532,7 +1526,10 @@ export class EditorController extends ViewController {
       );
     }
 
-    sidebar.addPanel(panelElement);
+    sidebar.addPanel(
+      panelElement,
+      this._addingCorePanels ? "core" : "plugin"
+    );
 
     const tabElement = document.querySelector(
       `.sidebar-tab[data-sidebar-name="${panelElement.identifier}"]`

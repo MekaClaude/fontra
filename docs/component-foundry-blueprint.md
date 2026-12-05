@@ -331,3 +331,23 @@ decomposed fields) are reported as `skipped`, never converted approximately.
 Run the editor against the rebuilt bundle to exercise the context menu by
 hand, and wire `compile-varc` into the export pipeline when ExportManager is
 available.
+
+---
+
+## 13. Editor UI improvements (2026-12-05)
+
+Three UI changes shipped with the rebuilt client bundle:
+
+| Change | Where | What |
+|---|---|---|
+| Viewport-anchored toolbar | `views-editor/assets/editor.css`, `editor.js` | The editor page is locked to the viewport (`html, body { height: 100%; overflow: hidden }`); the bottom tools toolbar uses a fixed gutter (`bottom: 0.75em`) inside the viewport-bound overlay instead of a stale fraction of its own height, and wraps rather than overflowing narrow windows. |
+| Sidebar rail | `views-editor/src/sidebar.js`, `editor.js`, `editor.css` | The tab rail scrolls when crowded (thin scrollbar), uses denser tabs, inserts a divider before the first extension tab (`data-origin="core"/"plugin"`), and scrolls the selected tab into view. |
+| Feature Guide | `views-editor/src/featureguide.js`, `feature-guide-data.js`, `featureguide.html`; `webpack.config.cjs`; `fontra-menus.js` | A searchable page (`/featureguide.html`, Help → Feature Guide) listing every feature with summary, how-to, intention, usefulness, UI locations and related entries. A What's New section shows `status: "new"` entries. |
+
+**Convention:** when a feature is added, add an entry to
+`feature-guide-data.js` (and bump `FEATURE_GUIDE_VERSION`). This is the
+single inventory that keeps new work explained and prevents duplicate
+features.
+
+The packaged Windows artefact (`fontra-pak/dist/Fontra-Pak-v2026.12.05.09`)
+was built before these UI changes; rebuild it to see them in the desktop app.

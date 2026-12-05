@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Fontra Feature Guide</title>
+    <link href="/css/shared.css" rel="stylesheet" />
+    <link href="/css/core.css" rel="stylesheet" />
+    <link href="/css/figma-theme.css" rel="stylesheet" />
+    <link href="/css/deep-dark-theme.css" rel="stylesheet" />
+    <link href="/css/clean-light-theme.css" rel="stylesheet" />
+    <style>
+      :root {
+        --guide-max-width: 64em;
+        --guide-card-background: var(--ui-element-background-color, #8882);
+        --guide-border-color: #8888;
+        --guide-muted-color: #888;
+        --guide-new-color: #2ea86c;
+        --guide-beta-color: #c8862e;
+        --guide-stable-color: #4a86c8;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        min-height: 100%;
+      }
+
+      body {
+        background-color: var(--background-color, #1e1e1e);
+        color: var(--foreground-color, inherit);
+        font-family: var(--ui-font-family, system-ui, sans-serif);
+      }
+
+      header.guide-header {
+        position: sticky;
+        top: 0;
+        z-index: 10;
+        backdrop-filter: blur(8px);
+        background-color: color-mix(in srgb, var(--background-color, #1e1e1e) 82%, transparent);
+        border-bottom: 1px solid var(--guide-border-color);
+      }
+
+      .guide-header-inner {
+        max-width: var(--guide-max-width);
+        margin: 0 auto;
+        padding: 1.2em 1.5em 0.9em;
+        display: grid;
+        gap: 0.7em;
+      }
+
+      .guide-title-row {
+        display: flex;
+        align-items: baseline;
+        gap: 0.8em;
+      }
+
+      .guide-title {
+        font-size: 1.5em;
+        font-weight: 700;
+        margin: 0;
+      }
+
+      .guide-version {
+        color: var(--guide-muted-color);
+        font-size: 0.85em;
+      }
+
+      .guide-search {
+        width: 100%;
+        box-sizing: border-box;
+        font-size: 1em;
+        padding: 0.55em 0.8em;
+        border-radius: 0.5em;
+        border: 1px solid var(--guide-border-color);
+        background-color: var(--text-input-background-color, #8882);
+        color: inherit;
+        font-family: inherit;
+      }
+
+      .guide-filters {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.4em;
+        align-items: center;
+      }
+
+      .guide-chip {
+        border: 1px solid var(--guide-border-color);
+        background: transparent;
+        color: inherit;
+        border-radius: 999px;
+        padding: 0.2em 0.75em;
+        font-size: 0.85em;
+        cursor: pointer;
+        font-family: inherit;
+      }
+
+      .guide-chip.selected {
+        background-color: var(--guide-stable-color);
+        border-color: var(--guide-stable-color);
+        color: white;
+      }
+
+      .guide-count {
+        color: var(--guide-muted-color);
+        font-size: 0.85em;
+        margin-inline-start: auto;
+      }
+
+      main.guide-main {
+        max-width: var(--guide-max-width);
+        margin: 0 auto;
+        padding: 1.5em 1.5em 5em;
+      }
+
+      .guide-section-title {
+        font-size: 0.8em;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: var(--guide-muted-color);
+        margin: 2em 0 0.6em;
+      }
+
+      .guide-whats-new {
+        border: 1px solid var(--guide-new-color);
+        border-radius: 0.7em;
+        padding: 0.8em 1em;
+        margin-top: 1em;
+        background-color: color-mix(in srgb, var(--guide-new-color) 8%, transparent);
+      }
+
+      .guide-whats-new > .guide-section-title {
+        margin-top: 0;
+        color: var(--guide-new-color);
+      }
+
+      .feature-card {
+        background-color: var(--guide-card-background);
+        border: 1px solid var(--guide-border-color);
+        border-radius: 0.6em;
+        margin-bottom: 0.55em;
+        overflow: hidden;
+      }
+
+      .feature-card[open] {
+        border-color: var(--guide-stable-color);
+      }
+
+      .feature-card > summary {
+        cursor: pointer;
+        padding: 0.65em 0.9em;
+        display: flex;
+        align-items: baseline;
+        gap: 0.6em;
+        list-style: none;
+      }
+
+      .feature-card > summary::-webkit-details-marker {
+        display: none;
+      }
+
+      .feature-card > summary::before {
+        content: "▸";
+        color: var(--guide-muted-color);
+        font-size: 0.8em;
+      }
+
+      .feature-card[open] > summary::before {
+        content: "▾";
+      }
+
+      .feature-title {
+        font-weight: 600;
+        flex: 1;
+      }
+
+      .feature-category {
+        color: var(--guide-muted-color);
+        font-size: 0.8em;
+      }
+
+      .feature-badge {
+        font-size: 0.7em;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        border-radius: 0.3em;
+        padding: 0.1em 0.4em;
+        color: white;
+      }
+
+      .feature-badge.new { background-color: var(--guide-new-color); }
+      .feature-badge.beta { background-color: var(--guide-beta-color); }
+      .feature-badge.stable { background-color: var(--guide-stable-color); }
+
+      .feature-body {
+        padding: 0 1em 1em 2.4em;
+        display: grid;
+        gap: 0.5em;
+      }
+
+      .feature-summary {
+        margin: 0;
+        font-size: 1.02em;
+      }
+
+      .feature-subheading {
+        font-size: 0.75em;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: var(--guide-muted-color);
+        margin: 0.6em 0 0;
+      }
+
+      .feature-body ul,
+      .feature-body ol {
+        margin: 0;
+        padding-inline-start: 1.4em;
+      }
+
+      .feature-body li {
+        margin: 0.15em 0;
+      }
+
+      .feature-where {
+        font-family: var(--mono-font-family, monospace);
+        font-size: 0.85em;
+      }
+
+      .feature-related {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.4em;
+      }
+
+      .feature-related a {
+        cursor: pointer;
+        color: var(--guide-stable-color);
+        text-decoration: underline dotted;
+      }
+
+      .feature-card.highlighted {
+        outline: 2px solid var(--guide-new-color);
+      }
+
+      .guide-empty {
+        color: var(--guide-muted-color);
+        padding: 2em 0;
+        text-align: center;
+      }
+    </style>
+  </head>
+  <body>
+    <header class="guide-header">
+      <div class="guide-header-inner" id="guide-header"></div>
+    </header>
+    <main class="guide-main" id="guide-main"></main>
+  </body>
+  <script type="module" src="js/fontra-core.ac052a1d.js"></script>
+<script type="module" src="js/views-editor.99d33465.js"></script>
+<script type="module" src="js/featureguide.08816ba1.js"></script>
+</html>

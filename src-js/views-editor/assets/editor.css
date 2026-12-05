@@ -53,7 +53,11 @@ html,
 body {
   margin: 0;
   padding: 0;
-  height: 100vh;
+  height: 100%;
+  /* The editor is a full-viewport app: never let the page scroll, so
+     overlays (the tools toolbar) stay anchored to the visible viewport
+     instead of the full document height. */
+  overflow: hidden;
 }
 
 .editor-container {
@@ -133,9 +137,41 @@ body {
 
 .tab-overlay-container {
   display: grid;
-  gap: 1em;
+  gap: 0.4em;
   padding-top: 1em;
   align-content: start;
+  /* The rail can hold many extension tabs: scroll it instead of
+     overflowing the viewport. */
+  min-height: 0;
+  max-height: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: #8886 transparent;
+  padding-bottom: 1em;
+  box-sizing: border-box;
+}
+
+.tab-overlay-container::-webkit-scrollbar {
+  width: 4px;
+}
+
+.tab-overlay-container::-webkit-scrollbar-thumb {
+  background-color: #8886;
+  border-radius: 2px;
+}
+
+.tab-overlay-container::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* Divider between core tabs and extension/plugin tabs. */
+.sidebar-tab-group-separator {
+  width: 1.8em;
+  height: 1px;
+  margin: 0 auto;
+  background-color: currentColor;
+  opacity: 0.25;
 }
 
 .tab-overlay-container.left {
@@ -178,7 +214,8 @@ body {
   z-index: 1;
   /* below the shadow box but above the tools*/
   width: var(--sidebar-tab-width);
-  height: 2.8em;
+  height: 2.5em;
+  flex: none;
   background-color: var(--ui-element-background-color);
   box-shadow: 0px 3px 8px #0006;
   cursor: pointer;
@@ -328,11 +365,19 @@ body {
   top: 0;
   left: 50%;
   transform: translateX(-50%);
+  /* Never let the toolbar grow past the visible editor area. */
+  max-width: calc(100% - 2em);
+  flex-wrap: wrap;
+  justify-content: center;
+  box-sizing: border-box;
 }
 
 .tools-overlay.tools-overlay--bottom {
   top: auto;
-  bottom: calc(var(--tools-overlay-height, 3rem) * 0.7);
+  /* Anchor to the bottom of the viewport-bound overlay container with a
+     fixed gutter, instead of a fraction of the toolbar's own height
+     (which was stale after resizes or "show all tools"). */
+  bottom: 0.75em;
 }
 
 /* Draggable toolbar styles */
