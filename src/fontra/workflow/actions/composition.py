@@ -2,7 +2,8 @@
 
 This module provides workflow filter actions for:
 - auto-position-diacritics: Automatically position combining marks based on base glyph metrics
-- smart-compose-glyphs: Automatically compose glyphs from base + diacritics
+- smart-compose-glyphs: compose non-variable glyphs; for variable glyphs only
+  record a reviewable suggestion, so interpolation is never destroyed
 - suggest-components: Analyze glyphs and suggest optimal component structure
 """
 
@@ -13,13 +14,14 @@ import unicodedata
 from dataclasses import dataclass, field, replace
 from typing import Any, Optional
 
-from fontTools.misc.transform import DecomposedTransform
+from fontTools.misc.transform import DecomposedTransform, Transform
 
 from ...core.classes import (
     Anchor,
     Component,
     GlyphSource,
     Layer,
+    PackedPath,
     StaticGlyph,
     VariableGlyph,
 )
@@ -58,6 +60,10 @@ COMBINING_CLASSES = {
 
 # Common Latin/Greek/Cyrillic combining marks and their typical anchor positions
 # These are used as defaults when no explicit anchors are defined
+# Suggestions are stored on the layer (``StaticGlyph`` has no customData of
+# its own) so a human can review them before any outline is changed.
+COMPOSITION_SUGGESTION_KEY = "component_suggestions"
+
 COMMON_COMBINING_MARKS = {
     # Diacritics
     "acute": {"anchor": "_top", "y_offset": 0},
@@ -179,49 +185,97 @@ def get_glyph_metrics(glyph: StaticGlyph) -> dict[str, float]:
     return metrics
 
 
+def diacriticAnchorType(diacritic_name: str) -> str:
+    """The anchor a mark wants to attach to, e.g. ``_top`` or ``_bottom``."""
+    diacritic_lower = diacritic_name.lower()
+    if diacritic_lower in COMMON_COMBINING_MARKS:
+        return COMMON_COMBINING_MARKS[diacritic_lower].get("anchor", "_top")
+    if "below" in diacritic_lower or "bottom" in diacritic_lower:
+        return "_bottom"
+    if "right" in diacritic_lower or "horn" in diacritic_lower:
+        return "_right"
+    return "_top"
+
+
 def suggest_diacritic_position(
     diacritic_name: str,
     base_metrics: dict[str, float],
+    anchors: dict[str, tuple[float, float]] | None = None,
 ) -> tuple[float, float]:
-    """Suggest position for a diacritic based on base glyph metrics.
+    """Suggest a position for a diacritic.
 
-    Returns (x, y) position tuple.
+    Real anchors from the base glyph always win: they are the typographic
+    intent, whereas bounding boxes and name heuristics are only a fallback
+    (the same preference auto-position-diacritics applies). Returns (x, y).
     """
-    # Check our known diacritics first
-    diacritic_lower = diacritic_name.lower()
-    if diacritic_lower in COMMON_COMBINING_MARKS:
-        info = COMMON_COMBINING_MARKS[diacritic_lower]
-        anchor_type = info.get("anchor", "_top")
-        x = base_metrics.get("width", 500) / 2  # Center by default
+    anchor_type = diacriticAnchorType(diacritic_name)
+    if anchors:
+        for candidateName in (anchor_type.lstrip("_"), anchor_type):
+            position = anchors.get(candidateName)
+            if position is not None:
+                return position
 
-        if anchor_type == "_top":
-            y = base_metrics.get("x_height", 500)
-        elif anchor_type == "_bottom":
-            y = base_metrics.get("descender", 0)
-        elif anchor_type == "_cap":
-            y = base_metrics.get("cap_height", 700)
-        elif anchor_type == "_right":
-            y = base_metrics.get("x_height", 500) * 0.6
-            x = base_metrics.get("width", 500)
-        else:
-            y = base_metrics.get("x_height", 500)
-
-        return (x, y)
-
-    # Generic fallback based on name heuristics
-    x = base_metrics.get("width", 500) / 2
-
-    # Heuristics based on diacritic name
-    if "below" in diacritic_lower or "bottom" in diacritic_lower:
+    # A zero height is "unknown", not a real x-height: an empty or unmeasured
+    # outline must not place every mark on the baseline.
+    width = base_metrics.get("width") or 500
+    xHeight = base_metrics.get("x_height") or 500
+    capHeight = base_metrics.get("cap_height") or 700
+    x = width / 2
+    if anchor_type == "_top":
+        y = xHeight
+    elif anchor_type == "_bottom":
         y = base_metrics.get("descender", 0)
-    elif "top" in diacritic_lower or "acute" in diacritic_lower or "grave" in diacritic_lower:
-        y = base_metrics.get("cap_height", 700)
-    elif "tilde" in diacritic_lower or "macron" in diacritic_lower:
-        y = base_metrics.get("cap_height", 700)
+    elif anchor_type == "_cap":
+        y = capHeight
+    elif anchor_type == "_right":
+        y = xHeight * 0.6
+        x = width
     else:
-        y = base_metrics.get("x_height", 500)
-
+        y = xHeight
     return (x, y)
+
+
+def layerAnchors(glyph: VariableGlyph) -> dict[str, tuple[float, float]]:
+    """Collect the anchors of the first layer that has any."""
+    for layer in glyph.layers.values():
+        staticGlyph = layer.glyph if hasattr(layer, "glyph") else layer
+        if staticGlyph.anchors:
+            return {
+                anchor.name: (anchor.x, anchor.y)
+                for anchor in staticGlyph.anchors
+                if anchor.name is not None
+            }
+    return {}
+
+
+def storeCompositionSuggestions(
+    glyph: VariableGlyph, suggestions: list[dict[str, Any]]
+) -> VariableGlyph:
+    """Write suggestions to every layer's customData without touching geometry."""
+    newLayers = {}
+    for layerName, layer in glyph.layers.items():
+        hasLayerWrapper = hasattr(layer, "glyph")
+        staticGlyph = layer.glyph if hasLayerWrapper else layer
+        oldCustomData = layer.customData if hasLayerWrapper else {}
+        existing = list(oldCustomData.get(COMPOSITION_SUGGESTION_KEY, []))
+        for suggestion in suggestions:
+            if suggestion not in existing:
+                existing.append(suggestion)
+        newCustomData = {
+            **oldCustomData,
+            COMPOSITION_SUGGESTION_KEY: existing,
+        }
+        newLayers[layerName] = (
+            replace(layer, customData=newCustomData)
+            if hasLayerWrapper
+            else Layer(glyph=staticGlyph, customData=newCustomData)
+        )
+    return replace(glyph, layers=newLayers)
+
+
+def isVariableGlyph(glyph: VariableGlyph) -> bool:
+    """A glyph with more than one source/layer, or with axes, must interpolate."""
+    return bool(glyph.axes) or len(glyph.sources) > 1 or len(glyph.layers) > 1
 
 
 # --- Filter Actions ---
@@ -346,79 +400,86 @@ class SmartComposeGlyphs(BaseFilter):
     decompose_first: bool = False
 
     async def getGlyph(self, glyphName: str) -> VariableGlyph | None:
-        """Process a single glyph, attempting to compose it from components."""
-        # Get the glyph from the input
+        """Process a single glyph, suggesting or composing from components."""
         glyph = await self.validatedInput.getGlyph(glyphName)
         if glyph is None:
             return None
 
-        # Get Unicode code points for this glyph
         glyph_map = await self.inputGlyphMap
         code_points = glyph_map.get(glyphName, [])
-
         if not code_points:
             return glyph  # No Unicode info, return as-is
 
-        # Try to find components for the first code point
         code_point = code_points[0]
         components = await self._find_and_create_components(code_point, glyph)
-        if components:
-            # Create a component-based glyph
-            return await self._create_composite_glyph(glyph, components)
+        if not components:
+            return glyph
 
-        return glyph
+        if isVariableGlyph(glyph):
+            # A variable glyph must keep every source and layer: collapsing
+            # them to a single "default" layer would destroy interpolation.
+            # Record the suggestion for a human to accept, like
+            # suggest-components does, and leave the outlines untouched.
+            suggestion = {
+                "unicode": f"U+{code_point:04X}",
+                "components": [component.name for component in components],
+                "positions": [
+                    [
+                        component.transformation.translateX,
+                        component.transformation.translateY,
+                    ]
+                    for component in components
+                ],
+                "source": "smart-compose-glyphs",
+            }
+            return storeCompositionSuggestions(glyph, [suggestion])
+
+        return await self._create_composite_glyph(glyph, components)
 
     async def _find_and_create_components(
         self, code_point: int, original_glyph: VariableGlyph
     ) -> list[Component] | None:
         """Find and create components for a Unicode code point."""
-        # Try NFD decomposition
         try:
             nfd = unicodedata.normalize("NFD", chr(code_point))
-            code_points = [ord(c) for c in nfd]
+            decomposedCodePoints = [ord(c) for c in nfd]
         except ValueError:
             return None
 
-        if len(code_points) < 2:
+        if len(decomposedCodePoints) < 2:
             return None  # Not a composite
 
-        # Look up glyph names for these code points
         glyph_map = await self.inputGlyphMap
-
-        # Reverse lookup: code point -> glyph name
         cp_to_name = {}
         for name, cps in glyph_map.items():
             for cp in cps:
                 if cp not in cp_to_name:
                     cp_to_name[cp] = name
 
-        # Build list of components
         components = []
-        base_cp = code_points[0]
-        base_name = cp_to_name.get(base_cp)
+        base_name = cp_to_name.get(decomposedCodePoints[0])
         if base_name:
-            # First component is the base
-            transform = DecomposedTransform()
-            components.append(Component(name=base_name, transformation=transform))
+            components.append(Component(name=base_name))
 
-        # Add diacritic components with positioning
-        for cp in code_points[1:]:
-            if cp in cp_to_name:
-                dia_name = cp_to_name[cp]
-                # Get metrics to position the diacritic
-                base_metrics = self._get_default_metrics(original_glyph)
-                x, y = suggest_diacritic_position(dia_name, base_metrics)
+        baseGlyph = await self.validatedInput.getGlyph(base_name) if base_name else None
+        anchors = layerAnchors(baseGlyph) if baseGlyph is not None else {}
+        base_metrics = self._get_default_metrics(original_glyph)
 
-                transform = DecomposedTransform()
-                transform.translate(x, y)
-                components.append(Component(name=dia_name, transformation=transform))
+        for cp in decomposedCodePoints[1:]:
+            dia_name = cp_to_name.get(cp)
+            if dia_name is None:
+                continue
+            x, y = suggest_diacritic_position(dia_name, base_metrics, anchors)
+            transform = DecomposedTransform.fromTransform(Transform().translate(x, y))
+            components.append(Component(name=dia_name, transformation=transform))
 
         return components if len(components) > 1 else None
 
     def _get_default_metrics(self, glyph: VariableGlyph) -> dict[str, float]:
         """Get default metrics for positioning components."""
         for layer in glyph.layers.values():
-            metrics = get_glyph_metrics(layer.glyph)
+            staticGlyph = layer.glyph if hasattr(layer, "glyph") else layer
+            metrics = get_glyph_metrics(staticGlyph)
             if metrics["width"] > 0:
                 return metrics
         return {
@@ -433,32 +494,29 @@ class SmartComposeGlyphs(BaseFilter):
     async def _create_composite_glyph(
         self, original_glyph: VariableGlyph, components: list[Component]
     ) -> VariableGlyph:
-        """Create a composite glyph from components."""
-        # Get the default layer
-        default_layer = None
-        for source in original_glyph.sources:
-            if source.layerName in original_glyph.layers:
-                default_layer = original_glyph.layers[source.layerName]
-                break
-
-        if default_layer:
-            width = default_layer.glyph.xAdvance or 500
-        else:
-            width = 500
-
-        # Create new glyph with components
-        new_static_glyph = StaticGlyph(
-            components=components,
-            anchors=[],
-            xAdvance=width,
-        )
-
-        new_layer = Layer(glyph=new_static_glyph)
-
-        return replace(
-            original_glyph,
-            layers={"default": new_layer},
-        )
+        """Compose a non-variable glyph, preserving its layer names and sources."""
+        newLayers = {}
+        for layerName, layer in original_glyph.layers.items():
+            hasLayerWrapper = hasattr(layer, "glyph")
+            staticGlyph = layer.glyph if hasLayerWrapper else layer
+            newStaticGlyph = replace(
+                staticGlyph,
+                path=PackedPath(),
+                components=[replace(component) for component in components],
+                xAdvance=staticGlyph.xAdvance or 500,
+            )
+            newLayers[layerName] = (
+                replace(layer, glyph=newStaticGlyph)
+                if hasLayerWrapper
+                else Layer(glyph=newStaticGlyph)
+            )
+        if not newLayers:
+            newLayers["default"] = Layer(
+                glyph=StaticGlyph(
+                    components=[replace(c) for c in components], xAdvance=500
+                )
+            )
+        return replace(original_glyph, layers=newLayers)
 
 
 @registerFilterAction("suggest-components")
@@ -469,7 +527,8 @@ class SuggestComponents(BaseFilter):
     This filter analyzes Unicode data to identify glyphs that could be
     represented as composites of base glyphs + diacritics.
 
-    The result is stored in the glyph's customData for later review.
+    The result is stored in each layer's customData for later review; no
+    outline, source or anchor is changed.
     """
 
     async def processGlyph(self, glyph: VariableGlyph) -> VariableGlyph:
@@ -505,30 +564,7 @@ class SuggestComponents(BaseFilter):
                         "components": component_names,
                     })
 
-        if suggestions:
-            # Add suggestions to customData
-            new_layers = {}
-            for layer_name, layer in glyph.layers.items():
-                # Handle both Layer objects and direct StaticGlyph
-                if hasattr(layer, 'glyph'):
-                    static_glyph = layer.glyph
-                    new_custom_data = dict(static_glyph.customData)
-                    new_custom_data["component_suggestions"] = suggestions
-                    new_layers[layer_name] = replace(
-                        layer,
-                        glyph=replace(static_glyph, customData=new_custom_data),
-                    )
-                else:
-                    # Direct StaticGlyph - create a new Layer wrapping it
-                    static_glyph = layer
-                    new_custom_data = dict(static_glyph.customData)
-                    new_custom_data["component_suggestions"] = suggestions
-                    new_layers[layer_name] = Layer(
-                        glyph=replace(static_glyph, customData=new_custom_data)
-                    )
-            glyph = replace(glyph, layers=new_layers)
-
-        return glyph
+        return storeCompositionSuggestions(glyph, suggestions)
 
 
 # --- Helper functions for external use ---

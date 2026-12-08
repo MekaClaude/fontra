@@ -3,11 +3,14 @@
 import pytest
 
 from fontra.backends import getFileSystemBackend
+from fontra.backends.base import ReadableBaseBackend
+from fontra.core.classes import Anchor, GlyphSource, Layer, StaticGlyph, VariableGlyph
 from fontra.core.protocols import ReadableFontBackend
 from fontra.workflow.actions import FilterActionProtocol, getActionClass
 from fontra.workflow.actions.composition import (
     AutoPositionDiacritics,
     SuggestComponents,
+    SmartComposeGlyphs,
     analyze_glyph_composition,
     get_diacritic_base_code_points,
     get_glyph_metrics,
@@ -325,3 +328,98 @@ class TestSuggestComponentsFilter:
         async with action.connect(testFontBackend):
             resultGlyph = await action.getGlyph("A")
             assert resultGlyph is not None
+
+
+class _CompositionBackend(ReadableBaseBackend):
+    def __init__(self, glyphs, glyphMap):
+        self.glyphs = glyphs
+        self.glyphMap = glyphMap
+
+    async def getGlyph(self, glyphName):
+        return self.glyphs.get(glyphName)
+
+    async def getGlyphMap(self):
+        return self.glyphMap
+
+
+def makeAacuteGlyph(*, variable):
+    if variable:
+        sources = [
+            GlyphSource(name="light", layerName="light", location={"wght": 0}),
+            GlyphSource(name="bold", layerName="bold", location={"wght": 1}),
+        ]
+        layers = {
+            "light": Layer(glyph=StaticGlyph(xAdvance=500)),
+            "bold": Layer(glyph=StaticGlyph(xAdvance=700)),
+        }
+    else:
+        sources = [GlyphSource(name="regular", layerName="regular")]
+        layers = {"regular": Layer(glyph=StaticGlyph(xAdvance=500))}
+    return VariableGlyph(name="Aacute", sources=sources, layers=layers)
+
+
+aacuteGlyphMap = {"Aacute": [0x00C1], "A": [0x0041], "acutecomb": [0x0301]}
+
+
+def makeCompositionBackend(*, variable, baseAnchors=None):
+    glyphs = {"Aacute": makeAacuteGlyph(variable=variable)}
+    baseGlyph = StaticGlyph(xAdvance=500, anchors=baseAnchors or [])
+    glyphs["A"] = VariableGlyph(
+        name="A",
+        sources=[GlyphSource(name="regular", layerName="regular")],
+        layers={"regular": Layer(glyph=baseGlyph)},
+    )
+    glyphs["acutecomb"] = VariableGlyph(
+        name="acutecomb",
+        sources=[GlyphSource(name="regular", layerName="regular")],
+        layers={"regular": Layer(glyph=StaticGlyph(xAdvance=0))},
+    )
+    return _CompositionBackend(glyphs, aacuteGlyphMap)
+
+
+class TestSmartComposeGlyphsFilter:
+    """smart-compose-glyphs must never destroy a variable glyph's interpolation."""
+
+    async def test_variable_glyph_is_suggestion_only(self):
+        backend = makeCompositionBackend(variable=True)
+        action = SmartComposeGlyphs()
+        async with action.connect(backend):
+            result = await action.getGlyph("Aacute")
+
+        assert result is not None
+        assert set(result.layers) == {"light", "bold"}
+        assert [source.layerName for source in result.sources] == ["light", "bold"]
+        for layer in result.layers.values():
+            assert layer.glyph.path.isEmpty()
+            assert not layer.glyph.components
+            suggestions = layer.customData["component_suggestions"]
+            assert len(suggestions) == 1
+            suggestion = suggestions[0]
+            assert suggestion["unicode"] == "U+00C1"
+            assert suggestion["components"] == ["A", "acutecomb"]
+
+    async def test_static_glyph_composes_and_preserves_layer_name(self):
+        backend = makeCompositionBackend(variable=False)
+        action = SmartComposeGlyphs()
+        async with action.connect(backend):
+            result = await action.getGlyph("Aacute")
+
+        assert result is not None
+        assert set(result.layers) == {"regular"}
+        assert [source.layerName for source in result.sources] == ["regular"]
+        components = result.layers["regular"].glyph.components
+        assert [component.name for component in components] == ["A", "acutecomb"]
+        assert components[1].transformation.translateY != 0
+
+    async def test_existing_anchor_is_used_for_positioning(self):
+        backend = makeCompositionBackend(
+            variable=False, baseAnchors=[Anchor(name="top", x=250, y=480)]
+        )
+        action = SmartComposeGlyphs()
+        async with action.connect(backend):
+            result = await action.getGlyph("Aacute")
+        component = result.layers["regular"].glyph.components[1]
+        assert (component.transformation.translateX, component.transformation.translateY) == (
+            250,
+            480,
+        )
