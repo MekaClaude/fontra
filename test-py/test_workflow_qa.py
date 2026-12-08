@@ -86,6 +86,26 @@ async def test_qa_output_action_fails_the_workflow(tmp_path):
     assert (tmp_path / "qa-reports" / "Font.ttf.json").is_file()
 
 
+@pytest.mark.asyncio
+@pytest.mark.skipif(
+    shutil.which("fontbakery") is None, reason="fontbakery CLI not installed"
+)
+async def test_qa_output_action_expands_file_patterns(tmp_path):
+    from fontra.workflow.actions import ActionError
+    from fontra.workflow.workflow import Workflow
+
+    shutil.copy(fontPath, tmp_path / "Font.ttf")
+    config = {
+        "steps": [{"output": "qa-check", "files": ["*.ttf"], "reportDir": "qa-reports"}]
+    }
+    workflow = Workflow(config=config, parentDir=tmp_path)
+    async with workflow.endPoints() as endPoints:
+        with pytest.raises(ActionError, match="QA gate failed"):
+            for output in endPoints.outputs:
+                await output.process(tmp_path)
+    assert (tmp_path / "qa-reports" / "Font.ttf.json").is_file()
+
+
 @pytest.mark.skipif(
     shutil.which("fontbakery") is None, reason="fontbakery CLI not installed"
 )
