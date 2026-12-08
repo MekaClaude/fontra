@@ -358,7 +358,7 @@ test("a lesson can be opened, marked done, and the progress is kept", async () =
   panel.render();
 
   assert.equal(
-    globalThis.localStorage.getItem("fontra.type-design-course.progress") !== null,
+    globalThis.localStorage.getItem("fontra.learning.progress.v1") !== null,
     true,
     "the progress was not written to the storage"
   );
