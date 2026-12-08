@@ -260,9 +260,11 @@ def _loadActionsEntryPoints():
     from .actions import axes  # noqa: F401
     from .actions import base  # noqa: F401
     from .actions import composition  # noqa: F401
+    from .actions import export  # noqa: F401
     from .actions import features  # noqa: F401
     from .actions import glyph  # noqa: F401
     from .actions import misc  # noqa: F401
+    from .actions import qa  # noqa: F401
     from .actions import subset  # noqa: F401
 
     for entryPoint in entry_points(group="fontra.workflow.actions"):

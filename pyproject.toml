@@ -43,6 +43,14 @@ classifiers = [
 ]
 
 
+[project.optional-dependencies]
+# Optional toolchains for the guided studio's QA gate and export step. The
+# editor itself does not need them; a learner who wants to ship a font does.
+qa = ["fontbakery>=1.1.0"]
+export = ["fontmake>=3.12.2", "ufo2ft>=3.9.1"]
+studio = ["fontbakery>=1.1.0", "fontmake>=3.12.2", "ufo2ft>=3.9.1"]
+
+
 [project.urls]
 Documentation = "https://github.com/fontra/fontra#readme"
 Issues = "https://github.com/fontra/fontra/issues"
