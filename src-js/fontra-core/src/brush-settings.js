@@ -34,6 +34,7 @@ export const BRUSH_TOOL_BOUNDS = {
   eraserWidth: [8, 120],
   sculptRadius: [10, 150],
   sculptStrength: [0.05, 1],
+  puppetWidth: [2, 400],
 };
 
 /** Engine defaults — used by the constructor and as the NaN fallback. */
@@ -69,6 +70,7 @@ export const DEFAULT_BRUSH_SETTINGS = {
   eraserWidth: 32,
   sculptRadius: 50,
   sculptStrength: 0.5,
+  puppetWidth: 90,
 };
 
 /** Legacy name retained for one release; the panel and tools use this alias. */
@@ -84,6 +86,7 @@ export const BRUSH_MODES = {
   STRAIGHT: "straight",
   SCULPT: "sculpt",
   ERASER: "eraser",
+  PUPPET: "puppet",
 };
 
 export const BRUSH_MODE_TO_TOOL_ID = {
@@ -91,6 +94,7 @@ export const BRUSH_MODE_TO_TOOL_ID = {
   [BRUSH_MODES.STRAIGHT]: "brush-tool-straight",
   [BRUSH_MODES.SCULPT]: "brush-tool-sculpt",
   [BRUSH_MODES.ERASER]: "brush-tool-eraser",
+  [BRUSH_MODES.PUPPET]: "brush-tool-puppet",
 };
 
 /**

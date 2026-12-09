@@ -32,6 +32,7 @@ const MODE_LABELS = [
   { id: BRUSH_MODES.STRAIGHT,     key: "sidebar.brush-settings.mode.straight" },
   { id: BRUSH_MODES.SCULPT,       key: "sidebar.brush-settings.mode.sculpt" },
   { id: BRUSH_MODES.ERASER,       key: "sidebar.brush-settings.mode.eraser" },
+  { id: BRUSH_MODES.PUPPET,       key: "sidebar.brush-settings.mode.puppet" },
 ];
 
 const FLOAT_KEYS = new Set([
@@ -173,6 +174,8 @@ export default class BrushPanel extends Panel {
           this._createEraserSection(),
           html.div({ class: "brush-divider" }),
           this._createSculptSection(),
+          html.div({ class: "brush-divider" }),
+          this._createPuppetSection(),
           html.div({ class: "brush-panel-label" }, [translate("sidebar.brush-settings.preview")]),
           html.createDomElement("canvas", { class: "brush-preview", id: "brush-preview-canvas", width: 200, height: 60 }),
         ]),
@@ -275,6 +278,15 @@ export default class BrushPanel extends Panel {
     ]);
   }
 
+  _createPuppetSection() {
+    return html.div({ class: "brush-panel-section", id: "puppet-section" }, [
+      html.div({ class: "brush-panel-label" }, [translate("sidebar.brush-settings.mode.puppet")]),
+      this._createSlider("puppetWidth", translate("sidebar.brush-settings.puppet-width"),
+                         BRUSH_TOOL_BOUNDS.puppetWidth[0], BRUSH_TOOL_BOUNDS.puppetWidth[1], this._brushSettings.puppetWidth ?? 90),
+      html.div({ class: "brush-panel-hint" }, [translate("sidebar.brush-settings.puppet.hint")]),
+    ]);
+  }
+
   // ── Slider / toggle factory ────────────────────────────────────────────────
 
   _createSlider(key, label, min, max, value) {
@@ -371,6 +383,7 @@ export default class BrushPanel extends Panel {
     this._setSectionVisible("brush-advanced-section", isDraw);
     this._setSectionVisible("eraser-section", this._currentMode === BRUSH_MODES.ERASER);
     this._setSectionVisible("sculpt-section", this._currentMode === BRUSH_MODES.SCULPT);
+    this._setSectionVisible("puppet-section", this._currentMode === BRUSH_MODES.PUPPET);
     this._updatePreview();
   }
 
