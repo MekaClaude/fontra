@@ -685,7 +685,7 @@ function simplifyPolyline(points, epsilon) {
 export function skeletonizeContours(polylines, opts = {}) {
   const cellSize = opts.cellSize ?? 6;
   const pruneGlyphUnits = opts.pruneGlyphUnits ?? 30;
-  const simplifyEpsilon = opts.simplifyEpsilon ?? 3;
+  const simplifyEpsilon = opts.simplifyEpsilon ?? 6;
   const dotSpacing = opts.dotSpacing ?? 90;
   if (!polylines?.length) return [];
 
