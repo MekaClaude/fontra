@@ -78,11 +78,15 @@ export class PuppetStrokeTool extends BrushDrawingToolBase {
     this._working = null; // {glyphName, strokes, selected} | null
     this._drag = null;
     this.sceneController.addCurrentGlyphChangeListener(() => {
-      if (this.isActive) {
-        this._working = null;
-        this._clearPreviewModel();
-        this._ensureWorking().then(() => this.canvasController.requestUpdate());
-      }
+      if (!this.isActive) return;
+      // Only reload when the editing glyph actually changed. Our own
+      // persist fires this listener too — reloading then would race the
+      // next drag and resurrect the pre-edit skeleton.
+      const glyphName = this.sceneController.sceneSettings?.selectedGlyphName;
+      if (this._working && this._working.glyphName === glyphName) return;
+      this._working = null;
+      this._clearPreviewModel();
+      this._ensureWorking().then(() => this.canvasController.requestUpdate());
     });
   }
 
@@ -385,6 +389,10 @@ export class PuppetStrokeTool extends BrushDrawingToolBase {
     const contours = clean
       .map((s) => puppetStrokeToContour(s.points, { capStart: s.capStart, capEnd: s.capEnd }))
       .filter(Boolean);
+    // A skeleton still being built (e.g. one lone dot) yields no contour.
+    // Storing it must not wipe the existing outline — only replace the
+    // path when we have contours, or when the skeleton is truly empty.
+    const keepExistingPath = clean.length > 0 && contours.length === 0;
 
     await this.sceneController.editGlyphAndRecordChanges(
       (glyph) => {
@@ -394,7 +402,9 @@ export class PuppetStrokeTool extends BrushDrawingToolBase {
           if (source) {
             source.customData = withPuppetStrokes(source.customData, clean);
           }
-          layerGlyph.path = VarPackedPath.fromUnpackedContours(contours).roundCoordinates();
+          if (!keepExistingPath) {
+            layerGlyph.path = VarPackedPath.fromUnpackedContours(contours).roundCoordinates();
+          }
         }
         return translate("edit-tools-puppet.undo.puppet");
       },
