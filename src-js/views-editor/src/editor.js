@@ -75,6 +75,7 @@ import { StaticGlyph, VariableGlyph, copyComponent } from "@fontra/core/var-glyp
 import { locationToString, makeSparseLocation } from "@fontra/core/var-model.js";
 import { VarPackedPath, joinPaths } from "@fontra/core/var-path.js";
 import { getSelectedContourIndices } from "@fontra/core/selection-transformations.js";
+import "@fontra/web-components/add-remove-buttons.js";
 import "@fontra/web-components/inline-svg.js";
 import { MenuItemDivider, showMenu } from "@fontra/web-components/menu-panel.js";
 import { dialog, dialogSetup, message, askString } from "@fontra/web-components/modal-dialog.js";

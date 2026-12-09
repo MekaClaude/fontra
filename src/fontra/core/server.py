@@ -3,6 +3,7 @@ from __future__ import annotations
 import errno
 import json
 import logging
+import pathlib
 import socket
 import sys
 import traceback
@@ -52,8 +53,8 @@ class FontraServer:
     versionToken: Optional[str] = None
     cookieMaxAge: int = 7 * 24 * 60 * 60
     allowedFileExtensions: frozenset[str] = frozenset(mimeTypes.keys())
-    contentRoot: Traversable | None = None
-    pluginsDirectory: Traversable | None = None
+    contentRoot: pathlib.Path | None = None
+    pluginsDirectory: pathlib.Path | None = None
 
     def setup(self) -> None:
         self.startupTime = datetime.now(timezone.utc).replace(microsecond=0)
@@ -112,7 +113,7 @@ class FontraServer:
                     "/plugins/{path:.*}",
                     partial(
                         self.staticContentHandler,
-                        contentRoot=self.pluginsDirectory,
+                        contentRoot=self.pluginsDirectory.resolve(),
                         pathPrefix="/plugins",
                     ),
                 )
@@ -125,7 +126,7 @@ class FontraServer:
                 else getPackageResourcePath("fontra.client")
             )
             if self.contentRoot is None
-            else self.contentRoot
+            else self.contentRoot.resolve()
         )
 
         routes.append(
@@ -340,7 +341,17 @@ class FontraServer:
         if ifModSince is not None and ifModSince >= self.startupTime:
             raise web.HTTPNotModified()
 
-        resourcePath = contentRoot.joinpath(*path.split("/"))
+        parts = path.split("/")
+        if ".." in parts:
+            raise web.HTTPNotFound()
+
+        resourcePath = contentRoot.joinpath(*parts)
+        if isinstance(resourcePath, pathlib.Path) and isinstance(
+            contentRoot, pathlib.Path
+        ):
+            resourcePath = resourcePath.resolve()
+            if not resourcePath.is_relative_to(contentRoot):
+                raise web.HTTPNotFound()
 
         try:
             data = resourcePath.read_bytes()
