@@ -27,15 +27,20 @@
  */
 import { translate } from "@fontra/core/localization.js";
 import { VarPackedPath } from "@fontra/core/var-path.js";
+import { StaticGlyph } from "@fontra/core/var-glyph.js";
 import {
   buildPuppetOutline,
   clampPuppetWidth,
+  flattenUnpackedContours,
+  generatePuppetVariants,
   getPuppetStrokes,
   interpolatePuppetStroke,
   nearestOnPuppetSpine,
-  puppetStrokeToContour,
+  puppetStrokeToContours,
   puppetWidthAt,
   sanitizePuppetStrokes,
+  skeletonizeContours,
+  upsertPuppetCalt,
   withPuppetStrokes,
 } from "@fontra/core/puppet-stroke.js";
 import { BRUSH_MODES, BRUSH_MODE_TO_TOOL_ID } from "@fontra/core/brush-settings.js";
@@ -386,9 +391,7 @@ export class PuppetStrokeTool extends BrushDrawingToolBase {
     }
     const clean = sanitizePuppetStrokes({ strokes: this._working.strokes });
     this._working.strokes = clean;
-    const contours = clean
-      .map((s) => puppetStrokeToContour(s.points, { capStart: s.capStart, capEnd: s.capEnd }))
-      .filter(Boolean);
+    const contours = clean.flatMap((s) => puppetStrokeToContours(s));
     // A skeleton still being built (e.g. one lone dot) yields no contour.
     // Storing it must not wipe the existing outline — only replace the
     // path when we have contours, or when the skeleton is truly empty.
@@ -410,6 +413,126 @@ export class PuppetStrokeTool extends BrushDrawingToolBase {
       },
       undefined,
       true
+    );
+    this.canvasController.requestUpdate();
+  }
+
+  // ------------------------------------------------------------ skeletonize + variants
+
+  /**
+   * Replace the working skeleton with one derived from the glyph's current
+   * outline (medial axis). Persists immediately (one undo step). Returns a
+   * status message; failures are toasted.
+   */
+  async skeletonizeGlyph() {
+    if (!this.sceneModel.selectedGlyph?.isEditing || !(await this._ensureWorking())) {
+      this._showToast(translate("edit-tools-puppet.no-glyph"), "puppet-skel");
+      return;
+    }
+    if (this.fontController?.readOnly) {
+      this._showToast(translate("edit-tools-puppet.read-only"), "puppet-skel");
+      return;
+    }
+    const glyphName = this._working.glyphName;
+    const varGlyph = await this.fontController.getGlyph(glyphName);
+    if (!varGlyph) return;
+    const editingLayers = this.sceneController.getEditingLayerFromGlyphLayers(varGlyph.layers);
+    const primary = Object.values(editingLayers)[0];
+    const polylines = flattenUnpackedContours(primary?.path?.unpackedContours?.() || []);
+    const strokes = skeletonizeContours(polylines);
+    if (!strokes.length) {
+      this._showToast(translate("edit-tools-puppet.skeletonize-empty"), "puppet-skel");
+      return;
+    }
+    this._working.strokes = strokes;
+    this._working.selected = null;
+    await this._persistWorking();
+    this._showToast(
+      `${strokes.length} ${translate("edit-tools-puppet.strokes")}`,
+      "puppet-skel"
+    );
+  }
+
+  /**
+   * Generate `count` seeded-jitter variants of the editing glyph
+   * (n.001, n.002, …) with their own skeletons + baked outlines, and
+   * upsert the generated `calt` cycling feature. Deterministic per base
+   * glyph name: re-running regenerates the same variants in place.
+   */
+  async generateVariantsAndCalt(count = 2) {
+    if (!this.sceneModel.selectedGlyph?.isEditing || !(await this._ensureWorking())) {
+      this._showToast(translate("edit-tools-puppet.no-glyph"), "puppet-variants");
+      return;
+    }
+    if (this.fontController?.readOnly) {
+      this._showToast(translate("edit-tools-puppet.read-only"), "puppet-variants");
+      return;
+    }
+    const base = this._working.glyphName;
+    const baseStrokes = sanitizePuppetStrokes({ strokes: this._working.strokes });
+    if (!baseStrokes.length) {
+      this._showToast(translate("edit-tools-puppet.variants-no-skeleton"), "puppet-variants");
+      return;
+    }
+    const baseGlyph = await this.fontController.getGlyph(base);
+    if (!baseGlyph) return;
+    const editingLayers = this.sceneController.getEditingLayerFromGlyphLayers(baseGlyph.layers);
+    const primaryGlyph = Object.values(editingLayers)[0];
+    const xAdvance = primaryGlyph?.xAdvance ?? 500;
+    const anchors = JSON.parse(JSON.stringify(primaryGlyph?.anchors || []));
+
+    let seed = 0;
+    for (const ch of base) seed = (seed * 31 + ch.codePointAt(0)) >>> 0;
+    const variants = generatePuppetVariants(baseStrokes, { count, seed: seed || 1 });
+
+    const variantNames = [];
+    for (let i = 0; i < variants.length; i++) {
+      const name = `${base}.${String(i + 1).padStart(3, "0")}`;
+      const contours = variants[i].flatMap((s) => puppetStrokeToContours(s));
+      const label = translate("edit-tools-puppet.undo.variants");
+      if (this.fontController.glyphMap?.[name]) {
+        await this.sceneController.editNamedGlyphAndRecordChanges(name, (glyph) => {
+          for (const layerGlyph of Object.values(glyph.layers || {}).map((l) => l.glyph)) {
+            layerGlyph.path = VarPackedPath.fromUnpackedContours(contours).roundCoordinates();
+          }
+          for (const source of glyph.sources || []) {
+            source.customData = withPuppetStrokes(source.customData, variants[i]);
+          }
+          return label;
+        });
+      } else {
+        await this.fontController.newGlyph(
+          name,
+          null,
+          null,
+          StaticGlyph.fromObject({ xAdvance, anchors, path: { contours } }),
+          label
+        );
+        await this.sceneController.editNamedGlyphAndRecordChanges(name, (glyph) => {
+          for (const source of glyph.sources || []) {
+            source.customData = withPuppetStrokes(source.customData, variants[i]);
+          }
+          return label;
+        });
+      }
+      variantNames.push(name);
+    }
+
+    const features = await this.fontController.getFeatures();
+    const newText = upsertPuppetCalt(features.text || "", [
+      { base, variants: variantNames },
+    ]);
+    await this.fontController.performEdit(
+      translate("edit-tools-puppet.undo.variants"),
+      "features",
+      (root) => {
+        root.features.text = newText;
+      }
+    );
+
+    this._showToast(
+      `${variantNames.length} ${translate("edit-tools-puppet.variants")} (${variantNames.join(", ")})`,
+      "puppet-variants"
     );
     this.canvasController.requestUpdate();
   }

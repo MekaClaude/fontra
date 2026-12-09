@@ -2,13 +2,20 @@ import { expect } from "chai";
 
 import {
   PUPPET_CUSTOM_DATA_KEY,
+  buildPuppetCaltFeature,
   buildPuppetOutline,
   clampPuppetWidth,
+  flattenUnpackedContours,
+  generatePuppetVariants,
   getPuppetStrokes,
   interpolatePuppetStroke,
+  mulberry32,
   puppetStrokeToContour,
+  puppetStrokeToContours,
   puppetWidthAt,
   sanitizePuppetStrokes,
+  skeletonizeContours,
+  upsertPuppetCalt,
   withPuppetStrokes,
 } from "@fontra/core/puppet-stroke.js";
 
@@ -162,5 +169,165 @@ describe("puppet skeleton customData", () => {
     expect(clampPuppetWidth(-5)).to.equal(1);
     expect(clampPuppetWidth(99999)).to.equal(1200);
     expect(clampPuppetWidth("junk")).to.equal(1);
+  });
+});
+
+function ringArea(points) {
+  let area = 0;
+  for (let i = 0; i < points.length; i++) {
+    const p = points[i];
+    const q = points[(i + 1) % points.length];
+    area += p.x * q.y - q.x * p.y;
+  }
+  return area / 2;
+}
+
+describe("puppet skeletonisation", () => {
+  it("flattens quad and cubic unpacked contours", () => {
+    const quad = flattenUnpackedContours([
+      {
+        isClosed: true,
+        points: [
+          { x: 0, y: 0 },
+          { x: 100, y: 100, type: "quad" },
+          { x: 200, y: 0 },
+          { x: 100, y: -50 },
+        ],
+      },
+    ]);
+    expect(quad[0].length).to.be.at.least(8);
+    const ys = quad[0].map((p) => p.y);
+    expect(Math.max(...ys)).to.be.closeTo(50, 2); // quad apex at t=0.5
+  });
+
+  it("derives a centred vertical spine for a bar", () => {
+    // Prune generously so the corner diagonals (true medial-axis branches
+    // to the rectangle's corners) are removed, leaving the stem spine.
+    const strokes = skeletonizeContours(
+      [
+        [
+          { x: 0, y: 0 },
+          { x: 120, y: 0 },
+          { x: 120, y: 300 },
+          { x: 0, y: 300 },
+        ],
+      ],
+      { pruneGlyphUnits: 100 }
+    );
+    expect(strokes.length).to.be.at.least(1);
+    const main = strokes.reduce((a, b) => (b.points.length > a.points.length ? b : a));
+    for (const dot of main.points) {
+      expect(dot.x).to.be.within(35, 85);
+      expect(dot.w).to.be.within(80, 145);
+    }
+    const ys = main.points.map((p) => p.y);
+    // Medial axis of a rectangle stops half a width from each end.
+    expect(Math.max(...ys) - Math.min(...ys)).to.be.above(150);
+  });
+
+  it("finds both arms of an L", () => {
+    const strokes = skeletonizeContours([
+      [
+        { x: 0, y: 0 },
+        { x: 300, y: 0 },
+        { x: 300, y: 90 },
+        { x: 90, y: 90 },
+        { x: 90, y: 300 },
+        { x: 0, y: 300 },
+      ],
+    ]);
+    const all = strokes.flatMap((s) => s.points);
+    expect(all.some((p) => p.x < 70 && p.y > 240)).to.equal(true);
+    expect(all.some((p) => p.y < 70 && p.x > 240)).to.equal(true);
+  });
+
+  it("derives a closed loop for a donut", () => {
+    const strokes = skeletonizeContours([
+      [
+        { x: 0, y: 0 },
+        { x: 300, y: 0 },
+        { x: 300, y: 300 },
+        { x: 0, y: 300 },
+      ],
+      [
+        { x: 100, y: 100 },
+        { x: 100, y: 200 },
+        { x: 200, y: 200 },
+        { x: 200, y: 100 },
+      ],
+    ]);
+    const closed = strokes.filter((s) => s.closed);
+    expect(closed.length).to.equal(1);
+    for (const dot of closed[0].points) {
+      const d = Math.hypot(dot.x - 150, dot.y - 150);
+      expect(d).to.be.within(80, 160);
+    }
+  });
+
+  it("bakes a closed stroke to outer + inner contours of opposite winding", () => {
+    const contours = puppetStrokeToContours({
+      closed: true,
+      capStart: "round",
+      capEnd: "round",
+      points: [
+        { x: 100, y: 100, w: 40 },
+        { x: 300, y: 100, w: 40 },
+        { x: 300, y: 300, w: 40 },
+        { x: 100, y: 300, w: 40 },
+      ],
+    });
+    expect(contours.length).to.equal(2);
+    const areas = contours.map((c) => ringArea(c.points));
+    expect(Math.sign(areas[0])).to.not.equal(Math.sign(areas[1]));
+    expect(Math.abs(areas[0])).to.be.above(Math.abs(areas[1]));
+  });
+});
+
+describe("puppet variants + calt", () => {
+  const base = [
+    {
+      capStart: "round",
+      capEnd: "round",
+      points: [
+        { x: 0, y: 0, w: 80 },
+        { x: 50, y: 200, w: 90 },
+        { x: 10, y: 400, w: 70 },
+      ],
+    },
+  ];
+
+  it("is deterministic per seed and bounded in width", () => {
+    const a = generatePuppetVariants(base, { count: 2, seed: 42 });
+    const b = generatePuppetVariants(base, { count: 2, seed: 42 });
+    expect(a).to.deep.equal(b);
+    const other = generatePuppetVariants(base, { count: 1, seed: 7 });
+    expect(other[0]).to.not.deep.equal(a[0]);
+    for (const variant of a) {
+      variant[0].points.forEach((dot, i) => {
+        const ratio = dot.w / base[0].points[i].w;
+        expect(ratio).to.be.within(0.8, 1.2);
+      });
+    }
+    // PRNG itself: same seed, same sequence.
+    const r1 = mulberry32(1);
+    const r2 = mulberry32(1);
+    expect([r1(), r1(), r1()]).to.deep.equal([r2(), r2(), r2()]);
+  });
+
+  it("builds a cycling calt feature and upserts idempotently", () => {
+    const groups = [{ base: "a", variants: ["a.001", "a.002"] }];
+    const feature = buildPuppetCaltFeature(groups);
+    expect(feature).to.include("feature calt {");
+    expect(feature).to.include("sub a [a a.001 a.002]' by a.001;");
+    expect(feature).to.include("sub a.001 [a a.001 a.002]' by a.002;");
+    expect(feature).to.include("sub a.002 [a a.001 a.002]' by a.001;");
+
+    const once = upsertPuppetCalt("languagesystem DFLT dflt;\n", groups);
+    const twice = upsertPuppetCalt(once, groups);
+    expect(twice).to.equal(once);
+    expect(once.match(/feature calt \{/g)).to.have.length(1);
+    const cleared = upsertPuppetCalt(once, []);
+    expect(cleared).to.not.include("feature calt");
+    expect(cleared).to.include("languagesystem");
   });
 });

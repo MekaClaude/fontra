@@ -279,10 +279,26 @@ export default class BrushPanel extends Panel {
   }
 
   _createPuppetSection() {
+    const actionButton = (key, method) =>
+      html.button(
+        {
+          class: "brush-mode-btn",
+          onclick: async () => {
+            const tool = this._activeBrushTool();
+            if (tool?.[method]) await tool[method]();
+            this._syncFromTool();
+          },
+        },
+        [translate(key)]
+      );
     return html.div({ class: "brush-panel-section", id: "puppet-section" }, [
       html.div({ class: "brush-panel-label" }, [translate("sidebar.brush-settings.mode.puppet")]),
       this._createSlider("puppetWidth", translate("sidebar.brush-settings.puppet-width"),
                          BRUSH_TOOL_BOUNDS.puppetWidth[0], BRUSH_TOOL_BOUNDS.puppetWidth[1], this._brushSettings.puppetWidth ?? 90),
+      html.div({ class: "brush-mode-selector" }, [
+        actionButton("sidebar.brush-settings.puppet.skeletonize", "skeletonizeGlyph"),
+        actionButton("sidebar.brush-settings.puppet.variants", "generateVariantsAndCalt"),
+      ]),
       html.div({ class: "brush-panel-hint" }, [translate("sidebar.brush-settings.puppet.hint")]),
     ]);
   }
