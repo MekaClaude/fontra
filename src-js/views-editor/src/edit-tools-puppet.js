@@ -75,6 +75,7 @@ export class PuppetStrokeTool extends BrushDrawingToolBase {
   constructor(editor) {
     super(editor);
     activeToolInstance = this;
+    this.fontController = editor.fontController;
     // Shared-prefix store (same object sculpt/eraser/the panel use), so the
     // panel's Puppet slider and this tool stay in sync via the store.
     this._initSettingsStore("fontra.brush-v2.");
