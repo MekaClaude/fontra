@@ -1,0 +1,10 @@
+{
+  "name": "Puppet Stroke",
+  "identifier": "com.fontra.plugins.puppet-stroke",
+  "version": "0.1.0",
+  "description": "POC: build handwritten letters as an editable spine of bone-dots with per-dot width, preview the rebuilt outline live, then Bake it into the glyph. Toggle with P.",
+  "author": "Fontra Community",
+  "license": "MIT",
+  "init": "start.js",
+  "function": "registerPlugin"
+}
