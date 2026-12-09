@@ -1,1 +1,1 @@
-(self.webpackChunkfontra=self.webpackChunkfontra||[]).push([[253],{1253(){}}]);
+(Array.isArray(self.webpackChunkfontra)?self.webpackChunkfontra:self.webpackChunkfontra=[]).push([[253],{1253(){}}]);
