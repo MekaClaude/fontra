@@ -383,7 +383,10 @@ class FontraServer:
 
 def getPackageResourcePath(packageName: str) -> Traversable:
     rootPart, *children = packageName.split(".")
-    return resources.files(rootPart).joinpath(*children)
+    path = resources.files(rootPart).joinpath(*children)
+    # Resolve the path if possible, so later containment checks can
+    # work consistently, even if the original path is a symlink.
+    return path.resolve() if isinstance(path, pathlib.Path) else path
 
 
 def splitVersionToken(fileName: str) -> tuple[str, str | None]:

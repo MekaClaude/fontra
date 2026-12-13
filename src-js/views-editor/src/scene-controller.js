@@ -101,6 +101,7 @@ export class SceneController {
     visualizationLayersSettings
   ) {
     this.canvasController = canvasController;
+    this.applicationSettingsController = applicationSettingsController;
     this.applicationSettings = applicationSettingsController.model;
     this.fontController = fontController;
     this.autoViewBox = true;
@@ -243,16 +244,9 @@ export class SceneController {
       "viewBox",
       (event) => {
         if (event.newValue && !event.senderInfo?.sentFromTextSize) {
-          this.fontController.ensureInitialized.then(() => {
-            this.sceneSettingsController.setItem(
-              "textSize",
-              round(
-                this.canvasController.magnification * this.fontController.unitsPerEm,
-                1
-              ),
-              { sentFromViewBox: true }
-            );
-          });
+          this.fontController.ensureInitialized.then(() =>
+            this.updateTextSizeFromMagnification()
+          );
         }
 
         if (event.senderInfo?.senderID === this) {
@@ -274,6 +268,10 @@ export class SceneController {
       true
     );
 
+    this.applicationSettingsController.addKeyListener("physicalUnitScale", (event) =>
+      this.updateTextSizeFromMagnification()
+    );
+
     this.canvasController.canvas.addEventListener("viewBoxChanged", (event) => {
       if (event.detail === "canvas-size") {
         this.setAutoViewBox();
@@ -293,7 +291,9 @@ export class SceneController {
       }
 
       const magnification = event.newValue / this.fontController.unitsPerEm;
-      const scaleFactor = magnification / this.canvasController.magnification;
+      const scaleFactor =
+        (this.applicationSettings.physicalUnitScale * magnification) /
+        this.canvasController.magnification;
       const viewBox = this.canvasController.getViewBox();
       const viewBoxCenter = rectCenter(viewBox);
       const newViewBox = rectScaleAroundCenter(viewBox, 1 / scaleFactor, viewBoxCenter);
@@ -332,6 +332,18 @@ export class SceneController {
 
     this.fontController.addChangeListener({ unitsPerEm: null }, (change) =>
       this.setCanvasMagnificationLimits()
+    );
+  }
+
+  updateTextSizeFromMagnification() {
+    this.sceneSettingsController.setItem(
+      "textSize",
+      round(
+        (this.canvasController.magnification * this.fontController.unitsPerEm) /
+          this.applicationSettings.physicalUnitScale,
+        1
+      ),
+      { sentFromViewBox: true }
     );
   }
 
@@ -589,7 +601,7 @@ export class SceneController {
     this.sceneSettingsController.addKeyListener(
       ["featureSettings", "lineHeight"],
       (event) => {
-        this.scrollAdjustBehavior = "pin-glyph-center";
+        this.scrollAdjustBehavior = "pin-glyph";
       },
       true
     );
@@ -755,13 +767,18 @@ export class SceneController {
       const [minXPre, maxXPre] = this._previousTextExtents;
       originXDelta = minX - minXPre;
     } else if (
-      this.scrollAdjustBehavior === "pin-glyph-center" &&
+      this.scrollAdjustBehavior === "pin-glyph" &&
       this._previousGlyphPosition &&
       glyphPosition
     ) {
+      const advanceFactors = { left: 0, center: 0.5, right: 1 };
+      const advanceFactor =
+        advanceFactors[this.applicationSettings.pinEditingGlyphSide] ?? 0.5;
+
       const previousGlyphCenter =
-        this._previousGlyphPosition.x + this._previousGlyphPosition.xAdvance / 2;
-      const glyphCenter = glyphPosition.x + glyphPosition.xAdvance / 2;
+        this._previousGlyphPosition.x +
+        this._previousGlyphPosition.xAdvance * advanceFactor;
+      const glyphCenter = glyphPosition.x + glyphPosition.xAdvance * advanceFactor;
       originXDelta = glyphCenter - previousGlyphCenter;
       originYDelta = glyphPosition.y - this._previousGlyphPosition.y;
     } else if (

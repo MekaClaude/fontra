@@ -105,6 +105,7 @@ import {
 } from "./selection-transformations.js";
 import {
   allGlyphsCleanVisualizationLayerDefinition,
+  registerVisualizationLayerDefinition,
   visualizationLayerDefinitions,
 } from "./visualization-layer-definitions.js";
 import { VisualizationContext, VisualizationLayers } from "./visualization-layers.js";
@@ -674,62 +675,6 @@ export class EditorController extends ViewController {
       );
     }
 
-    {
-      const topic = "0040-action-topics.sidebars";
-
-      const sideBarShortCuts = {
-        "glyph-search": "f",
-        "selection-info": "i",
-      };
-
-      this.sidebars
-        .map((sidebar) => sidebar.panelIdentifiers)
-        .flat()
-        .forEach((panelIdentifier) => {
-          const titleKey = `sidebar.${panelIdentifier}`;
-          const shortKey = sideBarShortCuts[panelIdentifier];
-
-          const defaultShortCuts = shortKey
-            ? [{ baseKey: shortKey, commandKey: shortKey }]
-            : [];
-
-          registerAction(
-            `action.sidebars.toggle.${panelIdentifier}`,
-            { topic, titleKey, defaultShortCuts, allowGlobalOverride: true },
-            () => this.toggleSidebar(panelIdentifier, true)
-          );
-        });
-    }
-
-    {
-      const topic = "0010-action-topics.tools";
-
-      const defaultKeys = {};
-      for (const [i, toolIdentifier] of enumerate(Object.keys(this.topLevelTools), 1)) {
-        if (i <= 9) {
-          defaultKeys[toolIdentifier] = `${i}`;
-        }
-      }
-
-      for (const toolIdentifier of Object.keys(this.tools)) {
-        const isSubTool = !this.topLevelTools[toolIdentifier];
-        const titleKey = `editor.${toolIdentifier}`;
-        const defaultKey = defaultKeys[toolIdentifier];
-        const defaultShortCuts = defaultKey ? [{ baseKey: defaultKey }] : [];
-        registerAction(
-          `actions.tools.${toolIdentifier}`,
-          {
-            topic,
-            titleKey,
-            defaultShortCuts: defaultShortCuts,
-          },
-          () => {
-            this.setSelectedTool(toolIdentifier, isSubTool);
-          }
-        );
-      }
-    }
-
     registerAction(
       "action.canvas.clean-view-and-hand-tool",
       {
@@ -748,29 +693,49 @@ export class EditorController extends ViewController {
       (event) => this.enterCleanViewAndHandTool(event)
     );
 
-    {
-      const topic = "0060-action-topics.glyph-editor-appearance";
-
-      const layers = this.visualizationLayers.definitions.filter(
-        (layer) => layer.userSwitchable
-      );
-
-      for (const layerDef of layers) {
-        registerAction(
-          `actions.glyph-editor-appearance.${layerDef.identifier}`,
-          {
-            topic,
-            titleKey: layerDef.name,
-          },
-          () => {
-            this.visualizationLayersSettings.model[layerDef.identifier] =
-              !this.visualizationLayersSettings.model[layerDef.identifier];
-          }
-        );
-      }
+    for (const layerDef of this.visualizationLayers.definitions) {
+      this._registerActionForVisualizationLayer(layerDef);
     }
 
     registerQuickMenuAction(this);
+  }
+
+  registerVisualizationLayerDefinition(layerDef) {
+    registerVisualizationLayerDefinition(layerDef);
+
+    let onOff = true;
+
+    if (layerDef.userSwitchable) {
+      this.visualizationLayersSettings.synchronizeItemWithLocalStorage(
+        layerDef.identifier,
+        !!layerDef.defaultOn
+      );
+
+      onOff = this.visualizationLayersSettings.model[layerDef.identifier];
+
+      this._registerActionForVisualizationLayer(layerDef);
+    }
+
+    this.visualizationLayers.toggle(layerDef.identifier, onOff);
+    this.visualizationLayers.requestUpdate();
+  }
+
+  _registerActionForVisualizationLayer(layerDef) {
+    if (!layerDef.userSwitchable) {
+      return;
+    }
+
+    registerAction(
+      `actions.glyph-editor-appearance.${layerDef.identifier}`,
+      {
+        topic: "0060-action-topics.glyph-editor-appearance",
+        titleKey: layerDef.name,
+      },
+      () => {
+        this.visualizationLayersSettings.model[layerDef.identifier] =
+          !this.visualizationLayersSettings.model[layerDef.identifier];
+      }
+    );
   }
 
   initActionsAfterStart() {
@@ -904,6 +869,12 @@ export class EditorController extends ViewController {
       registerAction,
       registerActionCallbacks,
     };
+
+    // Modules that plug-ins may want to use, without importing @fontra/*
+    // specifiers themselves (they are loaded as native modules).
+    const coreInternals = await import("@fontra/core/core-internals.js");
+    const editorInternals = await import("./editor-internals.js");
+    const internals = { core: coreInternals, editor: editorInternals };
     const loadPlugin = async ({ address, types }) => {
       // Legacy plug-ins predate plug-in types; they are editor plug-ins.
       if (types && !types.includes("editor")) {
@@ -953,7 +924,7 @@ export class EditorController extends ViewController {
         return;
       }
       try {
-        module[functionName](this, pluginPath);
+        module[functionName](this, pluginPath, internals);
       } catch (e) {
         console.error(`Error occured when running (${meta.name || address}) plugin.`);
         console.log(e);
@@ -1140,8 +1111,10 @@ export class EditorController extends ViewController {
       HandTool,
     ];
 
-    for (const editToolClass of editToolClasses) {
-      this.addEditTool(new editToolClass(this));
+    for (const [i, editToolClass] of enumerate(editToolClasses, 1)) {
+      const tool = new editToolClass(this);
+      tool.defaultShortCut = { baseKey: `${i}` };
+      this.addEditTool(tool);
     }
 
     this.setSelectedTool("pointer-tool");
@@ -1308,6 +1281,8 @@ export class EditorController extends ViewController {
     this.tools[tool.identifier] = tool;
     this.topLevelTools[tool.identifier] = tool;
 
+    this._registerActionForTool(tool);
+
     let wrapperID = "edit-tools";
 
     const toolDefs = [];
@@ -1317,6 +1292,8 @@ export class EditorController extends ViewController {
         const subTool = new subToolClass(this);
         toolDefs.push(subTool);
         this.tools[subTool.identifier] = subTool;
+
+        this._registerActionForTool(subTool);
       }
 
       wrapperID = `edit-tools-multi-wrapper-${tool.identifier}`;
@@ -1340,7 +1317,7 @@ export class EditorController extends ViewController {
           "class":
             wrapperID === "edit-tools" ? "tool-button selected" : "subtool-button",
           "data-tool": tool.identifier,
-          "title": translate("editor." + tool.identifier),
+          "title": tool.name ?? translate("editor." + tool.identifier),
         },
         [
           (() => {
@@ -1443,6 +1420,28 @@ export class EditorController extends ViewController {
     }
   }
 
+  _registerActionForTool(tool) {
+    const topic = "0010-action-topics.tools";
+
+    const toolIdentifier = tool.identifier;
+
+    const isSubTool = !this.topLevelTools[toolIdentifier];
+    const titleKey = tool.name ?? `editor.${toolIdentifier}`;
+    const defaultShortCuts = tool.defaultShortCut ? [tool.defaultShortCut] : [];
+
+    registerAction(
+      `actions.tools.${toolIdentifier}`,
+      {
+        topic,
+        titleKey,
+        defaultShortCuts: defaultShortCuts,
+      },
+      () => {
+        this.setSelectedTool(toolIdentifier, isSubTool);
+      }
+    );
+  }
+
   initSidebars() {
     this.addSidebar(new Sidebar("left"));
     this.addSidebar(new Sidebar("right"));
@@ -1539,6 +1538,19 @@ export class EditorController extends ViewController {
     tabElement.addEventListener("click", () => {
       this.toggleSidebar(panelElement.identifier, true);
     });
+
+    const topic = "0040-action-topics.sidebars";
+    const panelIdentifier = panelElement.identifier;
+    const titleKey = panelElement.name ?? `sidebar.${panelIdentifier}`;
+    const defaultShortCuts = panelElement.defaultShortCut
+      ? [panelElement.defaultShortCut]
+      : [];
+
+    registerAction(
+      `action.sidebars.toggle.${panelIdentifier}`,
+      { topic, titleKey, defaultShortCuts, allowGlobalOverride: true },
+      () => this.toggleSidebar(panelIdentifier, true)
+    );
   }
 
   getSidebarPanel(panelName) {

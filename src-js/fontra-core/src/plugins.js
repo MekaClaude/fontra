@@ -68,7 +68,7 @@ async function fetchPluginInfo(pluginPath) {
   return { pluginInfo };
 }
 
-export async function loadPlugins(pluginType, pluginOwner) {
+export async function loadPlugins(pluginType, pluginOwner, internals) {
   for (const { address, types } of applicationSettings.plugins) {
     if (!types.includes(pluginType)) {
       continue;
@@ -109,7 +109,7 @@ export async function loadPlugins(pluginType, pluginOwner) {
     }
 
     try {
-      module[functionName](pluginOwner, pluginPath);
+      module[functionName](pluginOwner, pluginPath, internals);
     } catch (e) {
       console.error(
         `Error occured when running (${pluginInfo.name || address}) plugin.`
@@ -135,11 +135,15 @@ export async function validatePlugin(pluginPath) {
 export function parsePluginBasePath(address, version = "latest") {
   let baseURL;
 
-  if (address.split("/").length === 2) {
-    baseURL = `https://cdn.jsdelivr.net/gh/${address}@${version}`;
-  } else {
+  if (hasScheme(address) || address.startsWith("/")) {
     baseURL = address.endsWith("/") ? address.slice(0, -1) : address;
+  } else {
+    baseURL = `https://cdn.jsdelivr.net/gh/${address}@${version}`;
   }
 
   return baseURL;
+}
+
+function hasScheme(url) {
+  return /^[a-z][a-z\d+.-]*:\/\//i.test(url);
 }
