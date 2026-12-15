@@ -427,10 +427,6 @@ def get_cards(glyph_name: str) -> list[dict]:
     return get_info_cards(glyph_name)
 
 
-def get_layout() -> dict:
-    return get_card_layout()
-
-
 def get_acceleration_tips(glyph_name: str) -> list[str]:
     return get_pro_tips(glyph_name)
 

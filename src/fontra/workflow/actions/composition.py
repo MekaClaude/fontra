@@ -12,7 +12,7 @@ from __future__ import annotations
 import logging
 import unicodedata
 from dataclasses import dataclass, field, replace
-from typing import Any, Optional
+from typing import Any
 
 from fontTools.misc.transform import DecomposedTransform, Transform
 
