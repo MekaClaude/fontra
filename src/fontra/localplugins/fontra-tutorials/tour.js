@@ -27,8 +27,6 @@ import {
   withTourState,
 } from "../_shared/progress.js";
 
-// Legacy key, migrated into the shared document but never deleted.
-const KEY = "fontra.tutorials"; // {"<tour>": "done" | "skipped" | {step: "<id>"}}
 const GAP = 12; // between the ring and the bubble
 const RING_PAD = 4;
 const POLL = 300; // ms, between two looks at a step's `until`

@@ -54,10 +54,6 @@ export function ensureProject(projectId) {
   return glyphs;
 }
 
-export function glyphsFor(projectId) {
-  return ensureProject(projectId);
-}
-
 export function strokesFor(projectId, glyphName) {
   return ensureProject(projectId).get(glyphName) || [];
 }

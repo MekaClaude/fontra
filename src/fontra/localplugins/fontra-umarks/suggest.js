@@ -13,7 +13,6 @@
 //   font.glyphNamesForCodePoint(codePoint) -> [glyphName]
 //   font.glyphMap -> {glyphName: [codePoint]}
 
-import { isManual } from "./rules.js";
 import { fontNameForCodePoint, nameInFont, splitGlyphName } from "./glyph-data.js";
 
 /** The anchor a mark attaches by, as the font itself shows it. */
@@ -433,34 +432,6 @@ export function markCandidatesFor(glyphNames, font, glyphData, settings = {}) {
   }
 
   return [...candidates].filter((name) => font.hasGlyph(name));
-}
-
-/**
- * Rules for a whole glyph set. Manual rules are left alone; a glyph the font
- * cannot make is reported in `skipped` rather than guessed at.
- */
-export function suggestRules(glyphNames, { font, glyphData, data }) {
-  const rules = {};
-  const skipped = [];
-
-  for (const glyphName of glyphNames) {
-    if (isManual(data.rules[glyphName])) {
-      skipped.push({ glyph: glyphName, reason: "manual" });
-      continue;
-    }
-    const suggestion = suggestRule(glyphName, {
-      font,
-      glyphData,
-      settings: data.settings,
-    });
-    if (suggestion.rule) {
-      rules[glyphName] = suggestion.rule;
-    } else {
-      skipped.push({ glyph: glyphName, ...suggestion });
-    }
-  }
-
-  return { rules, skipped };
 }
 
 /** A copy of the document with the suggestions merged in. */

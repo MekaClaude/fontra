@@ -159,16 +159,6 @@ export function withTourState(progress, tourName, state) {
   return next;
 }
 
-export function withCoachDismissed(progress, key, dismissed) {
-  const next = {
-    ...progress,
-    coach: { dismissed: { ...progress.coach?.dismissed } },
-  };
-  if (dismissed) next.coach.dismissed[key] = true;
-  else delete next.coach.dismissed[key];
-  return next;
-}
-
 function withStageRecord(progress, stageNumber, change) {
   const key = String(stageNumber);
   const stages = { ...progress.stages };

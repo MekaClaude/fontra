@@ -11,7 +11,6 @@
 // can grow without touching the panel.
 
 import {
-  LEGACY_KEYS,
   PROGRESS_STORAGE_KEY,
   loadLearningProgress,
   updateLearningProgress,
@@ -19,9 +18,8 @@ import {
 
 // The course no longer owns a storage key: `STORAGE_KEY` names the shared
 // document so callers and tests use the same place. The old key is still
-// migrated from (see LEGACY_KEYS) and is never deleted.
+// migrated from (see LEGACY_KEYS in _shared/progress.js) and is never deleted.
 export const STORAGE_KEY = PROGRESS_STORAGE_KEY;
-export const LEGACY_STORAGE_KEY = LEGACY_KEYS.course;
 
 export const PANEL_ID = "type-design-course";
 

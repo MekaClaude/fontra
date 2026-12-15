@@ -13,7 +13,6 @@
 import { el as domEl, div, span, button } from "../_shared/dom.js";
 import {
   PANEL_ID,
-  allLessons,
   checkProgress,
   courseProgress,
   emptyProgress,

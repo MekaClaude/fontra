@@ -165,18 +165,6 @@ export function glyphCase(glyphName, { glyphMap = {}, settings = {} } = {}) {
 
 // --- one preset, one position ---------------------------------------------
 
-export const X_SPECS = ["bounds-center", "bounds-left", "bounds-right", "advance-center"];
-export const Y_SPECS = [
-  "baseline",
-  "x-height",
-  "cap-height",
-  "case-height",
-  "ascender",
-  "descender",
-  "bounds-top",
-  "bounds-bottom",
-];
-
 function referenceAnchor(spec, ctx) {
   const glyphName = spec.slice("reference:".length);
   const reference = ctx.getReference?.(glyphName);

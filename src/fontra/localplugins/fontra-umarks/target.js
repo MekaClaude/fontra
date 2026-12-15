@@ -940,11 +940,6 @@ export function problemCause(problem) {
   }
 }
 
-/** One problem of an impossible rule, in words, with its source. */
-export function problemText(problem) {
-  return `${problemCause(problem)}${problem.source ? ` (${problem.source})` : ""}`;
-}
-
 /**
  * The problems of an impossible rule, condensed (5 bis § 7): one line per
  * cause, its sources grouped — « acute has no _top in all 18 sources »,

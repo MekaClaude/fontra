@@ -13,7 +13,7 @@
 // `needsOverwrite`, for the caller to put in front of the designer.
 
 import { PLACED_KEY, pathSignature } from "./anchors.js";
-import { MADE_KEY, composeVariableGlyph, isLegacyRule, syncDetails } from "./compose.js";
+import { MADE_KEY, composeVariableGlyph, isLegacyRule } from "./compose.js";
 import { fontSources, layerNameForSource } from "./font-adapter.js";
 import { RULES_KEY, normalizeRulesData, readRulesData, sameRulesData, storable } from "./rules.js";
 
@@ -453,27 +453,6 @@ export async function decomposeOpenGlyph(editorController) {
   );
   await sceneController.doDecomposeSelectedComponents();
   return { ok: true, count: components.length };
-}
-
-/** The state of every rule of a glyph set, computed without blocking the UI. */
-export async function computeStates(
-  fontController,
-  entries,
-  loadAdapter,
-  { batchSize = 50, onBatch = null } = {}
-) {
-  const states = new Map();
-  for (let start = 0; start < entries.length; start += batchSize) {
-    const batch = entries.slice(start, start + batchSize);
-    const adapter = await loadAdapter(batch);
-    for (const [glyphName, rule] of batch) {
-      states.set(glyphName, syncDetails(glyphName, rule, adapter));
-    }
-    onBatch?.(states, start + batch.length, entries.length);
-    // let the browser breathe between batches
-    await new Promise((resolve) => setTimeout(resolve, 0));
-  }
-  return states;
 }
 
 // --- anchors, in batch (brief § 4.2, § 4.6, § 9)
