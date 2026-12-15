@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import logging
 import unicodedata
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
 from typing import Any
 
 from fontTools.misc.transform import DecomposedTransform, Transform
@@ -19,7 +19,6 @@ from fontTools.misc.transform import DecomposedTransform, Transform
 from ...core.classes import (
     Anchor,
     Component,
-    GlyphSource,
     Layer,
     PackedPath,
     StaticGlyph,
