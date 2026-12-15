@@ -20,6 +20,9 @@ def fontHandlerWithBackend():
         projectIdentifier="dummy",
         metaInfoProvider=FileSystemProjectManager(),
     )
+    # The recording backend is not a full WritableFontBackend; treat it as
+    # writable so the read-only guard doesn't short-circuit these tests.
+    handler.readOnly = False
     return handler, backend
 
 
