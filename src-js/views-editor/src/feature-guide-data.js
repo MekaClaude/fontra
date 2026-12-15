@@ -1,0 +1,700 @@
+// The Fontra feature guide: one entry per user-facing feature.
+//
+// CONVENTION: when you add a feature, add an entry here (and bump
+// FEATURE_GUIDE_VERSION). Status is one of:
+//   "new"    - recently added in this fork; shown in the What's New section
+//   "beta"   - usable, but still changing
+//   "stable" - settled behaviour
+//
+// Each entry answers: what it is (summary), how to use it (howToUse), why it
+// exists (intention) and what it is good for (usefulFor), plus where it lives
+// in the UI / CLI / MCP (where) and which entries to read next (related).
+
+export const FEATURE_GUIDE_VERSION = "2026-12-05";
+
+export const FEATURE_GUIDE = [
+  // ------------------------------------------------------------------
+  // Components (the Part Foundry)
+  // ------------------------------------------------------------------
+  {
+    id: "component-from-selection",
+    title: "Component from Selection",
+    category: "Components",
+    status: "new",
+    since: "2026-12-04",
+    summary:
+      "Turn selected contours into a reusable part glyph and leave a component in their place.",
+    howToUse: [
+      "Select one or more contours in the glyph editor (click a contour with the pointer tool).",
+      "Right-click and choose “Component from Selection”.",
+      "Name the part (default: _part.<glyph>); the prefix _part., _corner. or _smart. keeps it non-exporting.",
+      "The contours move verbatim into the new part and a component referencing it appears in the glyph.",
+    ],
+    intention:
+      "Stop redrawing the same shape in every glyph. One source of truth means one edit updates the whole family.",
+    usefulFor: [
+      "Keeping stem, bowl and arch weights identical across a family.",
+      "Building a part library as you draw the first glyphs.",
+      "Producing variable parts: with no layer selected, the extraction runs on every layer that has the contours.",
+    ],
+    where: [
+      "Glyph editor → right-click menu",
+      "MCP tool component_from_selection",
+      "CLI: fontra-cli glyph component-from-selection <font> <glyph> 0,2 --part-name _part.shoulder --write",
+    ],
+    related: ["part-library", "part-health", "align-component"],
+  },
+  {
+    id: "part-library",
+    title: "Part Library",
+    category: "Components",
+    status: "new",
+    since: "2026-12-04",
+    summary:
+      "A read-only inventory of the font's parts: kind, masters, connection anchors, dependents and orphans.",
+    howToUse: [
+      "Call part_library (MCP) or fontra-cli font parts <font>.",
+      "Read each part's usedBy list to see which glyphs share it.",
+      "An orphan part (usedBy empty) is dead weight: delete it or reuse it.",
+    ],
+    intention:
+      "Make the component library visible, so reuse is proven rather than assumed.",
+    usefulFor: [
+      "Auditing which shapes are really shared.",
+      "Cleaning up unused parts before shipping.",
+      "Finding a part's connection anchors when building the next glyph.",
+    ],
+    where: ["MCP tool part_library", "CLI: fontra-cli font parts <font>"],
+    related: ["component-from-selection", "part-health"],
+  },
+  {
+    id: "part-health",
+    title: "Part Health Report",
+    category: "Components",
+    status: "new",
+    since: "2026-12-05",
+    summary:
+      "A read-only health check for the component graph, before interpolation or export fails.",
+    howToUse: [
+      "Call part_health (MCP) or fontra-cli font health <font>.",
+      "Fix errors first (they break interpolation or export), then warnings.",
+      "Each issue names its check, severity, glyph and a message.",
+    ],
+    intention:
+      "Surface the problems that otherwise appear as a cryptic build error much later.",
+    usefulFor: [
+      "Catching component mismatches across masters (the InterpolationError condition).",
+      "Spotting mixed path+component layers that a TTF build will decompose.",
+      "Finding deep nesting, missing components, cycles and missing connection anchors.",
+    ],
+    where: ["MCP tool part_health", "CLI: fontra-cli font health <font>"],
+    related: ["part-library", "plan-recipe"],
+  },
+  {
+    id: "plan-recipe",
+    title: "Recipe Planner",
+    category: "Components",
+    status: "new",
+    since: "2026-12-05",
+    summary:
+      "Turns the glyph-DNA build records into an ordered, suggest-only component plan for one glyph.",
+    howToUse: [
+      "Call plan_recipe (MCP) or fontra-cli workflow recipe <font> <glyph>.",
+      "Read the steps: copy_glyph, add_component (with anchor-snapped transforms), set_anchors, set_glyph_layer.",
+      "Apply a step with the real tool, dry_run=True first. The planner never writes.",
+    ],
+    intention:
+      "Make the knowledge base (“m is built from n's arch”) executable advice instead of prose.",
+    usefulFor: [
+      "Knowing which glyph to start from and which parts to place.",
+      "Seeing which DNA parts have no matching part glyph yet (missingParts).",
+      "Diffing the proposal against the glyph's current components.",
+    ],
+    where: [
+      "MCP tool plan_recipe",
+      "CLI: fontra-cli workflow recipe <font> <glyph>",
+    ],
+    related: ["part-library", "part-health", "align-component"],
+  },
+  {
+    id: "align-component",
+    title: "Align Component to Anchor",
+    category: "Components",
+    status: "new",
+    since: "2026-12-05",
+    summary:
+      "Snaps an already placed component so its _anchor lands exactly on the base glyph's anchor.",
+    howToUse: [
+      "Give the part an anchor like _connect and the base a matching connect anchor.",
+      "Call align_component (MCP) or fontra-cli glyph align-component <font> <glyph> <component> --anchor connect --write.",
+      "Omit the anchor to auto-pick the first matching _X / X pair.",
+    ],
+    intention:
+      "Anchor-linked parts stay attached when the base moves; alignment should be a command, not manual nudging.",
+    usefulFor: [
+      "Joining shoulders to stems, tails to bowls, serifs to corners.",
+      "Keeping rotation, scale and skew while fixing the translation.",
+    ],
+    where: [
+      "MCP tool align_component",
+      "CLI: fontra-cli glyph align-component ...",
+    ],
+    related: ["component-from-selection", "plan-recipe"],
+  },
+  {
+    id: "part-badges",
+    title: "Part Badges",
+    category: "Components",
+    status: "new",
+    since: "2026-12-04",
+    summary:
+      "Glyphs named _part.*, _corner.* or _smart.* show a coloured PART, CORNER or SMART badge in the glyph grid and glyph search.",
+    howToUse: [
+      "Just name a glyph with one of the part prefixes.",
+      "Look for the badge next to its name in the font overview and the glyph search list.",
+    ],
+    intention:
+      "Make non-exporting helper glyphs obvious at a glance, so they are not mistaken for real letters.",
+    usefulFor: [
+      "Navigating a growing part library.",
+      "Understanding why a glyph does not appear in the exported font (leading underscore = non-exporting).",
+    ],
+    where: ["Font overview", "Glyph search"],
+    related: ["part-library"],
+  },
+  {
+    id: "variable-components",
+    title: "Variable Components",
+    category: "Components",
+    status: "stable",
+    summary:
+      "A component can carry its own designspace location, so one part serves many masters or parameters.",
+    howToUse: [
+      "Select a component in the editor.",
+      "Edit the Location values in the Selection Info panel: each axis of the component glyph gets a slider.",
+      "Use the checkbox on a global axis to inherit the current font location, or the reset button to clear.",
+    ],
+    intention:
+      "Reuse one shape across weights, widths and local parameters (the standards-based form of a “smart component”).",
+    usefulFor: [
+      "Smart parts: narrow vs wide shoulders from one part.",
+      "Keeping a component in sync when the base glyph changes.",
+    ],
+    where: ["Selection Info panel → component Location section"],
+    related: ["component-from-selection", "varc-export"],
+  },
+  {
+    id: "varc-export",
+    title: "VARC Export (variable composites)",
+    category: "Automation & export",
+    status: "new",
+    since: "2026-12-05",
+    summary:
+      "Writes composite glyphs as VARC records (ISO Open Font Format 5) instead of flattening them into outlines.",
+    howToUse: [
+      "Have a compiled TrueType font (.ttf with glyf outlines).",
+      "Preview: fontra-cli font export-varc <font>.ttf --destination out.ttf",
+      "Write: add --write (requires FONTRA_MCP_ALLOW_WRITES=1).",
+      "Optionally limit with --glyphs Aacute,colon.",
+    ],
+    intention:
+      "Keep components as components in the binary: smaller files and preserved reuse, per the VARC specification.",
+    usefulFor: [
+      "CJK and large families where composite data matters.",
+      "Moving component translation variations from gvar into the VARC variation store.",
+      "Inspection: the exported table round-trips through fontTools and Fontra.",
+    ],
+    where: [
+      "MCP tool export_varc",
+      "CLI: fontra-cli font export-varc ...",
+      "Core API: fontra.core.varc.convertCompositesToVARC",
+    ],
+    related: ["variable-components", "part-health"],
+  },
+
+  // ------------------------------------------------------------------
+  // Editor UI
+  // ------------------------------------------------------------------
+  {
+    id: "sidebar-rail",
+    title: "Sidebar Rail: Scrolling and Grouping",
+    category: "Editor UI",
+    status: "new",
+    since: "2026-12-05",
+    summary:
+      "The vertical tab rail now scrolls when crowded, uses denser tabs, and separates core panels from extension panels.",
+    howToUse: [
+      "Click a tab to open its panel; the rail scrolls the selected tab into view.",
+      "A thin divider separates the core Fontra panels from plugin/extension panels.",
+      "Scroll the rail with the wheel or trackpad when there are many panels.",
+    ],
+    intention:
+      "Many plugins mean many tabs; the rail should stay usable instead of running off the screen.",
+    usefulFor: [
+      "Small screens with a full plugin load-out.",
+      "Finding the panel you just opened in a long list.",
+    ],
+    where: ["Left and right sidebar tab rails"],
+    related: ["settings-panel"],
+  },
+  {
+    id: "toolbar-position",
+    title: "Tools Toolbar Position",
+    category: "Editor UI",
+    status: "stable",
+    summary:
+      "The drawing-tools toolbar can sit at the top or the bottom of the editor, anchored to the visible viewport.",
+    howToUse: [
+      "Open the Settings panel (gear tab).",
+      "Under Toolbar, toggle “Toolbar at Bottom”.",
+      "“Show All Tools” flattens every subtool into the toolbar.",
+    ],
+    intention:
+      "Give the hand a comfortable place for the tools and never hide them behind the window edge.",
+    usefulFor: [
+      "Tablet-style drawing with the toolbar near the bottom.",
+      "Narrow windows: the toolbar wraps and stays in view instead of overflowing.",
+    ],
+    where: ["Settings panel → Toolbar"],
+    related: ["settings-panel", "sidebar-rail"],
+  },
+  {
+    id: "settings-panel",
+    title: "Settings Panel",
+    category: "Editor UI",
+    status: "stable",
+    summary:
+      "One place for the theme, toolbar options, editor appearance layers and application behaviours.",
+    howToUse: [
+      "Click the gear tab in the left sidebar.",
+      "Pick a theme, move the toolbar, toggle visualization layers or behaviour checkboxes.",
+    ],
+    intention: "Keep per-user preferences together and immediately applied.",
+    usefulFor: [
+      "Switching between light, dark, Figma, deep-dark and clean-light themes.",
+      "Turning editor overlays on and off.",
+    ],
+    where: ["Left sidebar → gear tab"],
+    related: ["toolbar-position", "sidebar-rail"],
+  },
+  {
+    id: "text-entry-panel",
+    title: "Text Entry",
+    category: "Editor UI",
+    status: "stable",
+    summary: "Type sample text and edit its glyphs in the canvas.",
+    howToUse: [
+      "Open the text-entry tab in the left sidebar.",
+      "Type a string; the glyphs appear on the canvas, spaced with the font's metrics.",
+      "Select a glyph on the canvas to edit it.",
+    ],
+    intention: "Design in context: judge rhythm and spacing on real strings, not isolated glyphs.",
+    usefulFor: ["Testing spacing with “Hamburgefonstiv” or “nonn”.", "Editing while seeing neighbours."],
+    where: ["Left sidebar → text-entry tab"],
+    related: ["glyph-search-panel", "selection-info"],
+  },
+  {
+    id: "glyph-search-panel",
+    title: "Glyph Search",
+    category: "Editor UI",
+    status: "stable",
+    summary: "Find a glyph by name or character and open it.",
+    howToUse: [
+      "Open the glyph-search tab in the left sidebar.",
+      "Type a glyph name or paste a character.",
+      "Click a result to select it.",
+    ],
+    intention: "Fast navigation in a large glyph set.",
+    usefulFor: ["Jumping to a glyph without the overview.", "Checking whether a glyph already exists."],
+    where: ["Left sidebar → glyph-search tab", "Font overview search"],
+    related: ["text-entry-panel"],
+  },
+  {
+    id: "designspace-navigation",
+    title: "Designspace Navigation",
+    category: "Editor UI",
+    status: "stable",
+    summary: "Move between masters, sources and axis locations of a variable font.",
+    howToUse: [
+      "Open the designspace-navigation tab in the left sidebar.",
+      "Pick a source or drag the axis sliders.",
+      "The canvas shows the interpolated instance at the current location.",
+    ],
+    intention: "Design at masters but judge at any point of the designspace.",
+    usefulFor: ["Checking interpolation between masters.", "Editing a specific source layer."],
+    where: ["Left sidebar → designspace-navigation tab"],
+    related: ["selection-info", "variable-components"],
+  },
+  {
+    id: "selection-info",
+    title: "Selection Info",
+    category: "Editor UI",
+    status: "stable",
+    summary:
+      "Details and editable values for the current selection: points, components (including their location parameters), anchors, dimensions.",
+    howToUse: [
+      "Select something on the canvas.",
+      "Open the selection-info tab in the right sidebar.",
+      "Edit the numeric fields; the canvas updates live.",
+    ],
+    intention: "Numeric precision next to the drawing.",
+    usefulFor: [
+      "Setting component axis values for variable parts.",
+      "Reading coordinates, bounds and transformations.",
+    ],
+    where: ["Right sidebar → selection-info tab"],
+    related: ["variable-components", "transformation-panel"],
+  },
+  {
+    id: "transformation-panel",
+    title: "Transformation",
+    category: "Editor UI",
+    status: "stable",
+    summary: "Move, scale, rotate and skew the selection numerically or with the buttons.",
+    howToUse: [
+      "Select contours, components or anchors.",
+      "Open the transformation tab in the right sidebar.",
+      "Enter values or use the transform buttons.",
+    ],
+    intention: "Exact transforms when dragging is not precise enough.",
+    usefulFor: ["Mirroring a part.", "Scaling a component by an exact factor."],
+    where: ["Right sidebar → transformation tab"],
+    related: ["selection-info"],
+  },
+  {
+    id: "glyph-note",
+    title: "Glyph Note",
+    category: "Editor UI",
+    status: "stable",
+    summary: "A per-glyph note stored with the font.",
+    howToUse: [
+      "Open the glyph-note tab in the right sidebar.",
+      "Type a note; it is saved with the glyph's data.",
+    ],
+    intention: "Keep design decisions next to the glyph they concern.",
+    usefulFor: ["Remembering “tighten this junction” between sessions.", "Handing a project to someone else."],
+    where: ["Right sidebar → glyph-note tab"],
+    related: ["related-glyphs"],
+  },
+  {
+    id: "related-glyphs",
+    title: "Related Glyphs",
+    category: "Editor UI",
+    status: "stable",
+    summary: "Glyphs to compare with the one you are editing.",
+    howToUse: [
+      "Open the related-glyphs tab in the right sidebar.",
+      "Click a related glyph to inspect it next to the current one.",
+    ],
+    intention: "Consistency is relative: compare a glyph with its neighbours.",
+    usefulFor: ["Checking n against h, m and u.", "Spotting a stem that drifted."],
+    where: ["Right sidebar → related-glyphs tab"],
+    related: ["glyph-note"],
+  },
+  {
+    id: "characters-glyphs-panel",
+    title: "Characters & Glyphs",
+    category: "Editor UI",
+    status: "stable",
+    summary: "Browse encoded characters and their glyphs.",
+    howToUse: [
+      "Open the characters-glyphs tab in the right sidebar.",
+      "Pick a character to select its glyph.",
+    ],
+    intention: "Bridge Unicode text and glyph names.",
+    usefulFor: ["Finding the glyph for a character.", "Checking encoding coverage."],
+    where: ["Right sidebar → characters-glyphs tab"],
+    related: ["glyph-search-panel"],
+  },
+  {
+    id: "speedpunk",
+    title: "Speed Punk (curvature)",
+    category: "Editor UI",
+    status: "stable",
+    summary: "Curvature visualization for curve quality.",
+    howToUse: [
+      "Open the speedpunk tab in the right sidebar.",
+      "Select a glyph with curves; the curvature comb shows on the canvas.",
+    ],
+    intention: "Make curvature continuity visible.",
+    usefulFor: ["Fixing kinks at curve joins.", "Balancing contrast in a bowl."],
+    where: ["Right sidebar → speedpunk tab"],
+    related: ["curve-trajectory"],
+  },
+  {
+    id: "brush-tool",
+    title: "Brush Tool",
+    category: "Editor UI",
+    status: "stable",
+    summary: "Free-hand drawing with brush settings.",
+    howToUse: [
+      "Pick the brush tool in the toolbar.",
+      "Draw on the canvas; tune the brush in the brush panel.",
+    ],
+    intention: "Sketch shapes quickly, then refine them with the point tools.",
+    usefulFor: ["Roughing a new letter.", "Sketching calligraphic shapes."],
+    where: ["Tools toolbar", "Right sidebar → brush panel"],
+    related: ["sketch-layer"],
+  },
+  {
+    id: "curve-trajectory",
+    title: "Curve Trajectory",
+    category: "Editor UI",
+    status: "stable",
+    summary: "Shape a curve by editing its trajectory rather than individual points.",
+    howToUse: [
+      "Select a curve segment.",
+      "Adjust the trajectory with the curve-trajectory tool.",
+    ],
+    intention: "Think in curves, not in control points.",
+    usefulFor: ["Smoothing a segment while keeping its endpoints.", "Refining a bowl quickly."],
+    where: ["Tools toolbar", "Right sidebar → curve-trajectory panel"],
+    related: ["speedpunk"],
+  },
+  {
+    id: "cjk-design-frame",
+    title: "CJK Design Frame",
+    category: "Editor UI",
+    status: "stable",
+    summary: "Design frames and guides for CJK glyphs.",
+    howToUse: [
+      "Open a CJK glyph.",
+      "Use the design frame to position the glyph inside its em box.",
+    ],
+    intention: "CJK glyphs need their own proportion system (the em square, not Latin x-height).",
+    usefulFor: ["Centering a Han character.", "Checking the em-box proportions."],
+    where: ["Glyph editor overlay"],
+    related: ["designspace-navigation"],
+  },
+
+  // ------------------------------------------------------------------
+  // Automation & export
+  // ------------------------------------------------------------------
+  {
+    id: "workflow-cli",
+    title: "fontra-workflow (automation pipeline)",
+    category: "Automation & export",
+    status: "stable",
+    summary:
+      "A YAML/JSON pipeline: read a font, run filter actions, write outputs. The same actions are available programmatically.",
+    howToUse: [
+      "Write a YAML file with steps: an input (fontra-read), filters (e.g. convert-to-quadratics) and an output.",
+      "Run: fontra-workflow myfont.yaml --output-dir out/",
+      "See docs/workflow-actions.md for every action.",
+    ],
+    intention: "Repeatable, scriptable font processing without a GUI.",
+    usefulFor: [
+      "Batch processing many fonts.",
+      "Chaining the same steps the editor offers (composition, features, subsetting, axes).",
+    ],
+    where: ["CLI: fontra-workflow", "Docs: docs/workflow-actions.md"],
+    related: ["mcp-server", "varc-export"],
+  },
+  {
+    id: "mcp-server",
+    title: "Fontra MCP server",
+    category: "Automation & export",
+    status: "stable",
+    summary:
+      "Exposes a Fontra font to AI agents over the Model Context Protocol: read fonts and glyphs, analyze them, and (gated) write.",
+    howToUse: [
+      "Start: python -m fontra_mcp.server --root <fonts-dir>",
+      "Writes are off unless FONTRA_MCP_ALLOW_WRITES=1; every write tool is dry-run by default.",
+      "Use the tools from an MCP client (e.g. OpenCode).",
+    ],
+    intention: "Let an agent inspect and edit a font through the same backend the editor uses.",
+    usefulFor: [
+      "Agent-assisted design and audits.",
+      "Scriptable inspection from an AI client.",
+    ],
+    where: ["fontra-mcp/", "CLI: fontra-cli"],
+    related: ["workflow-cli", "part-library"],
+  },
+  {
+    id: "export-as",
+    title: "Export As",
+    category: "Automation & export",
+    status: "stable",
+    summary:
+      "Export the project to other formats (designspace + UFO, Fontra, Glyphs, OTF, TTF, WOFF2, ...) from the File menu or project manager.",
+    howToUse: [
+      "File → Export As, or the project manager's export action.",
+      "Pick the target format.",
+    ],
+    intention: "Your data is yours: get it out in the format the next tool needs.",
+    usefulFor: ["Handing off to fontmake or Glyphs.", "Shipping web fonts (WOFF2)."],
+    where: ["File menu", "Project manager"],
+    related: ["varc-export", "workflow-cli"],
+  },
+
+  // ------------------------------------------------------------------
+  // Learning & help
+  // ------------------------------------------------------------------
+  {
+    id: "feature-guide",
+    title: "Feature Guide",
+    category: "Learning & help",
+    status: "new",
+    since: "2026-12-05",
+    summary:
+      "This searchable page: every Fontra feature with how to use it, why it exists and what it is good for.",
+    howToUse: [
+      "Help → Feature Guide (opens in its own window).",
+      "Search by name, description or UI location.",
+      "Filter by status (New / Beta / Stable) or category.",
+      "Click a related feature to jump to it.",
+    ],
+    intention:
+      "One maintained inventory of what Fontra can do, so new work is explained and nothing gets built twice.",
+    usefulFor: [
+      "Discovering features you did not know existed.",
+      "Checking a feature's status before relying on it.",
+      "Contributors: add an entry whenever a feature is added.",
+    ],
+    where: ["Help menu", "/featureguide.html"],
+    related: ["type-design-school", "fontra-tutorials"],
+  },
+  {
+    id: "type-design-school",
+    title: "Type Design School",
+    category: "Learning & help",
+    status: "stable",
+    summary:
+      "A ten-phase course in type design, in the right sidebar: from seeing a typeface to shipping a family.",
+    howToUse: [
+      "Open the course tab in the right sidebar.",
+      "Read the phase, do the practice, tick the checklist.",
+      "Progress is saved in the browser (localStorage).",
+    ],
+    intention: "A structured path for a solo learner, inside the tool where you practise.",
+    usefulFor: ["Learning the full process.", "Working through one milestone at a time."],
+    where: ["Right sidebar → Type Design School", "Plugin: type-design-course"],
+    related: ["fontra-tutorials", "feature-guide"],
+  },
+  {
+    id: "fontra-tutorials",
+    title: "Fontra Tutorials",
+    category: "Learning & help",
+    status: "stable",
+    summary:
+      "Interactive tours that point at the real UI: editor, font info, overview and glyph editor.",
+    howToUse: [
+      "Open the tutorials tab in the right sidebar.",
+      "Pick a tour; the bubbles point at the controls as you go.",
+    ],
+    intention: "Learn the interface by using it, not by reading a manual.",
+    usefulFor: ["First run.", "Coming from Glyphs or RoboFont (dedicated tours)."],
+    where: ["Right sidebar → Tutorials", "Plugin: fontra-tutorials"],
+    related: ["type-design-school", "feature-guide"],
+  },
+  {
+    id: "pro-advice",
+    title: "Pro Advice (coach)",
+    category: "Learning & help",
+    status: "stable",
+    summary:
+      "Contextual design advice from the fontra-coach knowledge base: tips, optical corrections, common mistakes, glyph DNA.",
+    howToUse: [
+      "Open the pro-advice tab in the right sidebar.",
+      "Read the phase, tips and mistakes for the current glyph.",
+      "In MCP, call get_glyph_tips, get_pro_advice or get_glyph_dna.",
+    ],
+    intention: "A coach beside you that explains the *why* of each decision.",
+    usefulFor: ["Avoiding known mistakes.", "Understanding a glyph's role in the family."],
+    where: ["Right sidebar → pro-advice tab", "MCP tools / CLI guide commands"],
+    related: ["type-design-school", "plan-recipe"],
+  },
+
+  // ------------------------------------------------------------------
+  // Plugins
+  // ------------------------------------------------------------------
+  {
+    id: "cadence-spacer",
+    title: "Cadence Spacer",
+    category: "Plugins",
+    status: "stable",
+    summary:
+      "Auto-spacing: applies a Cadence Unit Spacing Table (CUST) to sidebearings, measured against the stem rhythm of a reference lowercase at a beam height.",
+    howToUse: [
+      "Open the Cadence panel in the right sidebar.",
+      "Pick or load a CUST table and a beam height.",
+      "Preview the per-glyph result, then apply (undoable).",
+    ],
+    intention: "Fast, consistent base spacing before kerning.",
+    usefulFor: ["Setting a first rhythm.", "Re-spacing after a design change."],
+    where: ["Right sidebar → Cadence", "Plugin: cadence-spacer"],
+    related: ["commonform", "pro-advice"],
+  },
+  {
+    id: "commonform",
+    title: "Commonform",
+    category: "Plugins",
+    status: "stable",
+    summary:
+      "Finds the shapes a typeface reuses (the common forms) across the whole font and reports how far the copies have drifted apart.",
+    howToUse: [
+      "Open the Commonform panel in the right sidebar.",
+      "Search for a shape or pick a glyph.",
+      "Review the matches and their drift; fix the outliers.",
+    ],
+    intention: "Consistency is a property of the whole font, not one glyph.",
+    usefulFor: ["Finding a bowl that drifted.", "Proving two glyphs really match."],
+    where: ["Right sidebar → Commonform", "Plugin: commonform"],
+    related: ["cadence-spacer", "part-health"],
+  },
+  {
+    id: "umarks",
+    title: "U+Marks",
+    category: "Plugins",
+    status: "stable",
+    summary: "A mark and anchor placement assistant for the edited glyph.",
+    howToUse: [
+      "Open the U+Marks panel in the right sidebar.",
+      "Work through the mark/anchor placements it proposes.",
+    ],
+    intention: "Diacritics and marks need consistent anchors; the assistant keeps them so.",
+    usefulFor: ["Building accented glyphs.", "Checking anchor names and positions."],
+    where: ["Right sidebar → U+Marks", "Plugin: fontra-umarks"],
+    related: ["pro-advice"],
+  },
+  {
+    id: "sketch-layer",
+    title: "Sketch Layer",
+    category: "Plugins",
+    status: "stable",
+    summary:
+      "Draw free-hand sketches on top of glyphs; strokes live in glyph coordinates and are saved per project in localStorage.",
+    howToUse: [
+      "Press S to toggle drawing mode.",
+      "Sketch over the glyph; strokes follow it when you edit or move it.",
+    ],
+    intention: "Sketch and outline in the same space.",
+    usefulFor: ["Tracing a reference.", "Planning a shape before drawing it."],
+    where: ["Glyph editor overlay", "Plugin: sketch-layer"],
+    related: ["brush-tool"],
+  },
+  {
+    id: "triangle-guardian",
+    title: "Triangle Guardian",
+    category: "Plugins",
+    status: "stable",
+    summary:
+      "Visualizes the Adobe control-point triangle guideline on cubic Bézier segments, flagging handles outside the recommended boundary.",
+    howToUse: [
+      "Open the Triangle Guardian panel in the right sidebar.",
+      "Select a glyph with cubic curves; out-of-bound handles are flagged.",
+    ],
+    intention: "Catch awkward handles early, when they are cheap to fix.",
+    usefulFor: ["Improving curve quality.", "Learning where handles belong."],
+    where: ["Right sidebar → Triangle Guardian", "Plugin: triangle-guardian"],
+    related: ["speedpunk"],
+  },
+];
+
+export const FEATURE_CATEGORIES = [
+  "Components",
+  "Editor UI",
+  "Automation & export",
+  "Learning & help",
+  "Plugins",
+];

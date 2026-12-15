@@ -12,7 +12,7 @@ export class Sidebar {
     this.panelIdentifiers = [];
   }
 
-  addPanel(panelElement) {
+  addPanel(panelElement, origin = "core") {
     if (!this.container) {
       throw new Error("Sidebar needs to be attached to a container element.");
     }
@@ -37,12 +37,30 @@ export class Sidebar {
       `.tab-overlay-container.${this.identifier}`
     );
 
-    const iconElement = panelElement.inlineSVG
-      ? html.createDomElement("inline-svg")
-      : html.createDomElement("inline-svg", { src: panelElement.iconPath });
-
+    let iconElement;
     if (panelElement.inlineSVG) {
+      iconElement = html.createDomElement("inline-svg");
       iconElement.innerHTML = panelElement.inlineSVG;
+    } else if (panelElement.iconPath) {
+      iconElement = html.createDomElement("inline-svg", {
+        src: panelElement.iconPath,
+      });
+    } else {
+      // A panel without an icon still needs a usable tab.
+      iconElement = html.span({ class: "sidebar-tab-fallback-icon" }, [
+        (panelElement.identifier || "?")[0].toUpperCase(),
+      ]);
+    }
+
+    // Separate extension tabs from the core ones so a crowded rail stays
+    // legible. The separator is inserted once, before the first extension.
+    if (
+      origin === "plugin" &&
+      !tabOverlayContainer.querySelector(".sidebar-tab-group-separator")
+    ) {
+      tabOverlayContainer.appendChild(
+        html.div({ class: "sidebar-tab-group-separator" })
+      );
     }
 
     tabOverlayContainer.appendChild(
@@ -50,6 +68,7 @@ export class Sidebar {
         {
           "class": "sidebar-tab",
           "data-sidebarName": panelElement.identifier,
+          "data-origin": origin,
           "title": (() => {
             const key = "sidebar." + panelElement.identifier;
             const translated = translate(key);
@@ -99,6 +118,8 @@ export class Sidebar {
         contentElement.classList.remove("selected");
       }
     }
+    // Keep the selected tab visible when the rail is scrolled.
+    toggledTab?.scrollIntoView({ block: "nearest" });
     return toggledTab.classList.contains("selected");
   }
 

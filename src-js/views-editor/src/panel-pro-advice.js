@@ -26,103 +26,153 @@ export default class ProAdvicePanel extends Panel {
       height: 100%;
       display: flex;
       flex-direction: column;
-      gap: 0.75em;
+      gap: 0.55em;
       overflow-y: auto;
-      font-size: 0.88em;
-      line-height: 1.45;
+      padding: 0.15em 0.1em 1em;
+      font-size: 1em;
+      line-height: 1.55;
+      color: var(--foreground-color, inherit);
+      overflow-wrap: break-word;
     }
 
     .pro-advice-header {
-      font-weight: bold;
-      font-size: 1em;
-      padding-bottom: 0.25em;
-      border-bottom: 1px solid var(--horizontal-rule-color, #ccc);
+      margin: 0 0 0.25em;
+      font-size: 1.08em;
+      font-weight: 650;
+      line-height: 1.3;
+      padding-bottom: 0.4em;
+      border-bottom: 1px solid var(--horizontal-rule-color, #8884);
     }
 
     .pro-advice-section {
-      background: var(--ui-element-background-color, #f5f5f5);
-      border-radius: 6px;
-      padding: 0.6em 0.75em;
+      background: color-mix(in srgb, var(--ui-element-background-color, #8881) 88%, transparent);
+      border: 1px solid var(--horizontal-rule-color, #8883);
+      border-radius: 8px;
+      padding: 0.7em 0.8em;
     }
 
     .pro-advice-section-title {
-      font-weight: 600;
-      font-size: 0.92em;
-      margin-bottom: 0.35em;
-      color: var(--fontra-ui-on-surface-color, #333);
+      margin: 0 0 0.5em;
+      font-size: 0.78em;
+      font-weight: 700;
+      letter-spacing: 0.07em;
+      text-transform: uppercase;
+      opacity: 0.85;
     }
 
-    .pro-advice-tip {
-      margin: 0.25em 0;
-      padding-left: 0.9em;
-      position: relative;
+    /* Semantic lists: screen readers announce list structure. */
+    .pro-advice-list {
+      margin: 0;
+      padding-left: 1.15em;
+      display: grid;
+      gap: 0.35em;
     }
 
-    .pro-advice-tip::before {
-      content: "•";
-      position: absolute;
-      left: 0;
-      color: var(--fontra-ui-accent-color, #09f);
+    .pro-advice-list > li {
+      margin: 0;
+    }
+
+    .pro-advice-list > li::marker {
+      color: #4a86c8;
     }
 
     .pro-advice-warning {
-      margin: 0.25em 0;
-      padding-left: 0.9em;
-      position: relative;
-      color: var(--fontra-ui-warning-color, #cc6600);
+      display: flex;
+      gap: 0.45em;
+      align-items: baseline;
+      margin: 0.35em 0 0;
+      padding: 0.35em 0.55em;
+      border-left: 3px solid #c77c02;
+      border-radius: 4px;
+      background: color-mix(in srgb, #c77c02 12%, transparent);
     }
 
-    .pro-advice-warning::before {
-      content: "⚠";
-      position: absolute;
-      left: 0;
+    .pro-advice-warning-icon {
+      color: #c77c02;
+      flex: none;
+    }
+
+    .pro-advice-phase {
+      display: grid;
+      gap: 0.3em;
+    }
+
+    .pro-advice-phase-badge-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 0.5em;
+    }
+
+    .pro-advice-phase-badge {
+      display: inline-block;
+      background: #2f6fb5;
+      color: #fff;
+      padding: 0.15em 0.6em;
+      border-radius: 999px;
+      font-size: 0.78em;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      white-space: nowrap;
+    }
+
+    .pro-advice-phase-name {
+      font-weight: 650;
+    }
+
+    .pro-advice-phase-description {
+      margin: 0;
+      opacity: 0.85;
     }
 
     .pro-advice-related {
       display: flex;
       flex-wrap: wrap;
       gap: 0.35em;
+      margin-top: 0.2em;
     }
 
     .pro-advice-glyph-tag {
-      background: var(--fontra-ui-accent-color, #09f);
-      color: white;
-      padding: 0.15em 0.5em;
-      border-radius: 4px;
+      border: 1px solid color-mix(in srgb, #4a86c8 60%, transparent);
+      background: color-mix(in srgb, #4a86c8 14%, transparent);
+      color: inherit;
+      padding: 0.1em 0.55em;
+      border-radius: 999px;
       font-size: 0.85em;
-      font-weight: 500;
+      font-weight: 550;
       cursor: default;
     }
 
     .pro-advice-glyph-tag.informed-by {
-      background: var(--fontra-ui-secondary-color, #6c757d);
-    }
-
-    .pro-advice-phase-badge {
-      display: inline-block;
-      background: var(--fontra-ui-accent-color, #09f);
-      color: white;
-      padding: 0.1em 0.5em;
-      border-radius: 10px;
-      font-size: 0.82em;
-      font-weight: 600;
+      border-color: var(--horizontal-rule-color, #8886);
+      background: color-mix(in srgb, var(--ui-element-background-color, #888) 60%, transparent);
     }
 
     .pro-advice-correction-name {
-      font-weight: 600;
-      color: var(--fontra-ui-accent-color, #09f);
+      font-weight: 650;
+    }
+
+    .pro-advice-muted {
+      opacity: 0.8;
+      font-style: italic;
     }
 
     .pro-advice-empty {
-      color: #999;
+      opacity: 0.7;
       padding-top: 1em;
       font-style: italic;
     }
 
     .pro-advice-term {
-      color: var(--fontra-ui-accent-color, #09f);
-      border-bottom: 1px dotted var(--fontra-ui-accent-color, #09f);
+      border-bottom: 1px dotted currentColor;
       cursor: help;
+    }
+
+    @media (forced-colors: active) {
+      .pro-advice-section,
+      .pro-advice-warning {
+        border: 1px solid ButtonText;
+      }
     }
   `;
 
@@ -144,7 +194,9 @@ export default class ProAdvicePanel extends Panel {
         { class: "panel-section panel-section--flex panel-section--scrollable" },
         [
           html.div({ class: "pro-advice-container", id: "pro-advice-content" }, [
-            html.div({ class: "pro-advice-header" }, [translate("sidebar.pro-advice")]),
+            html.createDomElement("h2", { class: "pro-advice-header" }, [
+              translate("sidebar.pro-advice"),
+            ]),
             html.div({ class: "pro-advice-empty" }, [
               translate("sidebar.pro-advice.select-glyph"),
             ]),
@@ -163,7 +215,9 @@ export default class ProAdvicePanel extends Panel {
     if (!glyphName) {
       container.innerHTML = "";
       container.appendChild(
-        html.div({ class: "pro-advice-header" }, [translate("sidebar.pro-advice")])
+        html.createDomElement("h2", { class: "pro-advice-header" }, [
+          translate("sidebar.pro-advice"),
+        ])
       );
       container.appendChild(
         html.div({ class: "pro-advice-empty" }, [
@@ -181,15 +235,15 @@ export default class ProAdvicePanel extends Panel {
 
     container.innerHTML = "";
     container.appendChild(
-      html.div({ class: "pro-advice-header" }, [
-        `${translate("sidebar.pro-advice")}: "${glyphName}"`,
+      html.createDomElement("h2", { class: "pro-advice-header" }, [
+        `${translate("sidebar.pro-advice")}: “${glyphName}”`,
       ])
     );
 
     if (!glyphData) {
       container.appendChild(
         html.div({ class: "pro-advice-section" }, [
-          html.div({ class: "pro-advice-tip" }, [
+          html.div({ class: "pro-advice-muted" }, [
             translate("sidebar.pro-advice.no-specific-tips", glyphName),
           ]),
         ])
@@ -203,14 +257,21 @@ export default class ProAdvicePanel extends Panel {
     if (phase) {
       container.appendChild(
         html.div({ class: "pro-advice-section" }, [
-          html.div({ class: "pro-advice-section-title" }, [
+          html.createDomElement("h3", { class: "pro-advice-section-title" }, [
             translate("sidebar.pro-advice.design-phase"),
           ]),
-          html.div({}, [
-            html.span({ class: "pro-advice-phase-badge" }, [
-              translate("sidebar.pro-advice.phase", phase.phase),
+          html.div({ class: "pro-advice-phase" }, [
+            html.div({ class: "pro-advice-phase-badge-row" }, [
+              html.span({ class: "pro-advice-phase-badge" }, [
+                translate("sidebar.pro-advice.phase", phase.phase),
+              ]),
+              html.span({ class: "pro-advice-phase-name" }, [phase.name]),
             ]),
-            ` ${phase.name} — ${phase.description}`,
+            html.createDomElement(
+              "p",
+              { class: "pro-advice-phase-description" },
+              [phase.description]
+            ),
           ]),
         ])
       );
@@ -219,26 +280,33 @@ export default class ProAdvicePanel extends Panel {
     // Construction Tips
     if (glyphData.tips?.length) {
       const tipsSection = html.div({ class: "pro-advice-section" }, [
-        html.div({ class: "pro-advice-section-title" }, [
+        html.createDomElement("h3", { class: "pro-advice-section-title" }, [
           translate("sidebar.pro-advice.construction-tips"),
         ]),
+        html.createDomElement(
+          "ul",
+          { class: "pro-advice-list" },
+          glyphData.tips.map((tip) => html.createDomElement("li", {}, [tip]))
+        ),
       ]);
-      for (const tip of glyphData.tips) {
-        tipsSection.appendChild(html.div({ class: "pro-advice-tip" }, [tip]));
-      }
       container.appendChild(tipsSection);
     }
 
     // Common Mistakes
     if (glyphData.commonMistakes?.length) {
       const mistakesSection = html.div({ class: "pro-advice-section" }, [
-        html.div({ class: "pro-advice-section-title" }, [
+        html.createDomElement("h3", { class: "pro-advice-section-title" }, [
           translate("sidebar.pro-advice.common-mistakes"),
         ]),
       ]);
       for (const mistake of glyphData.commonMistakes) {
         mistakesSection.appendChild(
-          html.div({ class: "pro-advice-warning" }, [mistake])
+          html.div({ class: "pro-advice-warning" }, [
+            html.span({ class: "pro-advice-warning-icon", ariaHidden: "true" }, [
+              "⚠",
+            ]),
+            html.span({}, [mistake]),
+          ])
         );
       }
       container.appendChild(mistakesSection);
@@ -247,45 +315,34 @@ export default class ProAdvicePanel extends Panel {
     // Pro Tips
     if (glyphData.proTips?.length) {
       const proSection = html.div({ class: "pro-advice-section" }, [
-        html.div({ class: "pro-advice-section-title" }, [
-          "Pro Tips & Tricks",
+        html.createDomElement("h3", { class: "pro-advice-section-title" }, [
+          translate("sidebar.pro-advice.pro-tips"),
         ]),
+        html.createDomElement(
+          "ul",
+          { class: "pro-advice-list" },
+          glyphData.proTips.map((tip) => html.createDomElement("li", {}, [tip]))
+        ),
       ]);
-      for (const tip of glyphData.proTips) {
-        proSection.appendChild(html.div({ class: "pro-advice-tip" }, [tip]));
-      }
       container.appendChild(proSection);
-    }
-
-    // Reusable Components
-    const components = glyphData.components || glyphData.reusableComponents || [];
-    if (components.length) {
-      const compSection = html.div({ class: "pro-advice-section" }, [
-        html.div({ class: "pro-advice-section-title" }, [
-          translate("sidebar.pro-advice.reusable-components"),
-        ]),
-      ]);
-      for (const comp of components) {
-        const definition = terms[comp] || (kb.components?.[comp] || "");
-        const tipText = definition ? `${comp}: ${definition}` : comp;
-        compSection.appendChild(html.div({ class: "pro-advice-tip" }, [tipText]));
-      }
-      // acceleration note
-      compSection.appendChild(
-        html.div({ class: "pro-advice-tip", style: "font-style: italic; opacity: 0.8" }, [
-          "Reuse these components across glyphs to accelerate the design process.",
-        ])
-      );
-      container.appendChild(compSection);
     }
 
     // Suggestions
     if (glyphData.suggestions?.length) {
       const sugSection = html.div({ class: "pro-advice-section" }, [
-        html.div({ class: "pro-advice-section-title" }, ["Suggestions"]),
+        html.createDomElement("h3", { class: "pro-advice-section-title" }, [
+          translate("sidebar.pro-advice.suggestions"),
+        ]),
       ]);
       for (const sug of glyphData.suggestions) {
-        sugSection.appendChild(html.div({ class: "pro-advice-warning" }, [sug]));
+        sugSection.appendChild(
+          html.div({ class: "pro-advice-warning" }, [
+            html.span({ class: "pro-advice-warning-icon", ariaHidden: "true" }, [
+              "→",
+            ]),
+            html.span({}, [sug]),
+          ])
+        );
       }
       container.appendChild(sugSection);
     }
@@ -298,7 +355,7 @@ export default class ProAdvicePanel extends Panel {
 
     if (allInforms.length || informedBy.length) {
       const relSection = html.div({ class: "pro-advice-section" }, [
-        html.div({ class: "pro-advice-section-title" }, [
+        html.createDomElement("h3", { class: "pro-advice-section-title" }, [
           translate("sidebar.pro-advice.letter-relationships"),
         ]),
       ]);
@@ -332,18 +389,29 @@ export default class ProAdvicePanel extends Panel {
       container.appendChild(relSection);
     }
 
-    // Reusable Components
-    if (glyphData.reusableComponents?.length) {
+    // Reusable Components (single merged section: glyph components plus the
+    // knowledge-base definitions, with the acceleration note).
+    const reusableComponents =
+      glyphData.components || glyphData.reusableComponents || [];
+    if (reusableComponents.length) {
       const compSection = html.div({ class: "pro-advice-section" }, [
-        html.div({ class: "pro-advice-section-title" }, [
+        html.createDomElement("h3", { class: "pro-advice-section-title" }, [
           translate("sidebar.pro-advice.reusable-components"),
         ]),
+        html.createDomElement(
+          "ul",
+          { class: "pro-advice-list" },
+          reusableComponents.map((comp) => {
+            const definition = terms[comp] || (kb.components?.[comp] ?? "");
+            return html.createDomElement("li", {}, [
+              definition ? `${comp}: ${definition}` : comp,
+            ]);
+          })
+        ),
+        html.div({ class: "pro-advice-muted" }, [
+          translate("sidebar.pro-advice.reuse-accelerates"),
+        ]),
       ]);
-      for (const comp of glyphData.reusableComponents) {
-        const definition = terms[comp] || "";
-        const tipText = definition ? `${comp}: ${definition}` : comp;
-        compSection.appendChild(html.div({ class: "pro-advice-tip" }, [tipText]));
-      }
       container.appendChild(compSection);
     }
 
@@ -351,7 +419,7 @@ export default class ProAdvicePanel extends Panel {
     const correctionIds = glyphData.opticalCorrections || [];
     if (correctionIds.length) {
       const corrSection = html.div({ class: "pro-advice-section" }, [
-        html.div({ class: "pro-advice-section-title" }, [
+        html.createDomElement("h3", { class: "pro-advice-section-title" }, [
           translate("sidebar.pro-advice.optical-corrections"),
         ]),
       ]);
@@ -359,17 +427,14 @@ export default class ProAdvicePanel extends Panel {
         const corr = corrections[corrId];
         if (corr) {
           corrSection.appendChild(
-            html.div({ class: "pro-advice-tip" }, [
+            html.div({}, [
               html.span({ class: "pro-advice-correction-name" }, [corr.name]),
               `: ${corr.description}`,
             ])
           );
           if (corr.rule) {
             corrSection.appendChild(
-              html.div(
-                { class: "pro-advice-tip", style: "font-style: italic; opacity: 0.85" },
-                [`↳ ${corr.rule}`]
-              )
+              html.div({ class: "pro-advice-muted" }, [`↳ ${corr.rule}`])
             );
           }
         }
@@ -383,13 +448,17 @@ export default class ProAdvicePanel extends Panel {
     if (!spacing) return;
 
     const section = html.div({ class: "pro-advice-section" }, [
-      html.div({ class: "pro-advice-section-title" }, [
+      html.createDomElement("h3", { class: "pro-advice-section-title" }, [
         translate("sidebar.pro-advice.spacing-fundamentals"),
       ]),
+      html.createDomElement(
+        "ul",
+        { class: "pro-advice-list" },
+        (spacing.fundamentals || [])
+          .slice(0, 3)
+          .map((principle) => html.createDomElement("li", {}, [principle]))
+      ),
     ]);
-    for (const principle of (spacing.fundamentals || []).slice(0, 3)) {
-      section.appendChild(html.div({ class: "pro-advice-tip" }, [principle]));
-    }
     container.appendChild(section);
   }
 

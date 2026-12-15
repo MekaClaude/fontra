@@ -139,6 +139,7 @@ class FileSystemProjectManager:
 
         if projectPath.suffix.lower() in fileExtensions and projectPath.exists():
             return projectPath
+
         return None
 
     async def getProjectList(self, token: str) -> list[str]:

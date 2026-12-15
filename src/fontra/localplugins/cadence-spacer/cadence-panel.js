@@ -86,7 +86,7 @@ const td = (attrs, ...children) => el("td", attrs, children);
 
 export default class CadenceSpacerPanel extends Panel {
   identifier = "cadence-spacer-panel-plugin";
-  inlineSVG = `<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36"><path d="M4 30 L12 30" stroke="currentColor" stroke-width="3" fill="none"/><path d="M24 30 L32 30" stroke="currentColor" stroke-width="3" fill="none"/><path d="M12 30 L12 6 L24 6 L24 30" stroke="currentColor" stroke-width="2" fill="none"/><path d="M4 18 L32 18" stroke="currentColor" stroke-width="1" stroke-dasharray="3 3" fill="none"/></svg>`;
+  inlineSVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="currentColor"><path d="M237.66,133.66l-32,32a8,8,0,0,1-11.32-11.32L212.69,136H43.31l18.35,18.34a8,8,0,0,1-11.32,11.32l-32-32a8,8,0,0,1,0-11.32l32-32a8,8,0,0,1,11.32,11.32L43.31,120H212.69l-18.35-18.34a8,8,0,0,1,11.32-11.32l32,32A8,8,0,0,1,237.66,133.66Z"/></svg>`;
 
   static styles = `
     #cs-panel { padding: 12px; display: flex; flex-direction: column; gap: 12px; font-size: 12px; }

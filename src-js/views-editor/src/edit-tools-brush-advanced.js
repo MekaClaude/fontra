@@ -29,6 +29,7 @@ import {
   douglasPeucker,
   snapshotSettings,
 } from "./brush-tool-base.js";
+import { PuppetStrokeTool } from "./edit-tools-puppet.js";
 
 const STORAGE_PREFIX_V2 = "fontra.brush-v2.";
 const ADVANCED_DEFAULTS = { ...BRUSH_SHARED_DEFAULTS, simplify: 0.6 };
@@ -46,6 +47,7 @@ export class BrushToolAdvanced {
     BrushToolStraight,
     BrushToolSculpt,
     BrushToolEraser,
+    PuppetStrokeTool,
   ];
 }
 

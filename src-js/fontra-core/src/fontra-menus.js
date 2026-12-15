@@ -75,6 +75,13 @@ function getHelpMenu() {
     getItems: () => {
       return [
         {
+          title: translate("menubar.help.feature-guide"),
+          enabled: () => true,
+          callback: () => {
+            window.open("featureguide.html", "fontra.featureguide");
+          },
+        },
+        {
           title: translate("menubar.help.homepage"),
           enabled: () => true,
           callback: () => {

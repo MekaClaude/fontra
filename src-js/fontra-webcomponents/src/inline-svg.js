@@ -33,6 +33,11 @@ export class InlineSVG extends HTMLElement {
   }
 
   async fetchSVG(svgSRC) {
+    if (!svgSRC) {
+      // No source: nothing to fetch (an empty <inline-svg> is used as a slot).
+      this.innerHTML = "";
+      return;
+    }
     const svgData = await cachedSVGData(svgSRC);
     const svgElement = htmlToElement(svgData);
     if (!svgElement || typeof svgElement.removeAttribute !== "function") {

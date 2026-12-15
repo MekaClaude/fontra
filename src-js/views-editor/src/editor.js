@@ -74,9 +74,11 @@ import { addItemwise, mulScalar, subItemwise } from "@fontra/core/var-funcs.js";
 import { StaticGlyph, VariableGlyph, copyComponent } from "@fontra/core/var-glyph.js";
 import { locationToString, makeSparseLocation } from "@fontra/core/var-model.js";
 import { VarPackedPath, joinPaths } from "@fontra/core/var-path.js";
+import { getSelectedContourIndices } from "@fontra/core/selection-transformations.js";
+import "@fontra/web-components/add-remove-buttons.js";
 import "@fontra/web-components/inline-svg.js";
 import { MenuItemDivider, showMenu } from "@fontra/web-components/menu-panel.js";
-import { dialog, dialogSetup, message } from "@fontra/web-components/modal-dialog.js";
+import { dialog, dialogSetup, message, askString } from "@fontra/web-components/modal-dialog.js";
 import { registerQuickMenuAction } from "./quick-menu.js";
 import { parsePluginBasePath } from "@fontra/core/plugins.js";
 import { BrushToolAdvanced } from "./edit-tools-brush-advanced.js";
@@ -448,6 +450,21 @@ export class EditorController extends ViewController {
         { topic },
         () => this.doAddComponent(),
         () => this.canEditGlyph()
+      );
+
+      registerAction(
+        "action.component-from-selection",
+        { topic },
+        () => this.doComponentFromSelection(),
+        () => {
+          const positionedGlyph = this.sceneModel.getSelectedPositionedGlyph();
+          const path = positionedGlyph?.glyph.instance.path;
+          return (
+            this.canEditGlyph() &&
+            path &&
+            getSelectedContourIndices(path, this.sceneController.selection).length > 0
+          );
+        }
       );
 
       registerAction(
@@ -1198,17 +1215,9 @@ export class EditorController extends ViewController {
       return;
     }
     const position = applicationSettingsController.model.toolsMenuPosition;
-    if (position === "bottom") {
-      toolsOverlay.classList.add("tools-overlay--bottom");
-      // Set CSS variable for bottom margin calculation (3.5x tools-overlay height)
-      const toolsOverlayHeight = toolsOverlay.offsetHeight;
-      toolsOverlay.parentElement.style.setProperty(
-        "--tools-overlay-height",
-        `${toolsOverlayHeight}px`
-      );
-    } else {
-      toolsOverlay.classList.remove("tools-overlay--bottom");
-    }
+    // The overlay is anchored inside the viewport-bound editor container, so
+    // a fixed bottom gutter always stays in view (see editor.css).
+    toolsOverlay.classList.toggle("tools-overlay--bottom", position === "bottom");
   }
 
   destroyToolsOverlayPosition() {
@@ -1437,6 +1446,7 @@ export class EditorController extends ViewController {
   initSidebars() {
     this.addSidebar(new Sidebar("left"));
     this.addSidebar(new Sidebar("right"));
+    this._addingCorePanels = true;
     this.addSidebarPanel(new SettingsPanel(this), "left");
     this.addSidebarPanel(new TextEntryPanel(this), "left");
     this.addSidebarPanel(new GlyphSearchPanel(this), "left");
@@ -1450,6 +1460,7 @@ export class EditorController extends ViewController {
     this.addSidebarPanel(new CharactersGlyphsPanel(this), "right");
     this.addSidebarPanel(new SpeedPunkPanel(this), "right");
     this.addSidebarPanel(new BrushPanel(this), "right");
+    this._addingCorePanels = false;
 
     // Upon reload, the "animating" class may still be set (why?), so remove it
     for (const sidebarContainer of document.querySelectorAll(".sidebar-container")) {
@@ -1516,7 +1527,10 @@ export class EditorController extends ViewController {
       );
     }
 
-    sidebar.addPanel(panelElement);
+    sidebar.addPanel(
+      panelElement,
+      this._addingCorePanels ? "core" : "plugin"
+    );
 
     const tabElement = document.querySelector(
       `.sidebar-tab[data-sidebar-name="${panelElement.identifier}"]`
@@ -1848,6 +1862,9 @@ export class EditorController extends ViewController {
     this.glyphEditContextMenuItems = [];
 
     this.glyphEditContextMenuItems.push({ actionIdentifier: "action.add-component" });
+    this.glyphEditContextMenuItems.push({
+      actionIdentifier: "action.component-from-selection",
+    });
     this.glyphEditContextMenuItems.push({ actionIdentifier: "action.add-anchor" });
     this.glyphEditContextMenuItems.push({ actionIdentifier: "action.add-guideline" });
     this.glyphEditContextMenuItems.push({
@@ -2758,6 +2775,143 @@ export class EditorController extends ViewController {
       this.sceneController.selection = new Set([`component/${newComponentIndex}`]);
       return translate("action.add-component");
     });
+  }
+
+  async doComponentFromSelection() {
+    const glyphName = this.sceneController.getSelectedGlyphName();
+    const positionedGlyph = this.sceneModel.getSelectedPositionedGlyph();
+    const instance = positionedGlyph?.glyph.instance;
+    const contourIndices = instance?.path
+      ? getSelectedContourIndices(instance.path, this.sceneController.selection)
+      : [];
+    if (!contourIndices.length) {
+      await message(
+        translate("dialog.component-from-selection.title"),
+        translate("dialog.component-from-selection.no-selection")
+      );
+      return;
+    }
+
+    const varGlyphController =
+      await this.sceneModel.getSelectedVariableGlyphController();
+    if (!varGlyphController) {
+      return;
+    }
+    const varGlyph = varGlyphController.glyph;
+
+    let defaultName = `_part.${glyphName}`;
+    let counter = 2;
+    while (this.fontController.glyphMap[defaultName]) {
+      defaultName = `_part.${glyphName}.${counter++}`;
+    }
+
+    const partName = await askString(
+      translate("dialog.component-from-selection.title"),
+      defaultName
+    );
+    if (!partName) {
+      return;
+    }
+    if (!/^_(part|corner|smart)\./.test(partName)) {
+      await message(
+        translate("dialog.component-from-selection.title"),
+        translate("dialog.component-from-selection.invalid-name")
+      );
+      return;
+    }
+    if (this.fontController.glyphMap[partName]) {
+      await message(
+        translate("dialog.component-from-selection.title"),
+        translate("dialog.component-from-selection.exists", partName)
+      );
+      return;
+    }
+
+    // Build the part glyph from the selected contours, layer by layer, so the
+    // part is a variable glyph with the same masters as the source.
+    const sortedIndices = [...contourIndices].sort((a, b) => a - b);
+    const layers = {};
+    for (const [layerName, layer] of Object.entries(varGlyph.layers)) {
+      const path = layer.glyph.path;
+      if (!path || sortedIndices.some((i) => i >= path.contourInfo.length)) {
+        continue;
+      }
+      const partPath = new VarPackedPath();
+      for (const contourIndex of sortedIndices) {
+        partPath.appendContour(path.getContour(contourIndex));
+      }
+      layers[layerName] = {
+        glyph: {
+          xAdvance: 0,
+          path: {
+            coordinates: partPath.coordinates,
+            pointTypes: partPath.pointTypes,
+            contourInfo: partPath.contourInfo,
+          },
+        },
+      };
+    }
+    if (!Object.keys(layers).length) {
+      return;
+    }
+    const sources = varGlyph.sources
+      .filter((source) => layers[source.layerName])
+      .map((source) => ({
+        name: source.name,
+        layerName: source.layerName,
+        location: { ...source.location },
+        locationBase: source.locationBase,
+        inactive: source.inactive,
+      }));
+
+    await this.fontController.newGlyph(
+      partName,
+      null,
+      {
+        name: partName,
+        axes: varGlyph.axes.map((axis) => ({ ...axis })),
+        sources,
+        layers,
+        customData: {},
+      },
+      null,
+      translate("action.component-from-selection")
+    );
+
+    const location = Object.fromEntries(
+      varGlyph.axes.map((axis) => [axis.name, axis.defaultValue])
+    );
+    const newComponent = {
+      name: partName,
+      transformation: getDecomposedIdentity(),
+      location,
+    };
+
+    await this.sceneController.editLayersAndRecordChanges((layerGlyphs) => {
+      for (const layerGlyph of Object.values(layerGlyphs)) {
+        for (const contourIndex of [...sortedIndices].reverse()) {
+          if (contourIndex < layerGlyph.path.contourInfo.length) {
+            layerGlyph.path.deleteContour(contourIndex);
+          }
+        }
+        layerGlyph.components.push(copyComponent(newComponent));
+      }
+      const newInstance =
+        this.sceneModel.getSelectedPositionedGlyph().glyph.instance;
+      this.sceneController.selection = new Set([
+        `component/${newInstance.components.length - 1}`,
+      ]);
+      return translate("action.component-from-selection");
+    });
+
+    await message(
+      translate("dialog.component-from-selection.title"),
+      translate(
+        "dialog.component-from-selection.done",
+        partName,
+        sortedIndices.length
+      )
+    );
   }
 
   async doAddAnchor() {

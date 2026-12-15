@@ -348,6 +348,9 @@ class FontHandler:
         if not hasattr(self.backend, "putBackgroundImage"):
             logger.warning("Backend doesn't support writing of background images")
             return
+        if self.readOnly:
+            logger.warning("Skip writing background image: read-only")
+            return
         # Both values become part of a file name on disk: validate them before
         # any write is scheduled, so a hostile remote call cannot escape the
         # project's background-images directory.

@@ -131,6 +131,7 @@ export class TypeDesignCoursePanel extends HTMLElement {
   constructor(editorController, pluginPath) {
     super();
     this.identifier = PANEL_ID;
+    this.iconPath = `${pluginPath}/icon.svg`;
     this.editorController = editorController;
     this.pluginPath = pluginPath;
     this.attachShadow({ mode: "open" });

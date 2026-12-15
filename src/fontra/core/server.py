@@ -120,7 +120,7 @@ class FontraServer:
                     "/plugins/{path:.*}",
                     partial(
                         self.staticContentHandler,
-                        contentRoot=self.pluginsDirectory,
+                        contentRoot=self.pluginsDirectory.resolve(),
                         pathPrefix="/plugins",
                     ),
                 )
@@ -133,7 +133,7 @@ class FontraServer:
                 else getPackageResourcePath("fontra.client")
             )
             if self.contentRoot is None
-            else self.contentRoot
+            else self.contentRoot.resolve()
         )
 
         routes.append(

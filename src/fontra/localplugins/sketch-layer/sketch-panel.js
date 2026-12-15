@@ -67,7 +67,7 @@ export const PEN_COLORS = [
 
 export default class SketchLayerPanel extends Panel {
   identifier = "sketch-layer-plugin";
-  inlineSVG = `<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36"><path d="M6 30 C10 18 18 10 30 6 C28 14 22 24 12 28 Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M6 30 C9 22 13 16 20 12" fill="none" stroke="currentColor" stroke-width="1.2"/></svg>`;
+  inlineSVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="currentColor"><path d="M227.31,73.37,182.63,28.68a16,16,0,0,0-22.63,0L36.69,152A15.86,15.86,0,0,0,32,163.31V208a16,16,0,0,0,16,16H92.69A15.86,15.86,0,0,0,104,219.31L227.31,96a16,16,0,0,0,0-22.63ZM51.31,160,136,75.31,152.69,92,68,176.68ZM48,179.31,76.69,208H48Zm48,25.38L79.31,188,164,103.31,180.69,120Zm96-96L147.31,64l24-24L216,84.68Z"/></svg>`;
 
   static styles = `
     #sketch-panel { padding: 12px; display: flex; flex-direction: column; gap: 12px; }
