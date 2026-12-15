@@ -307,7 +307,7 @@ class AutoPositionDiacritics(BaseFilter):
 
         for layer_name, layer in glyph.layers.items():
             # Handle both Layer objects and direct StaticGlyph (for backwards compatibility)
-            static_glyph = layer.glyph if hasattr(layer, 'glyph') else layer
+            static_glyph = layer.glyph if hasattr(layer, "glyph") else layer
 
             # Skip glyphs with components (they inherit anchors from base glyphs)
             if self.skip_components and static_glyph.components:
@@ -336,7 +336,7 @@ class AutoPositionDiacritics(BaseFilter):
             anchors = self._calculate_anchors(base_name, metrics)
 
             # Handle both Layer objects and direct StaticGlyph
-            if hasattr(layer, 'glyph'):
+            if hasattr(layer, "glyph"):
                 # It's a Layer object
                 new_layers[layer_name] = replace(
                     layer,
@@ -363,20 +363,36 @@ class AutoPositionDiacritics(BaseFilter):
         if name_lower and "a" <= name_lower[0] <= "z":
             if name_lower.isupper():
                 # Uppercase - use cap height
-                anchors.append(Anchor(name="top", x=metrics["width"] / 2, y=metrics["cap_height"]))
-                anchors.append(Anchor(name="_top", x=metrics["width"] / 2, y=metrics["cap_height"]))
+                anchors.append(
+                    Anchor(name="top", x=metrics["width"] / 2, y=metrics["cap_height"])
+                )
+                anchors.append(
+                    Anchor(name="_top", x=metrics["width"] / 2, y=metrics["cap_height"])
+                )
             elif len(name_lower) == 1 and name_lower.isalpha():
                 # Lowercase - use x-height
-                anchors.append(Anchor(name="top", x=metrics["width"] / 2, y=metrics["x_height"]))
-                anchors.append(Anchor(name="_top", x=metrics["width"] / 2, y=metrics["x_height"]))
+                anchors.append(
+                    Anchor(name="top", x=metrics["width"] / 2, y=metrics["x_height"])
+                )
+                anchors.append(
+                    Anchor(name="_top", x=metrics["width"] / 2, y=metrics["x_height"])
+                )
 
         # Bottom anchor
-        anchors.append(Anchor(name="bottom", x=metrics["width"] / 2, y=metrics["descender"]))
-        anchors.append(Anchor(name="_bottom", x=metrics["width"] / 2, y=metrics["descender"]))
+        anchors.append(
+            Anchor(name="bottom", x=metrics["width"] / 2, y=metrics["descender"])
+        )
+        anchors.append(
+            Anchor(name="_bottom", x=metrics["width"] / 2, y=metrics["descender"])
+        )
 
         # Right anchor for diacritics that go to the right
-        anchors.append(Anchor(name="right", x=metrics["width"], y=metrics["x_height"] * 0.6))
-        anchors.append(Anchor(name="_right", x=metrics["width"], y=metrics["x_height"] * 0.6))
+        anchors.append(
+            Anchor(name="right", x=metrics["width"], y=metrics["x_height"] * 0.6)
+        )
+        anchors.append(
+            Anchor(name="_right", x=metrics["width"], y=metrics["x_height"] * 0.6)
+        )
 
         return anchors
 
@@ -559,10 +575,12 @@ class SuggestComponents(BaseFilter):
                         component_names.append(cp_to_name[c])
 
                 if component_names:
-                    suggestions.append({
-                        "unicode": f"U+{cp:04X}",
-                        "components": component_names,
-                    })
+                    suggestions.append(
+                        {
+                            "unicode": f"U+{cp:04X}",
+                            "components": component_names,
+                        }
+                    )
 
         return storeCompositionSuggestions(glyph, suggestions)
 
@@ -591,7 +609,7 @@ def analyze_glyph_composition(glyph: VariableGlyph) -> dict[str, Any]:
     # Check for components
     for layer in glyph.layers.values():
         # Handle both Layer objects and direct StaticGlyph (for backwards compatibility)
-        static_glyph = layer.glyph if hasattr(layer, 'glyph') else layer
+        static_glyph = layer.glyph if hasattr(layer, "glyph") else layer
         if static_glyph.components:
             result["is_composite"] = True
             result["components"] = [c.name for c in static_glyph.components]
@@ -599,7 +617,7 @@ def analyze_glyph_composition(glyph: VariableGlyph) -> dict[str, Any]:
 
     # Check for anchors
     for layer in glyph.layers.values():
-        static_glyph = layer.glyph if hasattr(layer, 'glyph') else layer
+        static_glyph = layer.glyph if hasattr(layer, "glyph") else layer
         if static_glyph.anchors:
             result["has_anchors"] = True
             result["anchor_positions"] = {
@@ -609,7 +627,7 @@ def analyze_glyph_composition(glyph: VariableGlyph) -> dict[str, Any]:
 
     # Get metrics and suggest anchors
     for layer in glyph.layers.values():
-        static_glyph = layer.glyph if hasattr(layer, 'glyph') else layer
+        static_glyph = layer.glyph if hasattr(layer, "glyph") else layer
         metrics = get_glyph_metrics(static_glyph)
         if metrics["width"] > 0:
             result["suggested_anchors"] = {

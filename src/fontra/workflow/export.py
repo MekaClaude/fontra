@@ -42,9 +42,20 @@ class ExportResult:
 
 
 def _runFontmake(
-    executable: str, sourcePath: pathlib.Path, outputDir: pathlib.Path, arguments: list[str], timeout: int
+    executable: str,
+    sourcePath: pathlib.Path,
+    outputDir: pathlib.Path,
+    arguments: list[str],
+    timeout: int,
 ) -> str | None:
-    command = [executable, "-m", str(sourcePath), *arguments, "--output-dir", str(outputDir)]
+    command = [
+        executable,
+        "-m",
+        str(sourcePath),
+        *arguments,
+        "--output-dir",
+        str(outputDir),
+    ]
     try:
         completed = subprocess.run(
             command, capture_output=True, text=True, timeout=timeout, check=False
@@ -77,6 +88,14 @@ def buildFontBundle(
     if not sourcePath.is_file():
         result.errors.append(f"designspace not found: {sourcePath}")
         return result
+    if familyName:
+        # fontmake refuses --family-name for a designspace source, which is
+        # the only kind this builds from: say so instead of running it.
+        result.errors.append(
+            "familyName cannot rename a designspace build; set the family name "
+            "in the font info, or leave out `source` on the export step"
+        )
+        return result
 
     outputDir.mkdir(parents=True, exist_ok=True)
     staticDir = outputDir / "static"
@@ -92,8 +111,6 @@ def buildFontBundle(
     commonArguments = ["-o", "ttf", "otf"]
     if instances:
         commonArguments.append("-i")
-    if familyName:
-        commonArguments.extend(["--family-name", familyName])
 
     error = _runFontmake(
         fontmakeExecutable, sourcePath, staticDir, commonArguments, timeout
@@ -110,10 +127,14 @@ def buildFontBundle(
     if error is not None:
         result.errors.append(error)
 
-    for fontPath in sorted([*staticDir.glob("*.ttf"), *staticDir.glob("*.otf"), *variableDir.glob("*.ttf")]):
+    for fontPath in sorted(
+        [*staticDir.glob("*.ttf"), *staticDir.glob("*.otf"), *variableDir.glob("*.ttf")]
+    ):
         qa = checkFontFile(fontPath, runFontBakery=False, requireLayout=requireLayout)
         if not qa.ok:
-            result.errors.append(f"built font failed structural QA: {fontPath}: {qa.errors}")
+            result.errors.append(
+                f"built font failed structural QA: {fontPath}: {qa.errors}"
+            )
             continue
         result.binaries.append(fontPath)
         woff2Path = webDir / (fontPath.stem + ".woff2")
@@ -149,7 +170,9 @@ def buildFontBundle(
     return result
 
 
-def _copyEditableSource(sourcePath: pathlib.Path, destination: pathlib.Path) -> list[pathlib.Path]:
+def _copyEditableSource(
+    sourcePath: pathlib.Path, destination: pathlib.Path
+) -> list[pathlib.Path]:
     """Copy the designspace and its UFO masters so the family stays editable."""
     document = DesignSpaceDocument.fromfile(sourcePath)
     destination.mkdir(parents=True, exist_ok=True)

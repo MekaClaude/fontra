@@ -76,3 +76,43 @@ def test_export_rejects_non_designspace_source(tmp_path):
     result = buildFontBundle(tmp_path / "Font.ufo", tmp_path / "bundle")
     assert not result.ok
     assert "designspace" in result.errors[0]
+
+
+@pytest.mark.asyncio
+@pytest.mark.skipif(shutil.which("fontmake") is None, reason="fontmake not installed")
+async def test_export_output_action_builds_the_filtered_input(tmp_path):
+    from fontTools.ttLib import TTFont
+
+    from fontra.workflow.workflow import Workflow
+
+    # No `source`: the export builds what the earlier steps produced, so a
+    # filter in front of it changes the binaries.
+    config = {
+        "steps": [
+            {"input": "fontra-read", "source": str(sourcePath)},
+            {"filter": "set-font-info", "fontInfo": {"designer": "Filtered Step"}},
+            {
+                "output": "fontmake-build",
+                "destination": "bundle",
+                "familyName": "DemoAvar2",
+                "requireLayout": False,
+            },
+        ]
+    }
+    workflow = Workflow(config=config, parentDir=tmp_path)
+    async with workflow.endPoints() as endPoints:
+        for output in endPoints.outputs:
+            await output.process(tmp_path)
+    assert (tmp_path / "bundle-source" / "DemoAvar2.designspace").is_file()
+    variable = list((tmp_path / "bundle" / "variable").glob("*.ttf"))
+    assert variable, "no variable font was built"
+    # nameID 9 is the designer: it only exists because the filter set it.
+    assert TTFont(variable[0])["name"].getDebugName(9) == "Filtered Step"
+
+
+def test_export_reports_family_name_for_designspace(tmp_path):
+    # fontmake rejects --family-name with a designspace; fail with a clear
+    # message before running it.
+    result = buildFontBundle(sourcePath, tmp_path / "bundle", familyName="Other")
+    assert not result.ok
+    assert "familyName" in result.errors[0]
