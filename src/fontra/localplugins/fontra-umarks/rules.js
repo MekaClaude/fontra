@@ -17,9 +17,6 @@
 export const RULES_KEY = "umarks.rules";
 export const RULES_VERSION = 2;
 
-/** Where a rule comes from (decision B, step 4 quater). */
-export const RULE_SOURCES = ["suggested", "manual"];
-
 export const ANCHOR_X_VALUES = [
   "bounds-center",
   "bounds-left",
@@ -535,35 +532,9 @@ export function withoutRule(data, glyphName) {
   return { ...data, rules };
 }
 
-/** The rules whose glyph is in this glyph set, in the glyph set's order. */
-export function rulesForGlyphSet(data, glyphNames) {
-  const entries = [];
-  for (const glyphName of glyphNames) {
-    if (data.rules[glyphName]) {
-      entries.push([glyphName, data.rules[glyphName]]);
-    }
-  }
-  return entries;
-}
-
-/** What `Suggest` is allowed to touch: everything it did not get by hand. */
-export function suggestableGlyphNames(data, glyphNames) {
-  return glyphNames.filter((glyphName) => !isManual(data.rules[glyphName]));
-}
-
 export function exportRulesJSON(data) {
   const { data: clean } = normalizeRulesData(data);
   return JSON.stringify(clean, null, 2) + "\n";
-}
-
-export function importRulesJSON(text) {
-  let raw;
-  try {
-    raw = JSON.parse(text);
-  } catch (error) {
-    return { data: null, complaints: [`not valid JSON: ${error.message}`] };
-  }
-  return normalizeRulesData(raw);
 }
 
 // --- import and export, from the panel's `…` menu (step 5, brief § 4.8) ------

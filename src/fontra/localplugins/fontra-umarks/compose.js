@@ -49,15 +49,6 @@ function anchorsByName(staticGlyph) {
   return anchors;
 }
 
-/** `name.suffix` if the glyph has it, else `name`. */
-export function findAnchor(staticGlyph, name, suffix = null) {
-  const anchors = anchorsByName(staticGlyph);
-  if (suffix && anchors.has(`${name}.${suffix}`)) {
-    return anchors.get(`${name}.${suffix}`);
-  }
-  return anchors.get(name) || null;
-}
-
 /**
  * The anchor pair a mark would attach by, for the rule's anchor name.
  * Variants win over the plain name: with `top` asked for, a base `top.cap` and a
@@ -558,9 +549,4 @@ export function syncDetails(glyphName, rule, font) {
     skipped: composed.skipped,
     sourceCount: font.sources.length,
   };
-}
-
-/** `ok` | `stale` | `missing` | `impossible` (brief § 6.3). */
-export function syncState(glyphName, rule, font) {
-  return syncDetails(glyphName, rule, font).state;
 }

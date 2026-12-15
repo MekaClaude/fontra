@@ -72,6 +72,7 @@ from ..core.classes import (
 from ..core.glyphdependencies import GlyphDependencies
 from ..core.path import PackedPathPointPen
 from ..core.protocols import WritableFontBackend
+from ..core.security import validateImageIdentifier
 from ..core.workers import runInWorker
 from ..core.varutils import locationToTuple, makeDenseLocation, makeSparseLocation
 from .base import WritableBaseBackend
@@ -1576,6 +1577,7 @@ class DesignspaceBackend(WatchableBackend, WritableBaseBackend):
         self._writeDesignSpaceDocument()
 
     async def getBackgroundImage(self, imageIdentifier: str) -> ImageData | None:
+        validateImageIdentifier(imageIdentifier)
         imageInfo = self._imageMapping.reverse.get(imageIdentifier)
         if imageInfo is None:
             return None
@@ -1592,6 +1594,7 @@ class DesignspaceBackend(WatchableBackend, WritableBaseBackend):
         return ImageData(type=ImageType.PNG, data=data)
 
     async def putBackgroundImage(self, imageIdentifier: str, data: ImageData) -> None:
+        validateImageIdentifier(imageIdentifier)
         if data.type != ImageType.PNG:
             data = convertImageData(data, ImageType.PNG)
 

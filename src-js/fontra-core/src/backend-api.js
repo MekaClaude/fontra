@@ -121,8 +121,18 @@ class PythonBackend extends AbstractBackend {
     const wsURL = `${protocol}://${
       window.location.host
     }/websocket?project=${encodeURIComponent(projectIdentifier)}${readOnlyString}`;
-    return getRemoteProxy(wsURL);
+    return getRemoteProxy(wsURL, { authorizationToken: getSessionToken() });
   }
+}
+
+function getSessionToken() {
+  for (const cookie of document.cookie.split(";")) {
+    const [name, ...rest] = cookie.trim().split("=");
+    if (name === "fontra-session-token") {
+      return decodeURIComponent(rest.join("="));
+    }
+  }
+  return undefined;
 }
 
 export const Backend = PythonBackend;

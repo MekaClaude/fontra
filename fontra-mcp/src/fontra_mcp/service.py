@@ -45,7 +45,6 @@ from fontra.core.classes import (
     unstructure,
 )
 from fontra.core.fonthandler import FontHandler
-from fontra.core.protocols import WritableFontBackend
 from fontra.core.varc import convertCompositesToVARC
 
 from . import foundry

@@ -58,16 +58,6 @@ export function setOptions(node, options, value) {
   }
 }
 
-export function textInput(placeholder, onInput, { value = "" } = {}) {
-  const node = element("input", {
-    type: "search",
-    placeholder,
-    oninput: (event) => onInput(event.target.value),
-  });
-  node.value = value;
-  return node;
-}
-
 export function checkbox(id, label, checked, onChange) {
   const input = element("input", {
     type: "checkbox",
@@ -184,14 +174,6 @@ export function accordion(items, { stylesheet } = {}) {
   }
   node.items = items;
   return node;
-}
-
-/** Open or close one item of an accordion made by `accordion`. */
-export function setAccordionItemOpen(node, itemId, open) {
-  const item = (node.items || []).find((candidate) => candidate.id === itemId);
-  if (item && item.open !== open && typeof node.openCloseAccordionItem === "function") {
-    node.openCloseAccordionItem(item, open);
-  }
 }
 
 /**

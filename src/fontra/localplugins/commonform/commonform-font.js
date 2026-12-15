@@ -108,7 +108,9 @@ export function segmentsForContour(path, contourIndex) {
  * location: it builds its cache key with `locationToString(sourceLocation)`,
  * and `locationToString(undefined)` throws
  * `TypeError: Cannot convert undefined or null to object`
- * (font-controller.js:636-641 -> var-model.js:285-292).
+ * (font-controller.js:636-641 -> var-model.js:285-292). Without a scene
+ * model we pass `{}` — the default instance — which is safe and gives the
+ * automation path a usable outline.
  */
 export async function getGlyphInstance(editor, glyphName, layerName) {
   const sceneModel = editor.sceneController?.sceneModel;
@@ -127,6 +129,15 @@ export async function getGlyphInstance(editor, glyphName, layerName) {
   }
 
   const fontController = editor.fontController;
+  if (layerName == null) {
+    // No scene model (headless/automation use): there is no "current" layer
+    // to resolve. Ask for the default instance instead. Looking up a null
+    // layer name always misses, which made every glyph yield zero candidates.
+    if (typeof fontController.getGlyphInstance === "function") {
+      return await fontController.getGlyphInstance(glyphName, {});
+    }
+    return null;
+  }
   const varGlyph = await fontController.getGlyph?.(glyphName);
   const sourceIndex = varGlyph?.getSourceIndexForLayerName?.(layerName);
   if (!fontController.getLayerGlyphController) {

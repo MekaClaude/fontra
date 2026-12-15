@@ -9,18 +9,6 @@ import { anchorStem } from "./anchors.js";
 import { splitGlyphName } from "./glyph-data.js";
 import { ANCHOR_X_VALUES, ANCHOR_Y_VALUES, CATEGORIES } from "./rules.js";
 
-/** `e + acutecomb@top`, with the stacking and the ligature parts spelled out. */
-export function ruleSummary(rule) {
-  const parts = [rule.base];
-  for (const appended of rule.append || []) {
-    parts.push(appended);
-  }
-  for (const mark of rule.marks || []) {
-    parts.push(`${mark.glyph}@${mark.on ? mark.on : mark.anchor}`);
-  }
-  return parts.join(" + ");
-}
-
 /** The category a rule belongs to for the filter; lowercase is the default. */
 export function categoryOf(rule) {
   return rule.category || "lower";
@@ -336,8 +324,6 @@ export function defaultPlaceSelection(presets, ruleEntries) {
 export function selectedPresets(presets, checked) {
   return Object.fromEntries(Object.entries(presets).filter(([name]) => checked.has(name)));
 }
-
-export const PRESET_FIELDS = ["x", "y", "dx", "dy", "case"];
 
 /**
  * A text typed in one field of a preset row, checked: {ok, value} where `value`

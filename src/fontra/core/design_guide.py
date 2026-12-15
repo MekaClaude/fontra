@@ -141,7 +141,9 @@ def get_glyph_tips(glyph_name: str) -> GlyphTips:
         informsDesignOf=glyph_data.get("informsDesignOf", []),
         informedBy=glyph_data.get("informedBy", []),
         proTips=glyph_data.get("proTips", []),
-        components=glyph_data.get("components", glyph_data.get("reusableComponents", [])),
+        components=glyph_data.get(
+            "components", glyph_data.get("reusableComponents", [])
+        ),
         suggestions=glyph_data.get("suggestions", []),
     )
 
@@ -406,29 +408,59 @@ def get_info_cards(glyph_name: str) -> list[dict]:
     cards = []
     phase = get_design_phase(glyph_name)
     if phase is not None:
-        cards.append({"type": "phase", "title": "Design Phase", "body": f"{phase.name} - {phase.description}"})
+        cards.append(
+            {
+                "type": "phase",
+                "title": "Design Phase",
+                "body": f"{phase.name} - {phase.description}",
+            }
+        )
     if glyph_data.get("tips"):
-        cards.append({"type": "construction", "title": "Construction Tips", "tips": glyph_data.get("tips", [])})
+        cards.append(
+            {
+                "type": "construction",
+                "title": "Construction Tips",
+                "tips": glyph_data.get("tips", []),
+            }
+        )
     comps = glyph_data.get("components", glyph_data.get("reusableComponents", []))
     if comps:
-        cards.append({"type": "component", "title": "Reusable Components", "components": comps})
+        cards.append(
+            {"type": "component", "title": "Reusable Components", "components": comps}
+        )
     if glyph_data.get("commonMistakes"):
-        cards.append({"type": "mistake", "title": "Common Mistakes", "mistakes": glyph_data.get("commonMistakes", [])})
+        cards.append(
+            {
+                "type": "mistake",
+                "title": "Common Mistakes",
+                "mistakes": glyph_data.get("commonMistakes", []),
+            }
+        )
     if glyph_data.get("proTips"):
-        cards.append({"type": "tip", "title": "Pro Tips", "tips": glyph_data.get("proTips", [])})
+        cards.append(
+            {"type": "tip", "title": "Pro Tips", "tips": glyph_data.get("proTips", [])}
+        )
     if glyph_data.get("suggestions"):
-        cards.append({"type": "suggestion", "title": "Suggestions", "suggestions": glyph_data.get("suggestions", [])})
+        cards.append(
+            {
+                "type": "suggestion",
+                "title": "Suggestions",
+                "suggestions": glyph_data.get("suggestions", []),
+            }
+        )
     if glyph_data.get("opticalCorrections"):
-        cards.append({"type": "optical", "title": "Optical Corrections", "corrections": glyph_data.get("opticalCorrections", [])})
+        cards.append(
+            {
+                "type": "optical",
+                "title": "Optical Corrections",
+                "corrections": glyph_data.get("opticalCorrections", []),
+            }
+        )
     return cards
 
 
 def get_cards(glyph_name: str) -> list[dict]:
     return get_info_cards(glyph_name)
-
-
-def get_layout() -> dict:
-    return get_card_layout()
 
 
 def get_acceleration_tips(glyph_name: str) -> list[str]:

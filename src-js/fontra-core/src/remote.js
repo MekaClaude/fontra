@@ -1,7 +1,7 @@
 import { RemoteError } from "./errors.js";
 
-export async function getRemoteProxy(wsURL) {
-  const remote = new RemoteObject(wsURL);
+export async function getRemoteProxy(wsURL, options = {}) {
+  const remote = new RemoteObject(wsURL, options.authorizationToken);
   await remote._connect();
   const remoteProxy = new Proxy(remote, {
     get: (remote, propertyName) => {
@@ -26,7 +26,8 @@ export async function getRemoteProxy(wsURL) {
 }
 
 export class RemoteObject {
-  constructor(wsURL) {
+  constructor(wsURL, authorizationToken) {
+    this.authorizationToken = authorizationToken;
     if (crypto.randomUUID) {
       this.clientUUID = crypto.randomUUID();
     } else {
@@ -98,6 +99,9 @@ export class RemoteObject {
         const message = {
           "client-uuid": this.clientUUID,
         };
+        if (this.authorizationToken !== undefined && this.authorizationToken !== null) {
+          message["authorization-token"] = this.authorizationToken;
+        }
         this.websocket.send(JSON.stringify(message));
       };
       this.websocket.onerror = reject;

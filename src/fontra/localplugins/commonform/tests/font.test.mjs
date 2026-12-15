@@ -261,3 +261,44 @@ test("getGlyphInstance returns the controller of the requested layer", async () 
   assert.ok(controller);
   assert.equal(controller.layerName, "regular");
 });
+
+test("getGlyphInstance uses the default instance outside the editor", async () => {
+  const expected = { layerName: "regular", path: makeFakePath([]) };
+  const editor = {
+    fontController: {
+      async getGlyph() {
+        return { glyph: { layers: { regular: { glyph: {} }, bold: { glyph: {} } } } };
+      },
+      async getGlyphInstance(glyphName, location) {
+        assert.equal(glyphName, "b");
+        assert.deepEqual(location, {});
+        return expected;
+      },
+      async getLayerGlyphController() {
+        assert.fail("a null layer must not be looked up as a layer");
+      },
+    },
+  };
+  assert.equal(await getGlyphInstance(editor, "b", null), expected);
+});
+
+test("collectCandidates works outside the editor context", async () => {
+  const editor = {
+    fontController: {
+      glyphMap: { b: {} },
+      async getGlyph() {
+        return { glyph: { layers: { regular: { glyph: {} }, bold: { glyph: {} } } } };
+      },
+      async getGlyphInstance(glyphName, location) {
+        assert.deepEqual(location, {});
+        return { path: makeFakePath([rectContour(0, 0, 100, 100)]) };
+      },
+      async getLayerGlyphController() {
+        return null;
+      },
+    },
+  };
+  const candidates = await collectCandidates(editor);
+  assert.equal(candidates.length, 1);
+  assert.equal(candidates[0].glyphName, "b");
+});

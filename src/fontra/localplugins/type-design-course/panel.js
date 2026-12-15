@@ -11,9 +11,17 @@
 // says about it.
 
 import { el as domEl, div, span, button } from "../_shared/dom.js";
+import { loadLearningProgress, updateLearningProgress } from "../_shared/progress.js";
+import {
+  LATIN_TEXT_PRESET,
+  lessonIdsForStep,
+  markStudioStep,
+  studioProgress,
+  workflowCommand,
+  workflowConfigText,
+} from "./studio.js";
 import {
   PANEL_ID,
-  allLessons,
   checkProgress,
   courseProgress,
   emptyProgress,
@@ -86,6 +94,16 @@ li { margin: .15em 0; line-height: 1.35; }
 .glossary dt { font-weight: 600; margin-top: .5em; }
 .glossary dd { margin: 0 0 .1em; opacity: .9; line-height: 1.35; }
 .glossary .also { opacity: .6; font-size: .85em; }
+.step { border: 1px solid var(--horizontal-rule-color, #aaa4); border-radius: 6px;
+  padding: .5em .6em; margin: 0 0 .45em; }
+.step.done { opacity: .7; }
+.step .check { margin: 0 0 .2em; font-weight: 600; }
+.step p { font-size: .88em; margin: 0 0 .35em; opacity: .85; }
+.step .row { font-size: .84em; }
+.studio-source { display: flex; gap: .5em; align-items: center; font-size: .86em;
+  margin: .4em 0 .7em; }
+.studio-source input { flex: 1; min-width: 0; font: inherit; padding: .25em .4em; }
+.copied { opacity: .6; font-size: .82em; }
 `;
 
 // The knowledge base that already ships with Fontra. It is fetched lazily:
@@ -145,6 +163,8 @@ export class TypeDesignCoursePanel extends HTMLElement {
     this.progress = emptyProgress();
     this.view = { kind: "overview" };
     this.selectedGlyphName = null;
+    this.studioSource = "MyFont.fontra";
+    this.studioNotice = null;
 
     this.storage = this._storage();
     this.progress = loadProgress(this.storage);
@@ -217,6 +237,7 @@ export class TypeDesignCoursePanel extends HTMLElement {
 
   _setView(view) {
     this.view = view;
+    this.studioNotice = null;
     this.render();
     this.shadowRoot.querySelector(".wrap")?.scrollTo?.(0, 0);
   }
@@ -252,6 +273,9 @@ export class TypeDesignCoursePanel extends HTMLElement {
         break;
       case "letters":
         this.wrap.replaceChildren(...nodes(this._renderLetterAudit()));
+        break;
+      case "studio":
+        this.wrap.replaceChildren(...nodes(this._renderStudio()));
         break;
       default:
         this.wrap.replaceChildren(...nodes(this._renderOverview()));
@@ -339,6 +363,17 @@ export class TypeDesignCoursePanel extends HTMLElement {
           "button",
           {
             type: "button",
+            title: "From the preset to a QA-checked export, one step at a time",
+            onclick: () => this._setView({ kind: "studio" }),
+          },
+          `Guided studio (${studioProgress(this._sharedProgress()).done}/${
+            LATIN_TEXT_PRESET.steps.length
+          })`
+        ),
+        el(
+          "button",
+          {
+            type: "button",
             title: "Forget every tick: the course starts from the beginning again",
             onclick: () => {
               this.progress = emptyProgress();
@@ -349,6 +384,157 @@ export class TypeDesignCoursePanel extends HTMLElement {
           "Start over"
         )
       ),
+    ];
+  }
+
+  // --- the guided studio --------------------------------------------------
+  //
+  // The studio steps are stored with the shared learning progress (under
+  // their spine stage), not in the course's own lesson ticks, so the coach
+  // and the tutorials see the same state.
+
+  _sharedProgress() {
+    return loadLearningProgress(this.storage);
+  }
+
+  async _copyText(text, label) {
+    try {
+      await navigator.clipboard.writeText(text);
+      this.studioNotice = `${label} copied to the clipboard.`;
+    } catch (e) {
+      // The clipboard can be refused (no focus, no permission): show the
+      // text so it can still be copied by hand.
+      console.warn("Type Design School: clipboard write failed.", e);
+      this.studioNotice = text;
+    }
+    this.render();
+  }
+
+  _renderStudio() {
+    const preset = LATIN_TEXT_PRESET;
+    const state = studioProgress(this._sharedProgress(), preset);
+    const source = this.studioSource.trim() || "MyFont.fontra";
+
+    const sourceInput = el("input", {
+      "type": "text",
+      "value": this.studioSource,
+      "spellcheck": false,
+      title: "The .fontra, .designspace or .ufo the workflow reads",
+    });
+    sourceInput.addEventListener("change", () => {
+      this.studioSource = sourceInput.value;
+      this.render();
+    });
+
+    const lessonLinks = (step) => {
+      const entries = lessonIdsForStep(step)
+        .map((lessonId) => findLesson(this.course, lessonId))
+        .filter(Boolean);
+      return entries.map((entry) =>
+        el(
+          "button",
+          {
+            type: "button",
+            onclick: () =>
+              this._setView({
+                kind: "lesson",
+                phaseId: entry.phase.id,
+                lessonId: entry.lesson.id,
+              }),
+          },
+          `Lesson: ${entry.lesson.title}`
+        )
+      );
+    };
+
+    const workflowButtons = (step) =>
+      ["automation", "qa", "export"].includes(step.kind)
+        ? [
+            el(
+              "button",
+              {
+                type: "button",
+                title: "The workflow config that runs automation, export and QA",
+                onclick: () =>
+                  this._copyText(
+                    workflowConfigText(preset, { source }),
+                    "workflow.json"
+                  ),
+              },
+              "Copy workflow.json"
+            ),
+            el(
+              "button",
+              {
+                type: "button",
+                title: "Run it from the folder that holds workflow.json",
+                onclick: () =>
+                  this._copyText(workflowCommand({ source }), "The command"),
+              },
+              "Copy command"
+            ),
+          ]
+        : [];
+
+    const stepCards = state.steps.map(({ step, done }, index) => {
+      const box = el("input", { type: "checkbox", checked: done });
+      box.addEventListener("change", () => {
+        updateLearningProgress(this.storage, (progress) =>
+          markStudioStep(progress, step, box.checked)
+        );
+        this.render();
+      });
+      const links = [...lessonLinks(step), ...workflowButtons(step)];
+      return el(
+        "div",
+        { class: `step${done ? " done" : ""}` },
+        el(
+          "label",
+          { class: `check${done ? " checked" : ""}` },
+          box,
+          el("span", {}, `${index + 1}. ${step.title}`)
+        ),
+        el("p", {}, step.detail),
+        links.length ? el("div", { class: "row" }, ...links) : null
+      );
+    });
+
+    const next = state.steps.find((entry) => !entry.done);
+
+    return [
+      el(
+        "div",
+        { class: "row" },
+        el(
+          "button",
+          { type: "button", onclick: () => this._setView({ kind: "overview" }) },
+          "← Course"
+        )
+      ),
+      el("p", { class: "eyebrow" }, "Guided studio"),
+      el("h2", {}, preset.name),
+      el(
+        "p",
+        { class: "intro" },
+        "Preset, design, automation, QA, export: tick each step when it is done. " +
+          "The workflow buttons give you the exact config and command to run."
+      ),
+      el("div", { class: "bar" }, el("i", { style: `width:${state.percent}%` })),
+      el(
+        "p",
+        { class: "progress-line" },
+        next
+          ? `${state.done} of ${state.total} steps done. Next: ${next.step.title}.`
+          : `All ${state.total} steps done.`
+      ),
+      el(
+        "label",
+        { class: "studio-source" },
+        el("span", {}, "Font source"),
+        sourceInput
+      ),
+      this.studioNotice ? el("p", { class: "copied" }, this.studioNotice) : null,
+      ...stepCards,
     ];
   }
 

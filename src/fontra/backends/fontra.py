@@ -27,6 +27,7 @@ from ..core.classes import (
 )
 from ..core.glyphdependencies import GlyphDependencies
 from ..core.protocols import WritableFontBackend
+from ..core.security import validateImageIdentifier
 from ..core.workers import runInWorker
 from .base import WritableBaseBackend
 from .filenames import fileNameToString, stringToFileName
@@ -212,6 +213,7 @@ class FontraBackend(WatchableBackend, WritableBaseBackend):
         self._scheduler.schedule(self._writeFontData)
 
     async def getBackgroundImage(self, imageIdentifier: str) -> ImageData | None:
+        validateImageIdentifier(imageIdentifier)
         for imageType in [ImageType.PNG, ImageType.JPEG]:
             fileName = f"{imageIdentifier}.{imageType.lower()}"
             path = (self.backgroundImagesDir / fileName).resolve()
@@ -223,6 +225,7 @@ class FontraBackend(WatchableBackend, WritableBaseBackend):
         return None  # Image not found
 
     async def putBackgroundImage(self, imageIdentifier: str, data: ImageData) -> None:
+        validateImageIdentifier(imageIdentifier)
         fileName = f"{imageIdentifier}.{data.type.lower()}"
         self.backgroundImagesDir.mkdir(exist_ok=True)
         path = (self.backgroundImagesDir / fileName).resolve()

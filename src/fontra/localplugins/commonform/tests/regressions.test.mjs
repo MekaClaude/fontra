@@ -224,6 +224,21 @@ test("summarizeMatches leaves the shape you are looking at out of the drift", ()
   assert.equal(summary.worst.distance, 4);
 });
 
+test("summarizeMatches counts sibling contours of the source glyph as copies", () => {
+  const summary = summarizeMatches(
+    [
+      { tier: "identical", distance: 0, mirrored: false, orientation: "as-drawn", glyphName: "b", contourIndex: 1 },
+      { tier: "same", distance: 2.5, mirrored: false, orientation: "as-drawn", glyphName: "b", contourIndex: 0 },
+      { tier: "near", distance: 9, mirrored: false, orientation: "as-drawn", glyphName: "d", contourIndex: 0 },
+    ],
+    { sourceGlyphName: "b", sourceContourIndices: [1] }
+  );
+  assert.equal(summary.count, 2);
+  assert.equal(summary.self.contourIndex, 1);
+  assert.equal(summary.worst.glyphName, "b");
+  assert.equal(summary.worst.contourIndex, 0);
+});
+
 test("summarizeMatches reports the drift over the real copies", () => {
   const summary = summarizeMatches(
     [

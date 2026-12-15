@@ -22,7 +22,7 @@ import sys
 
 from mcp.server.fastmcp import FastMCP
 
-from .service import FontService, FontServiceError
+from .service import FontService
 from .workflow import DEFAULT_START_GLYPHS, WorkflowPlanner
 
 INSTRUCTIONS = """

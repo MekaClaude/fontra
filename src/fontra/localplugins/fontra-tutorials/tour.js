@@ -21,8 +21,12 @@
 
 import { TOURS } from "./tours/index.js";
 import { el } from "./tours/lib.js";
+import {
+  loadLearningProgress,
+  updateLearningProgress,
+  withTourState,
+} from "../_shared/progress.js";
 
-const KEY = "fontra.tutorials"; // {"<tour>": "done" | "skipped" | {step: "<id>"}}
 const GAP = 12; // between the ring and the bubble
 const RING_PAD = 4;
 const POLL = 300; // ms, between two looks at a step's `until`
@@ -89,23 +93,18 @@ const STYLE = `
 
 // --- What is remembered ----------------------------------------------------
 
+function learningStorage() {
+  return typeof localStorage === "undefined" ? null : localStorage;
+}
+
 function remembered() {
-  try {
-    return JSON.parse(localStorage.getItem(KEY) || "null") || {};
-  } catch (error) {
-    return {};
-  }
+  return loadLearningProgress(learningStorage()).tours;
 }
 
 function remember(name, state) {
-  try {
-    const all = remembered();
-    if (state === undefined) delete all[name];
-    else all[name] = state;
-    localStorage.setItem(KEY, JSON.stringify(all));
-  } catch (error) {
-    // no localStorage: offered again next time
-  }
+  updateLearningProgress(learningStorage(), (progress) =>
+    withTourState(progress, name, state)
+  );
 }
 
 export function tourState(name) {

@@ -109,7 +109,9 @@ export function parseCust(text) {
 
     const eqIndex = line.indexOf("=");
     if (eqIndex === -1) {
-      errors.push(`Line ${lineNo}: expected "GlyphName=SIDEDEF,left,right,beam" — no "=" found.`);
+      errors.push(
+        `Line ${lineNo}: expected "GlyphName=SIDEDEF,left,right,beam" — no "=" found.`
+      );
       return;
     }
     const glyphKey = line.slice(0, eqIndex).trim();
@@ -155,7 +157,9 @@ export function parseCust(text) {
     }
 
     if (entries.has(glyphKey)) {
-      errors.push(`Line ${lineNo}: duplicate entry for "${glyphKey}" — later entry wins.`);
+      errors.push(
+        `Line ${lineNo}: duplicate entry for "${glyphKey}" — later entry wins.`
+      );
     } else {
       order.push(glyphKey);
     }
@@ -375,7 +379,12 @@ export function measureLayerSides(glyphController, leftChar, rightChar, beamY) {
   const warnings = [];
   const left = measureSide(glyphController, leftChar, false, beamY);
   const right = measureSide(glyphController, rightChar, true, beamY);
-  if (left == null || right == null || !Number.isFinite(left) || !Number.isFinite(right)) {
+  if (
+    left == null ||
+    right == null ||
+    !Number.isFinite(left) ||
+    !Number.isFinite(right)
+  ) {
     warnings.push("The glyph has no outline to measure.");
   }
   if ((leftChar === "S" || rightChar === "S") && glyphController?.bounds) {
@@ -434,7 +443,11 @@ export async function getLayerGlyphController(editor, glyphName, layerName) {
   const fontController = editor.fontController;
   const varGlyph = await fontController.getGlyph(glyphName);
   const sourceIndex = varGlyph?.getSourceIndexForLayerName?.(layerName);
-  return await fontController.getLayerGlyphController(glyphName, layerName, sourceIndex);
+  return await fontController.getLayerGlyphController(
+    glyphName,
+    layerName,
+    sourceIndex
+  );
 }
 
 // Which layers of a glyph should be spaced?
@@ -560,7 +573,11 @@ export async function planGlyphSpacing({
 }) {
   const fontController = editor.fontController;
   if (!fontController.hasGlyph(glyphName)) {
-    return { glyphName, status: "missing", message: `Glyph "${glyphName}" is not in the font.` };
+    return {
+      glyphName,
+      status: "missing",
+      message: `Glyph "${glyphName}" is not in the font.`,
+    };
   }
 
   const varGlyph = await fontController.getGlyph(glyphName);
@@ -569,7 +586,11 @@ export async function planGlyphSpacing({
     return { glyphName, status: "locked", message: "Glyph is locked; skipped." };
   }
 
-  const { layerNames, fallback } = await resolveLayerNames(editor, glyphName, layerMode);
+  const { layerNames, fallback } = await resolveLayerNames(
+    editor,
+    glyphName,
+    layerMode
+  );
   if (!layerNames.length) {
     return {
       glyphName,
@@ -648,7 +669,9 @@ export async function planGlyphSpacing({
     xAdvanceBefore: primary.xAdvanceBefore,
     layers,
     warnings: [
-      ...(fallback ? ["No layer was being edited; the glyph's only layer was used."] : []),
+      ...(fallback
+        ? ["No layer was being edited; the glyph's only layer was used."]
+        : []),
       ...okLayers.flatMap((l) => l.warnings || []),
     ],
   };
@@ -819,6 +842,25 @@ export async function applyPlan(editor, plan, { senderID, roundToInt = true } = 
 // the same advance width, and its shape is centred inside that width.
 // ---------------------------------------------------------------------
 
+// Glyphs are fetched one by one over the socket while a run plans them. Ask
+// the font controller to load the next batch in parallel before the loop gets
+// there (`loadGlyphs` also pulls in the components each glyph is made of).
+// Batches stay well under the font controller's glyph cache (2,000 glyphs),
+// so a large font does not evict the glyphs it is about to plan.
+export const PREFETCH_BATCH = 200;
+
+export async function prefetchGlyphs(fontController, glyphNames, start) {
+  if (start % PREFETCH_BATCH !== 0 || typeof fontController.loadGlyphs !== "function") {
+    return;
+  }
+  const batch = glyphNames
+    .slice(start, start + PREFETCH_BATCH)
+    .filter((glyphName) => fontController.hasGlyph(glyphName));
+  if (batch.length) {
+    await fontController.loadGlyphs(batch);
+  }
+}
+
 export async function planTabularWidths({ editor, cust, layerMode = "editing" }) {
   const { tabular, tabularWidth } = cust.meta;
   if (!tabular?.length || !tabularWidth) {
@@ -827,17 +869,32 @@ export async function planTabularWidths({ editor, cust, layerMode = "editing" })
   const fontController = editor.fontController;
   const plans = [];
 
-  for (const glyphName of tabular) {
+  for (const [index, glyphName] of tabular.entries()) {
+    await prefetchGlyphs(fontController, tabular, index);
     if (!fontController.hasGlyph(glyphName)) {
-      plans.push({ glyphName, status: "missing", kind: "tabular", message: "Not in the font." });
+      plans.push({
+        glyphName,
+        status: "missing",
+        kind: "tabular",
+        message: "Not in the font.",
+      });
       continue;
     }
     const varGlyph = await fontController.getGlyph(glyphName);
     if (varGlyph?.glyph?.customData?.["fontra.glyph.locked"]) {
-      plans.push({ glyphName, status: "locked", kind: "tabular", message: "Glyph is locked." });
+      plans.push({
+        glyphName,
+        status: "locked",
+        kind: "tabular",
+        message: "Glyph is locked.",
+      });
       continue;
     }
-    const { layerNames, fallback } = await resolveLayerNames(editor, glyphName, layerMode);
+    const { layerNames, fallback } = await resolveLayerNames(
+      editor,
+      glyphName,
+      layerMode
+    );
     if (!layerNames.length) {
       plans.push({
         glyphName,
@@ -895,7 +952,9 @@ export async function planTabularWidths({ editor, cust, layerMode = "editing" })
       xAdvanceBefore: primary.xAdvanceBefore,
       xAdvanceDesired: tabularWidth,
       layers,
-      warnings: fallback ? ["No layer was being edited; the glyph's only layer was used."] : [],
+      warnings: fallback
+        ? ["No layer was being edited; the glyph's only layer was used."]
+        : [],
     });
   }
   return plans;
@@ -955,11 +1014,11 @@ export function resolveTargets(cust, glyphNames) {
 
 export function summarizeResults(results) {
   const summary = {
-    total: results.length,
-    ok: 0,
-    missing: 0,
-    locked: 0,
-    error: 0,
+    "total": results.length,
+    "ok": 0,
+    "missing": 0,
+    "locked": 0,
+    "error": 0,
     "read-only": 0,
   };
   for (const r of results) {
@@ -1024,9 +1083,11 @@ export async function runAutoSpacing({
   }
 
   const targets = resolveTargets(cust, glyphNames);
+  const targetNames = targets.map((target) => target.glyphName);
   const results = [];
   let i = 0;
   for (const { glyphName, entry } of targets) {
+    await prefetchGlyphs(fontController, targetNames, i);
     const plan = await planGlyphSpacing({
       editor,
       glyphName,

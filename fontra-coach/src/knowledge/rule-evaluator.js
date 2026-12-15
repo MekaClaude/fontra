@@ -122,15 +122,62 @@ export function glyphContentHash(glyphOrAnalysis) {
   return 'nohash';
 }
 
+// Dismissals live in the shared learning progress document, alongside the
+// course and tour state. The old coach.dismissed.* keys are read once and
+// left in place, so no learner state is lost on upgrade.
+const PROGRESS_KEY = 'fontra.learning.progress.v1';
+const SPINE_ID = 'workflow-001';
+const LEGACY_PREFIX = 'coach.dismissed.';
+
+function readUnifiedProgress() {
+  try {
+    const raw = localStorage.getItem(PROGRESS_KEY);
+    if (!raw) return null;
+    const doc = JSON.parse(raw);
+    if (doc?.version === 1 && doc?.spine === SPINE_ID) return doc;
+  } catch (e) { /* corrupt or unavailable storage: start fresh */ }
+  return null;
+}
+
+function dismissedMap() {
+  const doc = readUnifiedProgress();
+  if (doc) return doc.coach?.dismissed || {};
+  const migrated = {};
+  for (let i = 0; i < localStorage.length; i++) {
+    const key = localStorage.key(i);
+    if (key?.startsWith(LEGACY_PREFIX) && localStorage.getItem(key) === 'true') {
+      migrated[key.slice(LEGACY_PREFIX.length)] = true;
+    }
+  }
+  return migrated;
+}
+
+function writeDismissed(key) {
+  const doc = readUnifiedProgress() || {
+    version: 1,
+    spine: SPINE_ID,
+    lessons: {},
+    checks: {},
+    tours: {},
+    stages: {},
+    coach: { dismissed: dismissedMap() },
+    migratedFrom: ['coach.dismissed.*'],
+  };
+  doc.coach = { ...(doc.coach || {}), dismissed: { ...(doc.coach?.dismissed || {}) } };
+  doc.coach.dismissed[key] = true;
+  try {
+    localStorage.setItem(PROGRESS_KEY, JSON.stringify(doc));
+  } catch (e) { /* no storage: the advice comes back next time */ }
+}
+
 export function isDismissed(ruleId, glyphName, glyphOrAnalysis) {
   if (typeof localStorage === 'undefined') return false;
   const hash = glyphContentHash(glyphOrAnalysis);
-  return localStorage.getItem(`coach.dismissed.${ruleId}.${glyphName}.${hash}`) === 'true';
+  return dismissedMap()[`${ruleId}.${glyphName}.${hash}`] === true;
 }
 
 export function dismiss(ruleId, glyphName, glyphOrAnalysis) {
-  if (typeof localStorage !== 'undefined') {
-    const hash = glyphContentHash(glyphOrAnalysis);
-    localStorage.setItem(`coach.dismissed.${ruleId}.${glyphName}.${hash}`, 'true');
-  }
+  if (typeof localStorage === 'undefined') return;
+  const hash = glyphContentHash(glyphOrAnalysis);
+  writeDismissed(`${ruleId}.${glyphName}.${hash}`);
 }

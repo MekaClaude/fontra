@@ -12,6 +12,7 @@ from aiohttp import web
 from ..backends import getFileSystemBackend
 from ..core.fonthandler import FontHandler
 from ..core.protocols import ExportManager, ProjectManager, ProjectOpenListener
+from ..core.security import validateProjectIdentifier
 
 logger = logging.getLogger(__name__)
 
@@ -124,12 +125,16 @@ class FileSystemProjectManager:
 
     def _getProjectPath(self, path: str) -> PathLike | None:
         if self.rootPath is None:
+            # The "-" command-line argument deliberately exposes absolute OS
+            # paths, so there is no root to contain them.
             projectPath = pathlib.Path(path)
             if not projectPath.is_absolute():
                 projectPath = "/" / projectPath
         else:
-            projectPath = self.rootPath.joinpath(*path.split("/")).resolve()
-            if not projectPath.is_relative_to(self.rootPath):
+            try:
+                projectPath = validateProjectIdentifier(self.rootPath, path)
+            except ValueError:
+                logger.info("invalid project identifier: %r", path)
                 return None
 
         if projectPath.suffix.lower() in fileExtensions and projectPath.exists():

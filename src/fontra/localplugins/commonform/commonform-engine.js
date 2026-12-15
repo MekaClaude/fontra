@@ -386,6 +386,24 @@ export function polygonCentroid(polyline) {
  * @returns {{values: Float64Array, centroid: {x: number, y: number},
  *            meanRadius: number, size: number}}
  */
+// The ray directions are the same for every contour of a search: compute the
+// unit vectors once per ray count instead of once per contour.
+const rayDirectionsCache = new Map();
+
+function rayDirections(count) {
+  let directions = rayDirectionsCache.get(count);
+  if (!directions) {
+    directions = new Float64Array(2 * count);
+    for (let k = 0; k < count; k++) {
+      const angle = (k / count) * Math.PI * 2;
+      directions[2 * k] = Math.cos(angle);
+      directions[2 * k + 1] = Math.sin(angle);
+    }
+    rayDirectionsCache.set(count, directions);
+  }
+  return directions;
+}
+
 export function radialSignature(polyline, count = DEFAULT_SIGNATURE_COUNT) {
   const values = new Float64Array(count);
   const n = polyline.length;
@@ -408,10 +426,10 @@ export function radialSignature(polyline, count = DEFAULT_SIGNATURE_COUNT) {
   }
   const size = Math.hypot(xMax - xMin, yMax - yMin) || 1;
 
+  const directions = rayDirections(count);
   for (let k = 0; k < count; k++) {
-    const angle = (k / count) * Math.PI * 2;
-    const dx = Math.cos(angle);
-    const dy = Math.sin(angle);
+    const dx = directions[2 * k];
+    const dy = directions[2 * k + 1];
     let farthest = 0;
 
     for (let i = 0; i < n; i++) {
@@ -454,7 +472,7 @@ export function mirrorSignature(signature) {
   const values = new Float64Array(count);
   const half = count / 2;
   for (let k = 0; k < count; k++) {
-    values[k] = signature.values[((half - k) % count + count) % count];
+    values[k] = signature.values[(((half - k) % count) + count) % count];
   }
   return { ...signature, values };
 }
@@ -521,9 +539,18 @@ export function orientationVariants(signature) {
  * The result is in *relative* units — multiply by the query's size to get
  * font units.
  *
+ * `limit` (relative units) lets a caller stop early: as soon as the worst
+ * difference exceeds it the comparison gives up and returns `rms: Infinity`
+ * with the `max` reached so far, which is already larger than `limit`.
+ *
  * @returns {{rms: number, max: number}} the overall and the worst difference
  */
-export function compareSignatures(a, b, { scaleInvariant = true } = {}) {
+export function compareSignatures(
+  a,
+  b,
+  { scaleInvariant = true } = {},
+  limit = Infinity
+) {
   const count = a.values.length;
   if (!count || !(a.size > 0) || !(b.size > 0)) {
     return { rms: Infinity, max: Infinity };
@@ -538,6 +565,9 @@ export function compareSignatures(a, b, { scaleInvariant = true } = {}) {
     const absolute = Math.abs(difference);
     if (absolute > max) {
       max = absolute;
+      if (max > limit) {
+        return { rms: Infinity, max };
+      }
     }
   }
   return { rms: Math.sqrt(sumSquares / count), max };
@@ -572,7 +602,29 @@ export function defaultSearchOptions() {
     // match of itself: the shape the designer is looking at is not a copy
     // of itself. Set it to `null` to keep the source glyph in the results.
     sourceGlyphName: null,
+    // Which contours of that glyph are the query itself. Without this, every
+    // contour of the source glyph is hidden, including its siblings — those
+    // are real evidence of a repeated shape, so they must stay in the results.
+    // Accepts an array or a Set of contour indices; null means the whole glyph.
+    sourceContourIndices: null,
   };
+}
+
+function isSourceContour(meta, options) {
+  if (!options.sourceGlyphName || meta?.glyphName !== options.sourceGlyphName) {
+    return false;
+  }
+  const indices = options.sourceContourIndices;
+  if (indices == null) {
+    return true;
+  }
+  if (Array.isArray(indices)) {
+    return indices.includes(meta.contourIndex);
+  }
+  if (typeof indices.has === "function") {
+    return indices.has(meta.contourIndex);
+  }
+  return false;
 }
 
 /**
@@ -626,7 +678,12 @@ export function prepareContour(contour, options = defaultSearchOptions()) {
  * units — the number a type designer cares about: "the same bowl, except
  * that one node is 11 units off". `rms` is the overall difference.
  */
-export function comparePrepared(query, candidate, options = defaultSearchOptions()) {
+export function comparePrepared(
+  query,
+  candidate,
+  options = defaultSearchOptions(),
+  queryVariants = queryOrientationVariants(query, options)
+) {
   // --- the cheap pre-filter -------------------------------------------
   const qf = query.features;
   const cf = candidate.features;
@@ -645,19 +702,29 @@ export function comparePrepared(query, candidate, options = defaultSearchOptions
   // Every orientation the candidate may legitimately have: as drawn, mirrored
   // across the vertical axis, mirrored across the horizontal axis, or turned
   // through 180°. The best one wins, and the winner is reported.
+  //
+  // Every orientation is a self-inverse reordering of the signature's rays,
+  // so comparing the *query* turned one way with the candidate as drawn gives
+  // the same numbers as comparing the query with the candidate turned that
+  // way. The query's variants are made once per search (see `findMatches`)
+  // instead of three new signatures per candidate.
   let comparison = { rms: Infinity, max: Infinity };
   let orientation = "as-drawn";
   let mirrored = false;
 
-  const variants = options.allowMirrored
-    ? orientationVariants(candidate.signature)
-    : [{ name: "as-drawn", signature: candidate.signature }];
+  const querySize = qf.diagonal;
+  const sameTolerance = toleranceFor(querySize, options);
+  const nearTolerance = nearToleranceFor(querySize, options);
+  // Past this (relative) difference a candidate is never reported.
+  const reportLimit = nearTolerance / querySize;
 
-  for (const variant of variants) {
+  for (const variant of queryVariants) {
+    const limit = Math.min(reportLimit, comparison.max - ORIENTATION_EPSILON);
     const candidateComparison = compareSignatures(
-      query.signature,
       variant.signature,
-      options
+      candidate.signature,
+      options,
+      limit
     );
     // The comparison is with an epsilon, so that two orientations that are
     // equally good are decided by the *order* they are tried in, and not by
@@ -674,15 +741,14 @@ export function comparePrepared(query, candidate, options = defaultSearchOptions
   // and the number mean the same thing. The signature is measured relative to
   // the shape's size, so multiplying by the query's size turns it back into
   // font units.
-  const querySize = qf.diagonal;
+  if (!Number.isFinite(comparison.rms)) {
+    return null; // no orientation came within the "near" tolerance
+  }
   const distance = comparison.max * querySize;
   const rms = comparison.rms * querySize;
 
   const sameNodes =
     qf.pointCount === cf.pointCount && query.typeSignature === candidate.typeSignature;
-
-  const sameTolerance = toleranceFor(querySize, options);
-  const nearTolerance = nearToleranceFor(querySize, options);
 
   // "The same shape" and "the same drawing" are not the same thing: a bowl
   // that was scaled up is the same form, but it is not the same drawing.
@@ -715,6 +781,13 @@ export function comparePrepared(query, candidate, options = defaultSearchOptions
   };
 }
 
+/** The orientations of the query a search compares candidates with. */
+function queryOrientationVariants(query, options) {
+  return options.allowMirrored
+    ? orientationVariants(query.signature)
+    : [{ name: "as-drawn", signature: query.signature }];
+}
+
 /**
  * Find the contours that match the query.
  *
@@ -726,6 +799,7 @@ export function comparePrepared(query, candidate, options = defaultSearchOptions
  */
 export function findMatches(query, candidates, options = defaultSearchOptions()) {
   const matches = [];
+  const queryVariants = queryOrientationVariants(query, options);
   for (const entry of candidates) {
     // A candidate is either a prepared contour, or a {prepared, meta} pair.
     const candidate = entry.prepared || entry;
@@ -734,10 +808,10 @@ export function findMatches(query, candidates, options = defaultSearchOptions())
     // glyph it came from is never reported as a match. Without this, the
     // query's own contour turns up as a 0.00-unit "identical" match, and
     // the results table disagrees with the summary that counts the copies.
-    if (options.sourceGlyphName && meta.glyphName === options.sourceGlyphName) {
+    if (isSourceContour(meta, options)) {
       continue;
     }
-    const result = comparePrepared(query, candidate, options);
+    const result = comparePrepared(query, candidate, options, queryVariants);
     if (result) {
       matches.push({ ...meta, ...result });
     }
@@ -768,7 +842,7 @@ export function summarizeMatches(matches, options = defaultSearchOptions()) {
   }
   // The shape the designer is looking at is not a copy of itself, so it is
   // counted separately and left out of the numbers below.
-  const isCopy = (m) => m.glyphName !== options.sourceGlyphName;
+  const isCopy = (m) => !isSourceContour(m, options);
   const copies = matches.filter(isCopy);
   const self = matches.find((m) => !isCopy(m)) || null;
 

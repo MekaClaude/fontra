@@ -10,7 +10,16 @@
 // design knowledge written for this plug-in. It is data, not code, so it
 // can grow without touching the panel.
 
-export const STORAGE_KEY = "fontra.type-design-course.progress";
+import {
+  PROGRESS_STORAGE_KEY,
+  loadLearningProgress,
+  updateLearningProgress,
+} from "../_shared/progress.js";
+
+// The course no longer owns a storage key: `STORAGE_KEY` names the shared
+// document so callers and tests use the same place. The old key is still
+// migrated from (see LEGACY_KEYS in _shared/progress.js) and is never deleted.
+export const STORAGE_KEY = PROGRESS_STORAGE_KEY;
 
 export const PANEL_ID = "type-design-course";
 
@@ -171,28 +180,11 @@ export function emptyProgress() {
  * @param {Storage|null} storage
  */
 export function loadProgress(storage) {
-  const progress = emptyProgress();
-  if (!storage) {
-    return progress;
-  }
-  try {
-    const raw = storage.getItem(STORAGE_KEY);
-    if (!raw) {
-      return progress;
-    }
-    const parsed = JSON.parse(raw);
-    if (parsed && typeof parsed === "object") {
-      if (parsed.done && typeof parsed.done === "object") {
-        progress.done = { ...parsed.done };
-      }
-      if (parsed.checks && typeof parsed.checks === "object") {
-        progress.checks = { ...parsed.checks };
-      }
-    }
-  } catch (e) {
-    // Unreadable progress is the same as no progress.
-  }
-  return progress;
+  const shared = loadLearningProgress(storage);
+  return {
+    done: { ...shared.lessons },
+    checks: { ...shared.checks },
+  };
 }
 
 /**
@@ -205,12 +197,14 @@ export function saveProgress(storage, progress) {
   if (!storage) {
     return false;
   }
-  try {
-    storage.setItem(STORAGE_KEY, JSON.stringify(progress));
-    return true;
-  } catch (e) {
-    return false;
-  }
+  const lessons = { ...(progress?.done || {}) };
+  const checks = { ...(progress?.checks || {}) };
+  let saved = false;
+  updateLearningProgress(storage, (current) => {
+    saved = true;
+    return { ...current, lessons, checks };
+  });
+  return saved;
 }
 
 /**

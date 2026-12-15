@@ -56,16 +56,6 @@ export function glyphsNeededBy(glyphName, rule) {
   return [...names].filter((name) => name);
 }
 
-export function glyphsNeededByRules(entries) {
-  const names = new Set();
-  for (const [glyphName, rule] of entries) {
-    for (const name of glyphsNeededBy(glyphName, rule)) {
-      names.add(name);
-    }
-  }
-  return [...names];
-}
-
 function instanceKey(glyphName, sourceIdentifier) {
   return `${glyphName}\n${sourceIdentifier}`;
 }
