@@ -268,6 +268,32 @@ async def test_unknown_extension_rejected(service):
 
 
 # ----------------------------------------------------------------------
+# Notes
+# ----------------------------------------------------------------------
+
+
+async def test_get_glyph_notes_reads_existing(service):
+    result = await service.getGlyphNotes("MutatorSans.fontra")
+    assert {"glyph": "space", "note": "This is a glyph note"} in result["notes"]
+    assert result["truncated"] is False
+
+
+async def test_get_glyph_notes_rejects_negative_limit(service):
+    with pytest.raises(FontServiceError):
+        await service.getGlyphNotes("MutatorSans.fontra", maxNotes=-1)
+
+
+async def test_get_glyph_notes_collects_notes(writeService):
+    payload = _glyphPayload("NotedGlyph")
+    payload["customData"]["fontra.glyph.note"] = "Fix the stem width"
+    await writeService.setGlyph(
+        "MutatorSans.fontra", "NotedGlyph", payload, dryRun=False
+    )
+    result = await writeService.getGlyphNotes("MutatorSans.fontra")
+    assert {"glyph": "NotedGlyph", "note": "Fix the stem width"} in result["notes"]
+
+
+# ----------------------------------------------------------------------
 # Writes
 # ----------------------------------------------------------------------
 

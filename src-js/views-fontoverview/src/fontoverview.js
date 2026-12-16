@@ -50,6 +50,18 @@ import { ViewController } from "@fontra/core/view-controller.js";
 import { GlyphCellView } from "@fontra/web-components/glyph-cell-view.js";
 import { MenuItemDivider, showMenu } from "@fontra/web-components/menu-panel.js";
 import { dialogSetup, message } from "@fontra/web-components/modal-dialog.js";
+import { decomposeComponents } from "@fontra/core/glyph-controller.js";
+import {
+  addExtremesToPath,
+  getBadDirectionContourIndices,
+  removeTinySegments,
+  reverseContour,
+} from "@fontra/core/outline-checks.js";
+import {
+  applyMetricsKeyDelta,
+  collectMetricsKeyUpdates,
+} from "@fontra/core/metrics-keys.js";
+import { GlyphListView } from "./glyph-list-view.js";
 import { FontOverviewNavigation } from "./panel-navigation.js";
 
 const persistentSettings = [
@@ -70,6 +82,7 @@ const persistentSettings = [
   { key: "projectGlyphSetSelection" },
   { key: "myGlyphSetSelection" },
   { key: "cellMagnification" },
+  { key: "viewMode" },
 ];
 
 function getDefaultFontOverviewSettings() {
@@ -92,8 +105,11 @@ function getDefaultFontOverviewSettings() {
     myGlyphSetSelection: [],
     glyphSetErrors: {},
     cellMagnification: 1,
+    viewMode: "cells",
   };
 }
+
+const GLYPH_EXPORT_CUSTOM_DATA_KEY = "fontra.glyph.export";
 
 const CELL_MAGNIFICATION_FACTOR = 2 ** (1 / 4);
 const CELL_MAGNIFICATION_MIN = 0.25;
@@ -137,6 +153,46 @@ export class FontOverviewController extends ViewController {
       MenuItemDivider,
       { actionIdentifier: "action.select-all" },
       { actionIdentifier: "action.select-none" },
+      MenuItemDivider,
+      {
+        title: translate("font-overview.menu.add-extremes"),
+        enabled: () => this.canEditSelectedGlyphs(),
+        callback: () => this.doBatchOutlineFix("add-extremes"),
+      },
+      {
+        title: translate("font-overview.menu.correct-path-direction"),
+        enabled: () => this.canEditSelectedGlyphs(),
+        callback: () => this.doBatchOutlineFix("correct-path-direction"),
+      },
+      {
+        title: translate("font-overview.menu.remove-tiny-segments"),
+        enabled: () => this.canEditSelectedGlyphs(),
+        callback: () => this.doBatchOutlineFix("remove-tiny-segments"),
+      },
+      {
+        title: translate("font-overview.menu.decompose"),
+        enabled: () => this.canEditSelectedGlyphs(),
+        callback: () => this.doBatchDecomposeComponents(),
+      },
+      {
+        title: translate("font-overview.menu.update-metrics"),
+        enabled: () => this.canEditSelectedGlyphs(),
+        callback: () => this.doBatchUpdateMetricsKeys(),
+      },
+      {
+        title: translate("font-overview.menu.export-flag"),
+        enabled: () => this.canEditSelectedGlyphs(),
+        getItems: () => [
+          {
+            title: translate("font-overview.menu.export"),
+            callback: () => this.doSetExportFlag(true),
+          },
+          {
+            title: translate("font-overview.menu.do-not-export"),
+            callback: () => this.doSetExportFlag(false),
+          },
+        ],
+      },
     ];
 
     return menuItems;
@@ -226,21 +282,33 @@ export class FontOverviewController extends ViewController {
 
     this.navigation = new FontOverviewNavigation(this);
 
-    this.glyphCellView = new GlyphCellView(
+    this._cellView = new GlyphCellView(
       this.fontController,
       this.fontOverviewSettingsController
     );
+    this._listView = new GlyphListView(
+      this.fontController,
+      this.fontOverviewSettingsController
+    );
+    for (const view of [this._cellView, this._listView]) {
+      view.onOpenSelectedGlyphs = (event) => this.openSelectedGlyphs();
+      view.oncontextmenu = (event) => this.handleContextMenu(event);
+    }
+    this._activeView = this._cellView;
 
     this.fontOverviewSettingsController.addKeyListener("cellMagnification", (event) => {
-      this.glyphCellView.magnification = event.newValue;
+      this._cellView.magnification = event.newValue;
     });
-    this.glyphCellView.magnification = this.fontOverviewSettings.cellMagnification;
+    this._cellView.magnification = this.fontOverviewSettings.cellMagnification;
 
-    this.glyphCellView.onOpenSelectedGlyphs = (event) => this.openSelectedGlyphs();
-    this.glyphCellView.oncontextmenu = (event) => this.handleContextMenu(event);
+    this.fontOverviewSettingsController.addKeyListener("viewMode", (event) => {
+      this._updateViewMode();
+    });
 
     sidebarContainer.appendChild(this.navigation);
-    glyphCellViewContainer.appendChild(this.glyphCellView);
+    glyphCellViewContainer.appendChild(this._cellView);
+    glyphCellViewContainer.appendChild(this._listView);
+    this._updateViewMode();
 
     this.fontController.addChangeListener({ glyphMap: null }, () => {
       this._updateGlyphItemList();
@@ -331,6 +399,7 @@ export class FontOverviewController extends ViewController {
 
     const glyphItemList = this.glyphOrganizer.filterGlyphs(combinedItemList, true);
     const glyphSections = this.glyphOrganizer.groupGlyphs(glyphItemList);
+    this._glyphSections = glyphSections;
     this.glyphCellView.setGlyphSections(glyphSections);
 
     // Show placeholder if no glyphs are found
@@ -342,6 +411,23 @@ export class FontOverviewController extends ViewController {
       // is visible. But wait until the next event cycle.
       await sleepAsync(0);
       this.glyphCellView.scrollFirstSelectedGlyphIntoView();
+    }
+  }
+
+  // The view that is currently shown: the glyph cell view or the list view.
+  // Both share the same selection and section settings.
+  get glyphCellView() {
+    return this._activeView || this._cellView;
+  }
+
+  _updateViewMode() {
+    const mode = this.fontOverviewSettings.viewMode === "list" ? "list" : "cells";
+    this._activeView = mode === "list" ? this._listView : this._cellView;
+    this._cellView.style.display = mode === "list" ? "none" : "";
+    this._listView.style.display = mode === "list" ? "" : "none";
+    this._cellView.magnification = this.fontOverviewSettings.cellMagnification;
+    if (this._glyphSections) {
+      this._activeView.setGlyphSections(this._glyphSections);
     }
   }
 
@@ -799,8 +885,8 @@ export class FontOverviewController extends ViewController {
       });
     }
 
-    selectedGlyphNames.forEach((glyphName) =>
-      this.fontController.glyphChanged(glyphName)
+    await Promise.all(
+      selectedGlyphNames.map((glyphName) => this.fontController.glyphChanged(glyphName))
     );
 
     await this.fontController.writeBackgroundImages(adjustedBackgroundImageData);
@@ -904,6 +990,224 @@ export class FontOverviewController extends ViewController {
   getSelectedExistingGlyphNames() {
     const glyphMap = this.fontController.glyphMap;
     return this.getSelectedGlyphNames().filter((glyphName) => glyphName in glyphMap);
+  }
+
+  canEditSelectedGlyphs() {
+    return (
+      !this.fontController.readOnly && this.getSelectedExistingGlyphNames().length > 0
+    );
+  }
+
+  async _editSelectedGlyphs(editFunc, undoLabel) {
+    const glyphNames = this.getSelectedExistingGlyphNames();
+    if (!glyphNames.length) {
+      return;
+    }
+    const glyphs = await this.fontController.getMultipleGlyphs(glyphNames);
+    const root = { glyphs };
+    const changes = recordChanges(root, (root) => {
+      for (const glyphName of glyphNames) {
+        const glyph = root.glyphs[glyphName];
+        if (!glyph) {
+          continue;
+        }
+        for (const [layerName, layer] of Object.entries(glyph.layers)) {
+          if (layer.glyph) {
+            editFunc(layer.glyph, layerName, glyph, glyphName);
+          }
+        }
+      }
+    });
+    if (!changes.change) {
+      return;
+    }
+    await this.postChange(changes, undoLabel);
+    await Promise.all(
+      glyphNames.map((glyphName) => this.fontController.glyphChanged(glyphName))
+    );
+  }
+
+  async doBatchOutlineFix(fix) {
+    const editFuncs = {
+      "add-extremes": (layerGlyph) => {
+        if (layerGlyph.path) {
+          addExtremesToPath(layerGlyph.path);
+        }
+      },
+      "correct-path-direction": (layerGlyph) => {
+        const path = layerGlyph.path;
+        if (!path) {
+          return;
+        }
+        for (const contourIndex of getBadDirectionContourIndices(path)) {
+          reverseContour(path, contourIndex);
+        }
+      },
+      "remove-tiny-segments": (layerGlyph) => {
+        if (layerGlyph.path) {
+          removeTinySegments(layerGlyph.path);
+        }
+      },
+    };
+    const labels = {
+      "add-extremes": "font-overview.menu.add-extremes",
+      "correct-path-direction": "font-overview.menu.correct-path-direction",
+      "remove-tiny-segments": "font-overview.menu.remove-tiny-segments",
+    };
+    await this._editSelectedGlyphs(editFuncs[fix], translate(labels[fix]));
+  }
+
+  async doBatchDecomposeComponents() {
+    const glyphNames = this.getSelectedExistingGlyphNames();
+    const decompositions = {};
+    for (const glyphName of glyphNames) {
+      const varGlyph = await this.fontController.getGlyph(glyphName);
+      if (!varGlyph) {
+        continue;
+      }
+      const layerLocations = {};
+      for (let sourceIndex = 0; sourceIndex < varGlyph.sources.length; sourceIndex++) {
+        const source = varGlyph.sources[sourceIndex];
+        if (!(source.layerName in layerLocations)) {
+          layerLocations[source.layerName] =
+            varGlyph.getDenseSourceLocationForSourceIndex(sourceIndex);
+        }
+      }
+      for (const [layerName, layer] of Object.entries(varGlyph.layers)) {
+        const layerGlyph = layer.glyph;
+        if (!layerGlyph?.components?.length) {
+          continue;
+        }
+        const componentIndices = layerGlyph.components.map((component, index) => index);
+        decompositions[glyphName] ??= {};
+        decompositions[glyphName][layerName] = await decomposeComponents(
+          layerGlyph.components,
+          componentIndices,
+          layerLocations[layerName] || {},
+          (name) => this.fontController.getGlyph(name)
+        );
+      }
+    }
+    await this._editSelectedGlyphs((layerGlyph, layerName, glyph, glyphName) => {
+      const info = decompositions[glyphName]?.[layerName];
+      if (!info) {
+        return;
+      }
+      for (const contour of info.path.iterContours()) {
+        layerGlyph.path.appendContour(contour);
+      }
+      layerGlyph.components.splice(0, layerGlyph.components.length, ...info.components);
+      for (const anchor of info.anchors) {
+        if (!layerGlyph.anchors.some((a) => a.name === anchor.name)) {
+          layerGlyph.anchors.push(anchor);
+        }
+      }
+    }, translate("font-overview.menu.decompose"));
+  }
+
+  async doBatchUpdateMetricsKeys() {
+    const glyphNames = this.getSelectedExistingGlyphNames();
+    const errors = new Map();
+    const cycles = new Set();
+
+    // A glyph's metrics keys can reference other glyphs that are updated in
+    // the same batch (e.g. A = H, H = O + 10). Recompute until the updates
+    // settle, so a chain of dependencies does not lag one pass behind.
+    // A chain can be as long as the selection, so allow one pass per glyph.
+    for (let iteration = 0; iteration <= glyphNames.length; iteration++) {
+      const result = await collectMetricsKeyUpdates(this.fontController, glyphNames);
+      for (const error of result.errors) {
+        const key = [error.glyphName, error.metricProperty, error.expression].join(
+          "\u0000"
+        );
+        errors.set(key, error);
+      }
+      for (const cycle of result.cycles) {
+        cycles.add(cycle);
+      }
+      const updatedGlyphNames = Object.keys(result.updates);
+      if (!updatedGlyphNames.length) {
+        break;
+      }
+      const glyphs = await this.fontController.getMultipleGlyphs(updatedGlyphNames);
+      const root = { glyphs };
+      const changes = recordChanges(root, (root) => {
+        for (const [glyphName, layerDeltas] of Object.entries(result.updates)) {
+          const glyph = root.glyphs[glyphName];
+          if (!glyph) {
+            continue;
+          }
+          for (const [layerName, delta] of Object.entries(layerDeltas)) {
+            const layerGlyph = glyph.layers[layerName]?.glyph;
+            if (layerGlyph) {
+              applyMetricsKeyDelta(layerGlyph, delta);
+            }
+          }
+        }
+      });
+      if (!changes.change) {
+        break;
+      }
+      await this.postChange(changes, translate("font-overview.menu.update-metrics"));
+      await Promise.all(
+        updatedGlyphNames.map((glyphName) =>
+          this.fontController.glyphChanged(glyphName)
+        )
+      );
+    }
+
+    const errorList = [...errors.values()];
+    if (errorList.length || cycles.size) {
+      const lines = [];
+      if (cycles.size) {
+        lines.push(
+          translate("sidebar.selection-info.metrics-key.cycles", [...cycles].join(", "))
+        );
+      }
+      for (const error of errorList.slice(0, 12)) {
+        lines.push(`${error.glyphName}: ${error.expression} - ${error.error}`);
+      }
+      if (errorList.length > 12) {
+        lines.push("\u2026");
+      }
+      await message(translate("font-overview.menu.update-metrics"), lines.join("\n"));
+    }
+  }
+
+  async doSetExportFlag(exported) {
+    const glyphNames = this.getSelectedExistingGlyphNames();
+    if (!glyphNames.length) {
+      return;
+    }
+    const glyphs = await this.fontController.getMultipleGlyphs(glyphNames);
+    const root = { glyphs };
+    const changes = recordChanges(root, (root) => {
+      for (const glyphName of glyphNames) {
+        const glyph = root.glyphs[glyphName];
+        if (!glyph) {
+          continue;
+        }
+        if (exported) {
+          if (GLYPH_EXPORT_CUSTOM_DATA_KEY in glyph.customData) {
+            delete glyph.customData[GLYPH_EXPORT_CUSTOM_DATA_KEY];
+          }
+        } else if (glyph.customData[GLYPH_EXPORT_CUSTOM_DATA_KEY] !== false) {
+          glyph.customData[GLYPH_EXPORT_CUSTOM_DATA_KEY] = false;
+        }
+      }
+    });
+    if (!changes.change) {
+      return;
+    }
+    await this.postChange(
+      changes,
+      translate(
+        exported ? "font-overview.menu.export" : "font-overview.menu.do-not-export"
+      )
+    );
+    await Promise.all(
+      glyphNames.map((glyphName) => this.fontController.glyphChanged(glyphName))
+    );
   }
 
   zoomIn() {

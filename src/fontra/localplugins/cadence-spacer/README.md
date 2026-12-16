@@ -58,6 +58,21 @@ switched on automatically.
    sidebearings are.
 5. Press **Apply**. The changes go into the normal undo history.
 
+### Apply as metrics keys
+
+Tick **Apply as metrics keys** before pressing **Apply** to use the font's
+metrics keys together with the spacing table:
+
+* Glyphs whose left or right sidebearing follows a metrics key expression (for
+  example `=n` or `=H+10`, set in Selection Info) are skipped: their
+  sidebearings are carried by their key glyph.
+* All other glyphs (the key glyphs) are spaced as usual, and their resulting
+  left and right sidebearings are stored as numeric metrics keys in the glyph's
+  custom data. After editing outlines, **Update Metrics** re-applies the
+  stored spacing without running the spacer again.
+
+The option is remembered between sessions with the panel's other settings.
+
 The panel's settings — the beam height, the grid steps, the reference glyph
 and the overlay toggles — are remembered between sessions: they are stored in
 `localStorage`, under the key `fontra.cadence-spacer.settings`.

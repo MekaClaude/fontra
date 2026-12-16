@@ -342,6 +342,29 @@ export default class CadenceSpacerPanel extends Panel {
     this._applyButton.disabled = true;
     this._applyButton.addEventListener("click", () => this._applySpacing());
 
+    this._applyAsMetricsKeysCheckbox = input({
+      type: "checkbox",
+      checked: !!state.applyAsMetricsKeys,
+    });
+    this._applyAsMetricsKeysCheckbox.addEventListener("change", () => {
+      state.applyAsMetricsKeys = this._applyAsMetricsKeysCheckbox.checked;
+    });
+    const metricsKeysRow = div({ class: "cs-row" }, [
+      label(
+        {
+          class: "cs-label",
+          title:
+            "Glyphs whose sidebearings follow metrics key expressions are skipped; the resulting sidebearings of the other glyphs are stored as numeric metrics keys.",
+        },
+        "Apply as metrics keys"
+      ),
+      this._applyAsMetricsKeysCheckbox,
+    ]);
+    const metricsKeysHint = div(
+      { class: "cs-hint" },
+      "Only key glyphs are spaced; derived glyphs follow their metrics keys, and the result can be re-applied with Update Metrics."
+    );
+
     this._progressFill = div({ class: "cs-progress-bar" });
     this._progress = div({ class: "cs-progress" }, [this._progressFill]);
 
@@ -362,6 +385,8 @@ export default class CadenceSpacerPanel extends Panel {
         label({ class: "cs-label" }, "Apply to"),
         this._layerModeSelect,
       ]),
+      metricsKeysRow,
+      metricsKeysHint,
       div({ class: "cs-actions" }, [this._previewButton, this._applyButton]),
       this._progress,
       this._status,
@@ -676,6 +701,7 @@ export default class CadenceSpacerPanel extends Panel {
         beamY: state.beamY,
         dryRun: true,
         layerMode: this._layerMode(),
+        applyAsMetricsKeys: !!state.applyAsMetricsKeys,
         onProgress: (i, total) => this._setProgress(i, total),
       });
       this._plan = result;
@@ -717,6 +743,7 @@ export default class CadenceSpacerPanel extends Panel {
         dryRun: false,
         senderID: this,
         layerMode: this._layerMode(),
+        applyAsMetricsKeys: !!state.applyAsMetricsKeys,
         onProgress: (i, total) => this._setProgress(i, total),
       });
       this._results = result.results;
@@ -731,15 +758,23 @@ export default class CadenceSpacerPanel extends Panel {
       const appliedCount = result.results.filter(
         (r) => r.status === "ok" && r.applied === true
       ).length;
-      const failed = result.results.length - appliedCount;
+      const keyedCount = result.results.filter(
+        (r) => r.status === "keyed"
+      ).length;
+      const failed = result.results.filter(
+        (r) => r.status !== "ok" && r.status !== "keyed"
+      ).length;
+      const keyedNote = keyedCount
+        ? ` ${keyedCount} carried by metrics keys.`
+        : "";
       if (failed > 0) {
         this._setStatus(
           `Applied ${appliedCount} of ${result.results.length} glyph(s); ` +
-            `${failed} could not be applied.`,
+            `${failed} could not be applied.${keyedNote}`,
           "warning"
         );
       } else {
-        this._setStatus(`Applied ${appliedCount} glyph(s).`, "ok");
+        this._setStatus(`Applied ${appliedCount} glyph(s).${keyedNote}`, "ok");
       }
     } catch (e) {
       this._setStatus(e.message, "error");
@@ -774,7 +809,13 @@ export default class CadenceSpacerPanel extends Panel {
           "ok"
         );
       } else {
-        this._setStatus(`Tabular widths applied to ${result.summary.ok} glyph(s).`, "ok");
+        const appliedCount = result.results.filter(
+          (r) => r.status === "ok" && r.applied === true
+        ).length;
+        this._setStatus(
+          `Tabular widths applied to ${appliedCount} glyph(s).`,
+          "ok"
+        );
       }
     } catch (e) {
       this._setStatus(e.message, "error");
@@ -872,7 +913,7 @@ export default class CadenceSpacerPanel extends Panel {
           ])
         );
         for (const item of shown) {
-          const bad = item.status !== "ok";
+          const bad = item.status !== "ok" && item.status !== "keyed";
           bodyRows.push(
             tr({ class: bad ? "cs-bad" : "" }, [
               td({}, item.glyphName),
@@ -1076,6 +1117,9 @@ function formatSummary(result) {
     `locked: ${summary.locked ?? 0}`,
     `errors: ${summary.error ?? 0}`,
   ];
+  if (summary.keyed) {
+    parts.push(`keyed: ${summary.keyed}`);
+  }
   if (summary["read-only"]) {
     parts.push(`read-only: ${summary["read-only"]}`);
   }

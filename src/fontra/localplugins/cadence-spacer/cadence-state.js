@@ -138,6 +138,7 @@ export const PERSISTED_KEYS = [
   "beamY",
   "gridSteps",
   "refGlyphName",
+  "applyAsMetricsKeys",
 ];
 
 export const settings = new SimpleObservable({
@@ -149,6 +150,7 @@ export const settings = new SimpleObservable({
   beamY: 200,
   gridSteps: 32,
   refGlyphName: "n",
+  applyAsMetricsKeys: false,
 });
 
 settings.synchronizeKeysWithLocalStorage(

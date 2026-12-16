@@ -259,6 +259,96 @@ test("the tabular pass on a read-only font is refused", async () => {
   await assert.rejects(() => runTabularPass({ editor, cust, dryRun: false }), CadenceError);
 });
 
+test("apply as metrics keys stores the resulting sidebearings as numeric keys", async () => {
+  const editor = makeFakeEditor({
+    glyphs: { H: { ...H_GLYPH, customData: {} } },
+  });
+  const plan = await planForH(editor);
+  const result = await applyPlan(editor, plan, { applyAsMetricsKeys: true });
+
+  assert.equal(result.applied, true);
+  assert.deepEqual(result.metricsKeysWritten, {
+    leftMargin: "78",
+    rightMargin: "38",
+  });
+  assert.match(result.message, /metrics keys/);
+  const glyph = await editor.fontController.getGlyph("H");
+  assert.deepEqual(glyph.glyph.customData["fontra.metricsKeys"], {
+    leftMargin: "78",
+    rightMargin: "38",
+  });
+});
+
+test("with apply as metrics keys, glyphs with sidebearing expressions are left to their key glyph", async () => {
+  const editor = makeFakeEditor({
+    glyphs: {
+      n: N_GLYPH,
+      H: {
+        ...H_GLYPH,
+        customData: { "fontra.metricsKeys": { leftMargin: "n" } },
+      },
+      O: { ...H_GLYPH, customData: {} },
+    },
+  });
+  const cust = parseCust(["H=SS,10,10,Beam", "O=SS,10,10,Beam"].join("\n"));
+  const run = await runAutoSpacing({
+    editor,
+    cust,
+    glyphNames: ["H", "O"],
+    beamY: 200,
+    gridSteps: 32,
+    dryRun: false,
+    applyAsMetricsKeys: true,
+  });
+
+  const h = run.results.find((r) => r.glyphName === "H");
+  const o = run.results.find((r) => r.glyphName === "O");
+  assert.equal(h.status, "keyed");
+  assert.equal(o.status, "ok");
+  assert.equal(o.applied, true);
+  assert.equal(run.summary.keyed, 1);
+  // H was not touched by the spacer, and its expression key was kept.
+  assert.equal(editor.layerGlyph("H").xAdvance, 500);
+  const hGlyph = await editor.fontController.getGlyph("H");
+  assert.deepEqual(hGlyph.glyph.customData["fontra.metricsKeys"], {
+    leftMargin: "n",
+  });
+  // O was spaced and its resulting sidebearings were stored as keys.
+  const oGlyph = await editor.fontController.getGlyph("O");
+  assert.deepEqual(oGlyph.glyph.customData["fontra.metricsKeys"], {
+    leftMargin: "78",
+    rightMargin: "38",
+  });
+});
+
+test("without apply as metrics keys, glyphs with metrics keys are spaced normally", async () => {
+  const editor = makeFakeEditor({
+    glyphs: {
+      n: N_GLYPH,
+      H: {
+        ...H_GLYPH,
+        customData: { "fontra.metricsKeys": { leftMargin: "n" } },
+      },
+    },
+  });
+  const cust = parseCust("H=SS,10,10,Beam");
+  const run = await runAutoSpacing({
+    editor,
+    cust,
+    glyphNames: ["H"],
+    beamY: 200,
+    gridSteps: 32,
+    dryRun: false,
+  });
+  assert.equal(run.results[0].status, "ok");
+  assert.equal(run.results[0].applied, true);
+  assert.equal(editor.layerGlyph("H").xAdvance, 456);
+  const hGlyph = await editor.fontController.getGlyph("H");
+  assert.deepEqual(hGlyph.glyph.customData["fontra.metricsKeys"], {
+    leftMargin: "n",
+  });
+});
+
 // ---------------------------------------------------------------------------
 // 4. Hostile input
 // ---------------------------------------------------------------------------

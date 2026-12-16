@@ -27,28 +27,98 @@ export class PluginManager extends SimpleElement {
   .no-plugins {
     padding: 0.4rem 0.2rem;
   }
+
+  .plugin-manager-subtitle {
+    font-weight: bold;
+    margin-top: 0.5rem;
+  }
+
+  .plugin-manager-hint {
+    opacity: 0.7;
+    font-size: 0.9em;
+  }
   `;
   constructor() {
     super();
     this.contentElement = this.shadowRoot.appendChild(html.div());
     this.contentElement.classList.add("plugin-manager");
-    this.pluginList = new UIList();
-    this.pluginList.minHeight = "5em";
-    this.pluginList.setItems(applicationSettings.plugins);
-    this.pluginList.columnDescriptions = [
-      {
-        key: "address",
-        // Not only GitHub repositories: a plug-in can also be a path on the
-        // server, such as the plug-ins that are built into the application.
-        title: "Address",
-      },
-    ];
+    this.bundledPluginAddresses = new Set();
+    this.pluginList = this._makePluginList();
+    this.bundledPluginList = this._makePluginList();
     this.render();
     this.renderPlugins();
     this.pluginList.addEventListener("listSelectionChanged", async (event) => {
       this.addRemoveButton.disableRemoveButton =
         this.pluginList.selectedItemIndex === undefined;
     });
+    this._fetchBundledPlugins();
+  }
+
+  _makePluginList() {
+    const pluginList = new UIList();
+    pluginList.minHeight = "5em";
+    pluginList.columnDescriptions = [
+      {
+        key: "enabled",
+        title: translate("plugin-manager.column.enabled"),
+        width: "2.5em",
+        align: "center",
+        cellFactory: (item) =>
+          html.input({
+            type: "checkbox",
+            checked: item.enabled !== false,
+            title: translate("plugin-manager.column.enabled"),
+            onclick: (event) => event.stopPropagation(),
+            onchange: (event) => this._setPluginEnabled(item, event.target.checked),
+          }),
+      },
+      {
+        key: "address",
+        // Not only GitHub repositories: a plug-in can also be a path on the
+        // server, such as the plug-ins that are built into the application.
+        title: translate("plugin-manager.column.address"),
+      },
+    ];
+    return pluginList;
+  }
+
+  async _fetchBundledPlugins() {
+    try {
+      const response = await fetch("/bundledplugins");
+      if (!response.ok) {
+        return;
+      }
+      const info = await response.json();
+      this.bundledPlugins = info.plugins || [];
+      this.bundledPluginAddresses = new Set(
+        this.bundledPlugins.map((plugin) => plugin.address)
+      );
+      this.renderPlugins();
+    } catch (e) {
+      console.warn("Could not fetch the bundled plug-ins.", e);
+    }
+  }
+
+  _setPluginEnabled(item, enabled) {
+    const plugins = [...applicationSettings.plugins];
+    const index = plugins.findIndex((plugin) => plugin.address === item.address);
+    if (index >= 0) {
+      const plugin = { ...plugins[index] };
+      if (enabled) {
+        delete plugin.enabled;
+      } else {
+        plugin.enabled = false;
+      }
+      plugins[index] = plugin;
+    } else if (enabled) {
+      // A bundled plug-in that was never enabled: add it.
+      plugins.push({
+        address: item.address,
+        types: item.types || ["editor"],
+      });
+    }
+    applicationSettings.plugins = plugins;
+    this.renderPlugins();
   }
 
   async promptAddPlugin(text = "") {
@@ -114,13 +184,34 @@ export class PluginManager extends SimpleElement {
     }
   }
 
+  getPluginEnabled(address) {
+    const plugin = applicationSettings.plugins.find(
+      (plugin) => plugin.address === address
+    );
+    return !!plugin && plugin.enabled !== false;
+  }
+
   renderPlugins() {
-    this.pluginList.setItems(applicationSettings.plugins);
+    const userPlugins = applicationSettings.plugins.filter(
+      (plugin) => !this.bundledPluginAddresses.has(plugin.address)
+    );
+    this.pluginList.setItems(userPlugins);
+
+    const bundledPlugins = (this.bundledPlugins || []).map((plugin) => ({
+      ...plugin,
+      enabled: this.getPluginEnabled(plugin.address),
+    }));
+    this.bundledPluginList.setItems(bundledPlugins);
   }
 
   render() {
     const fragment = document.createDocumentFragment();
     fragment.appendChild(html.div({}, [translate("plugin-manager.title")]));
+    fragment.appendChild(
+      html.div({ class: "plugin-manager-subtitle" }, [
+        translate("plugin-manager.user-installed"),
+      ])
+    );
     fragment.appendChild(this.pluginList);
     fragment.appendChild(
       (this.addRemoveButton = createDomElement("add-remove-buttons", {
@@ -128,13 +219,28 @@ export class PluginManager extends SimpleElement {
           this.promptAddPlugin();
         },
         removeButtonCallback: () => {
+          const selectedPlugin = this.pluginList.getSelectedItem();
+          if (!selectedPlugin) {
+            return;
+          }
           applicationSettings.plugins = applicationSettings.plugins.filter(
-            (plugin, index) => index !== this.pluginList.getSelectedItemIndex()
+            (plugin) => plugin.address !== selectedPlugin.address
           );
           this.renderPlugins();
         },
         disableRemoveButton: true,
       }))
+    );
+    fragment.appendChild(
+      html.div({ class: "plugin-manager-subtitle" }, [
+        translate("plugin-manager.bundled"),
+      ])
+    );
+    fragment.appendChild(this.bundledPluginList);
+    fragment.appendChild(
+      html.div({ class: "plugin-manager-hint" }, [
+        translate("plugin-manager.reload-hint"),
+      ])
     );
     this.contentElement.appendChild(fragment);
   }

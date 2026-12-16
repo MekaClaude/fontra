@@ -23,7 +23,23 @@ import { staticGlyphToGLIF } from "@fontra/core/glyph-glif.js";
 import { pathToSVG } from "@fontra/core/glyph-svg.js";
 import * as html from "@fontra/core/html-utils.js";
 import { loaderSpinner } from "@fontra/core/loader-spinner.js";
+import {
+  applyMetricsKeyDelta,
+  collectMetricsKeys,
+  computeMetricsKeyDeltas,
+} from "@fontra/core/metrics-keys.js";
 import { ObservableController } from "@fontra/core/observable-object.ts";
+import {
+  addExtremesToPath,
+  getBadDirectionContourIndices,
+  removeTinySegments,
+  reverseContour,
+} from "@fontra/core/outline-checks.js";
+import {
+  checkGlyphCompatibility,
+  matchContourOrder,
+  matchStartPoints,
+} from "@fontra/core/compatibility.js";
 import {
   canConvertCurveType,
   convertCurveType,
@@ -120,6 +136,7 @@ import CharactersGlyphsPanel from "./panel-characters-glyphs.js";
 import BrushPanel from "./panel-brush.js";
 import DesignspaceNavigationPanel from "./panel-designspace-navigation.js";
 import GlyphNotePanel from "./panel-glyph-note.js";
+import KerningManagerPanel from "./panel-kerning-manager.js";
 import GlyphSearchPanel from "./panel-glyph-search.js";
 import ReferenceFontPanel from "./panel-reference-font.js";
 import RelatedGlyphsPanel from "./panel-related-glyphs.js";
@@ -673,6 +690,62 @@ export class EditorController extends ViewController {
         () => this.addBackgroundImageFromFileSystem(),
         () => this.canPlaceBackgroundImage()
       );
+
+      registerAction(
+        "action.glyph.add-extremes",
+        { topic },
+        () => this.doAddExtremes(),
+        () => this.canEditGlyphPath()
+      );
+
+      registerAction(
+        "action.glyph.correct-path-direction",
+        { topic },
+        () => this.doCorrectPathDirection(),
+        () => this.canEditGlyphPath()
+      );
+
+      registerAction(
+        "action.glyph.remove-tiny-segments",
+        { topic },
+        () => this.doRemoveTinySegments(),
+        () => this.canEditGlyphPath()
+      );
+
+      registerAction(
+        "action.glyph.match-start-points",
+        { topic },
+        () => this.doMatchStartPoints(),
+        () => this.canEditGlyphCompatibility()
+      );
+
+      registerAction(
+        "action.glyph.match-contour-order",
+        { topic },
+        () => this.doMatchContourOrder(),
+        () => this.canEditGlyphCompatibility()
+      );
+
+      registerAction(
+        "action.glyph.show-compatibility-report",
+        { topic },
+        () => this.doShowCompatibilityReport(),
+        () => this.canShowCompatibilityReport()
+      );
+
+      registerAction(
+        "action.glyph.update-metrics-keys",
+        { topic },
+        () => this.doUpdateMetricsKeys(false),
+        () => this.canUpdateMetricsKeys(false)
+      );
+
+      registerAction(
+        "action.glyph.update-all-metrics-keys",
+        { topic },
+        () => this.doUpdateMetricsKeys(true),
+        () => this.canUpdateMetricsKeys(true)
+      );
     }
 
     registerAction(
@@ -875,7 +948,12 @@ export class EditorController extends ViewController {
     const coreInternals = await import("@fontra/core/core-internals.js");
     const editorInternals = await import("./editor-internals.js");
     const internals = { core: coreInternals, editor: editorInternals };
-    const loadPlugin = async ({ address, types }) => {
+    const loadPlugin = async ({ address, types, enabled }) => {
+      // Plug-ins can be disabled in the plug-in manager; a disabled plug-in
+      // must not be fetched or executed.
+      if (enabled === false) {
+        return;
+      }
       // Legacy plug-ins predate plug-in types; they are editor plug-ins.
       if (types && !types.includes("editor")) {
         return;
@@ -1454,6 +1532,7 @@ export class EditorController extends ViewController {
     this.addSidebarPanel(new SelectionInfoPanel(this), "right");
     this.addSidebarPanel(new TransformationPanel(this), "right");
     this.addSidebarPanel(new GlyphNotePanel(this), "right");
+    this.addSidebarPanel(new KerningManagerPanel(this), "right");
     this.addSidebarPanel(new RelatedGlyphsPanel(this), "right");
     this.addSidebarPanel(new ProAdvicePanel(this), "right");
     this.addSidebarPanel(new CharactersGlyphsPanel(this), "right");
@@ -4110,6 +4189,225 @@ export class EditorController extends ViewController {
       }
     };
     requestAnimationFrame(animate);
+  }
+
+  canEditGlyphPath() {
+    if (!this.canEditGlyph()) {
+      return false;
+    }
+    const positionedGlyph = this.sceneModel.getSelectedPositionedGlyph();
+    return !!positionedGlyph?.glyph.instance.path?.numPoints;
+  }
+
+  async _editEditingLayerPaths(editFunc, undoLabel) {
+    await this.sceneController.editGlyphAndRecordChanges((glyph) => {
+      for (const layerGlyph of Object.values(
+        this.sceneController.getEditingLayerFromGlyphLayers(glyph.layers)
+      )) {
+        if (layerGlyph.path) {
+          editFunc(layerGlyph.path);
+        }
+      }
+      return undoLabel;
+    });
+  }
+
+  async doAddExtremes() {
+    await this._editEditingLayerPaths(
+      (path) => addExtremesToPath(path),
+      translate("action.glyph.add-extremes")
+    );
+  }
+
+  async doCorrectPathDirection() {
+    await this._editEditingLayerPaths((path) => {
+      for (const contourIndex of getBadDirectionContourIndices(path)) {
+        reverseContour(path, contourIndex);
+      }
+    }, translate("action.glyph.correct-path-direction"));
+  }
+
+  async doRemoveTinySegments() {
+    await this._editEditingLayerPaths(
+      (path) => removeTinySegments(path),
+      translate("action.glyph.remove-tiny-segments")
+    );
+  }
+
+  _getSelectedGlyphCompatibilityReport() {
+    const positionedGlyph = this.sceneModel.getSelectedPositionedGlyph();
+    return positionedGlyph?.glyph?.varGlyph?.compatibilityReport;
+  }
+
+  canEditGlyphCompatibility() {
+    if (!this.canEditGlyph()) {
+      return false;
+    }
+    const report = this._getSelectedGlyphCompatibilityReport();
+    return !!report && !report.compatible;
+  }
+
+  canShowCompatibilityReport() {
+    const report = this._getSelectedGlyphCompatibilityReport();
+    return !!report && !report.compatible;
+  }
+
+  async doMatchStartPoints() {
+    if (!this.canEditGlyph()) {
+      return;
+    }
+    let result = null;
+    await this.sceneController.editGlyphAndRecordChanges(
+      (glyph) => {
+        result = matchStartPoints(glyph);
+        return translate("action.glyph.match-start-points");
+      },
+      undefined,
+      false,
+      true
+    );
+    if (!result?.changedLayers.length) {
+      await message(
+        translate("action.glyph.match-start-points"),
+        translate("compatibility.nothing-to-match")
+      );
+    }
+  }
+
+  async doMatchContourOrder() {
+    if (!this.canEditGlyph()) {
+      return;
+    }
+    let result = null;
+    await this.sceneController.editGlyphAndRecordChanges(
+      (glyph) => {
+        result = matchContourOrder(glyph);
+        return translate("action.glyph.match-contour-order");
+      },
+      undefined,
+      false,
+      true
+    );
+    if (!result?.changedLayers.length) {
+      await message(
+        translate("action.glyph.match-contour-order"),
+        translate("compatibility.nothing-to-match")
+      );
+    }
+  }
+
+  async doShowCompatibilityReport() {
+    const report = this._getSelectedGlyphCompatibilityReport();
+    if (!report || report.compatible) {
+      return;
+    }
+    const lines = report.issues.map((issue) => {
+      const kindLabel = translate("compatibility.issue." + issue.kind);
+      return `${kindLabel}: ${issue.layerName} ${translate(
+        "compatibility.vs-reference",
+        report.referenceLayerName
+      )} \u2014 ${issue.message}`;
+    });
+    await message(
+      translate("action.glyph.show-compatibility-report"),
+      lines.join("\n")
+    );
+  }
+
+  canUpdateMetricsKeys(allGlyphs) {
+    if (this.fontController.readOnly) {
+      return false;
+    }
+    if (allGlyphs) {
+      return Object.keys(this.fontController.glyphMap || {}).length > 0;
+    }
+    return !!this.sceneSettings.selectedGlyphName;
+  }
+
+  async doUpdateMetricsKeys(allGlyphs) {
+    if (this.fontController.readOnly) {
+      return;
+    }
+    const glyphNames =
+      allGlyphs || !this.sceneSettings.selectedGlyphName
+        ? null
+        : [this.sceneSettings.selectedGlyphName];
+    if (!allGlyphs && !glyphNames) {
+      return;
+    }
+
+    const { order, cycles } = await collectMetricsKeys(
+      this.fontController,
+      glyphNames
+    );
+    const targetSet = glyphNames ? new Set(glyphNames) : null;
+    const messages = [];
+    if (cycles.length) {
+      messages.push(
+        translate("sidebar.selection-info.metrics-key.cycles", cycles.join(", "))
+      );
+    }
+
+    let numUpdated = 0;
+    for (const glyphName of order) {
+      if (targetSet && !targetSet.has(glyphName)) {
+        continue;
+      }
+      const varGlyph = await this.fontController.getGlyph(glyphName);
+      if (varGlyph?.glyph?.customData?.["fontra.glyph.locked"]) {
+        messages.push(
+          `${glyphName}: ${translate(
+            "dialog.cant-edit-glyph.content.locked-glyph"
+          )}`
+        );
+        continue;
+      }
+      const result = await computeMetricsKeyDeltas(this.fontController, glyphName);
+      if (!result) {
+        continue;
+      }
+      for (const error of result.errors) {
+        messages.push(
+          translate(
+            "sidebar.selection-info.metrics-key.glyph-error",
+            glyphName,
+            error.expression,
+            error.error
+          )
+        );
+      }
+      if (!Object.keys(result.deltas).length) {
+        continue;
+      }
+      await this.sceneController.editNamedGlyphAndRecordChanges(
+        glyphName,
+        (glyph) => {
+          for (const [layerName, delta] of Object.entries(result.deltas)) {
+            const layer = glyph.layers[layerName];
+            if (layer?.glyph) {
+              applyMetricsKeyDelta(layer.glyph, delta);
+            }
+          }
+          return translate("sidebar.selection-info.metrics-key.update-undo-label");
+        },
+        undefined,
+        false,
+        false
+      );
+      numUpdated++;
+    }
+
+    if (messages.length) {
+      await message(
+        translate("sidebar.selection-info.metrics-key.update-title"),
+        messages.join("\n")
+      );
+    } else if (!numUpdated) {
+      await message(
+        translate("sidebar.selection-info.metrics-key.update-title"),
+        translate("sidebar.selection-info.metrics-key.nothing-to-update")
+      );
+    }
   }
 
   canPlaceBackgroundImage() {

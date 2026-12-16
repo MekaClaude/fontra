@@ -135,6 +135,15 @@ def buildServer(service: FontService) -> FastMCP:
         """Font-level sources (masters) with their axis locations."""
         return await service.getSources(font)
 
+    @mcp.tool()
+    async def get_glyph_notes(font: str, max_notes: int = 500) -> dict:
+        """Review notes stored on the font's glyphs, in glyph name order.
+
+        Use this to review or export the notes written in the editor's glyph
+        note panel; each entry is {"glyph": ..., "note": ...}.
+        """
+        return await service.getGlyphNotes(font, maxNotes=max_notes)
+
     # ------------------------------------------------------------------
     # Glyphs
     # ------------------------------------------------------------------

@@ -5,6 +5,8 @@ import {
 import { SVGPath2D } from "@fontra/core/glyph-svg.js";
 import * as html from "@fontra/core/html-utils.js";
 import { UnlitElement } from "@fontra/core/html-utils.js";
+import { translate } from "@fontra/core/localization.js";
+import { checkOutline } from "@fontra/core/outline-checks.js";
 import * as svg from "@fontra/core/svg-utils.js";
 import { Transform } from "@fontra/core/transform.js";
 import {
@@ -158,6 +160,37 @@ export class GlyphCell extends UnlitElement {
     height: 0.3rem;
     justify-self: stretch;
   }
+
+  .glyph-status-badge {
+    display: inline-block;
+    margin-inline-end: 0.2em;
+    padding: 0 0.3em;
+    border-radius: 0.6em;
+    font-size: 0.75em;
+    line-height: 1.4;
+    font-weight: bold;
+    vertical-align: 0.08em;
+  }
+
+  .glyph-status-badge.compatibility {
+    background-color: #e5393544;
+    color: #c62828;
+  }
+
+  .glyph-status-badge.note {
+    background-color: #1e88e544;
+    color: #1565c0;
+  }
+
+  .glyph-status-badge.not-exported {
+    background-color: #8884;
+    color: #555;
+  }
+
+  .glyph-status-badge.outline {
+    background-color: #f9a82544;
+    color: #a06a00;
+  }
   `;
 
   constructor(fontController, glyphName, codePoints, locationController, locationKey) {
@@ -208,12 +241,32 @@ export class GlyphCell extends UnlitElement {
     if (!glyphController) {
       // glyph instance request got cancelled, or glyph does not exist
       this._glyphSVG = null;
+      this._compatibilityReport = { compatible: true, issues: [], issueCounts: {} };
+      this._outlineCheck = null;
+      this._glyphNote = "";
+      this._glyphNotExported = false;
       return;
     }
+
+    const varGlyph = glyphController.varGlyph;
+    this._compatibilityReport = varGlyph?.compatibilityReport || {
+      compatible: true,
+      issues: [],
+      issueCounts: {},
+    };
+    this._glyphNote = varGlyph?.glyph?.customData?.["fontra.glyph.note"] || "";
+    this._glyphNotExported =
+      varGlyph?.glyph?.customData?.["fontra.glyph.export"] === false;
 
     this._glyphIsEmpty = !glyphController.controlBounds;
     if (this._glyphIsEmpty) {
       this._glyphSVG = null;
+      this._outlineCheck = null;
+      this._glyphStatusColor = getStatusColor(
+        this.fontController.customData["fontra.sourceStatusFieldDefinitions"],
+        varGlyph,
+        glyphController.sourceIndex
+      );
       this.requestUpdate();
       return;
     }
@@ -224,6 +277,10 @@ export class GlyphCell extends UnlitElement {
       fontSource?.lineMetricsHorizontalLayout["ascender"]?.value || 0.8 * unitsPerEm;
     const descender =
       fontSource?.lineMetricsHorizontalLayout["descender"]?.value || -0.2 * unitsPerEm;
+
+    this._outlineCheck = glyphController.flattenedPath
+      ? checkOutline(glyphController.flattenedPath)
+      : null;
 
     const svgPath = new SVGPath2D();
     glyphController.flattenedPath.drawToPath2d(svgPath);
@@ -256,7 +313,7 @@ export class GlyphCell extends UnlitElement {
 
     this._glyphStatusColor = getStatusColor(
       this.fontController.customData["fontra.sourceStatusFieldDefinitions"],
-      glyphController.varGlyph,
+      varGlyph,
       glyphController.sourceIndex
     );
     this._glyphSVG = svgElement;
@@ -316,6 +373,69 @@ export class GlyphCell extends UnlitElement {
   _glyphNameLabelChildren() {
     const partKind = getPartKind(this.glyphName);
     const children = [];
+    const compatibilityReport = this._compatibilityReport;
+    if (compatibilityReport && !compatibilityReport.compatible) {
+      const kindCounts = Object.entries(compatibilityReport.issueCounts || {})
+        .map(([kind, count]) => {
+          const label = translate("compatibility.issue." + kind);
+          return count > 1 ? `${label} (${count})` : label;
+        })
+        .join(", ");
+      children.push(
+        html.span(
+          {
+            class: "glyph-status-badge compatibility",
+            title: translate("compatibility.incompatible-tooltip", kindCounts),
+          },
+          ["!"]
+        )
+      );
+    }
+    if (this._outlineCheck?.hasIssues) {
+      const counts = [
+        ["missing-extremes", this._outlineCheck.missingExtremes.length],
+        ["wrong-direction", this._outlineCheck.wrongDirectionContours.length],
+        ["tiny-segments", this._outlineCheck.tinySegments.length],
+        ["open-contours", this._outlineCheck.openContours.length],
+      ]
+        .filter(([kind, count]) => count > 0)
+        .map(
+          ([kind, count]) => `${translate("outline-check.issue." + kind)} (${count})`
+        )
+        .join(", ");
+      children.push(
+        html.span(
+          {
+            class: "glyph-status-badge outline",
+            title: translate("outline-check.issues-tooltip", counts),
+          },
+          ["\u25B3"]
+        )
+      );
+    }
+    if (this._glyphNotExported) {
+      children.push(
+        html.span(
+          {
+            class: "glyph-status-badge not-exported",
+            title: translate("font-overview.list.not-exported"),
+          },
+          ["\u2298"]
+        )
+      );
+    }
+    const glyphNote = this._glyphNote?.trim();
+    if (glyphNote) {
+      children.push(
+        html.span(
+          {
+            class: "glyph-status-badge note",
+            title: glyphNote,
+          },
+          ["\u270E"]
+        )
+      );
+    }
     if (partKind) {
       children.push(
         html.span(

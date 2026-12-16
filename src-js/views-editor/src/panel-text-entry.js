@@ -16,6 +16,14 @@ import {
   makeAccordionHeaderButton,
 } from "@fontra/web-components/ui-accordion.js";
 import Panel from "./panel.js";
+import {
+  buildKerningProofString,
+  DEFAULT_WATERFALL_SIZES,
+  KERNING_STRING_PRESETS,
+  makeProofSheetHtml,
+  parseWaterfallSizes,
+  SPACING_STRING_PRESETS,
+} from "./proofing.js";
 
 // These features are on by default. See hb-ot-shape.cc
 const commonOnFeatures = [
@@ -146,6 +154,7 @@ export default class TextEntryPanel extends Panel {
     this.textSettingsController = this.editorController.sceneSettingsController;
     this.sceneController = this.editorController.sceneController;
     this.textSettings = this.editorController.sceneSettingsController.model;
+    this.sceneModel = this.sceneController.sceneModel;
 
     this.textSettingsController.addKeyListener(
       ["featureSettings", "applyTextShaping", "shaperInfo", "dumbShaperInfo"],
@@ -253,6 +262,268 @@ export default class TextEntryPanel extends Panel {
 
   get gposFeaturesElement() {
     return this.accordion.querySelector("#gpos-features-contents");
+  }
+
+  _setText(text) {
+    this.textSettingsController.setItem("text", text, this);
+    this.textSettings.selectedGlyph = null;
+  }
+
+  _setProofingStatus(message, isError = false) {
+    if (!this._proofingStatusElement) {
+      return;
+    }
+    this._proofingStatusElement.textContent = message || "";
+    this._proofingStatusElement.classList.toggle("error", !!isError);
+  }
+
+  async _setKerningStringFromGroups() {
+    try {
+      const kerningController = await this.fontController.getKerningController("kern");
+      const text = buildKerningProofString(
+        kerningController,
+        this.fontController.glyphMap
+      );
+      if (!text) {
+        this._setProofingStatus(
+          translate("sidebar.text-entry.proofing.no-kerning"),
+          true
+        );
+        return;
+      }
+      this._setText(text);
+      this._setProofingStatus(
+        translate("sidebar.text-entry.proofing.kerning-string-set", text)
+      );
+    } catch (e) {
+      console.warn("Could not build kerning string", e);
+      this._setProofingStatus(
+        translate("sidebar.text-entry.proofing.no-kerning"),
+        true
+      );
+    }
+  }
+
+  async _openProofSheet() {
+    const text = (this.textSettings.text || "").trim();
+    if (!text) {
+      this._setProofingStatus(translate("sidebar.text-entry.proofing.no-text"), true);
+      return;
+    }
+
+    // Open the window synchronously within the click handler so that it is
+    // not blocked by the browser's popup blocker.
+    const proofWindow = window.open("", "_blank");
+    if (!proofWindow) {
+      this._setProofingStatus(
+        translate("sidebar.text-entry.proofing.print-blocked"),
+        true
+      );
+      return;
+    }
+
+    proofWindow.document.open();
+    proofWindow.document.write(
+      `<!doctype html><html><head><meta charset="utf-8"><title>${translate(
+        "sidebar.text-entry.proofing.sheet.title"
+      )}</title></head><body style="font-family: system-ui, sans-serif; padding: 2em;">${translate(
+        "sidebar.text-entry.proofing.sheet.building"
+      )}</body></html>`
+    );
+    proofWindow.document.close();
+
+    try {
+      const shaper = await this.getShaper();
+      if (!shaper) {
+        proofWindow.close();
+        this._setProofingStatus(
+          translate("sidebar.text-entry.proofing.no-shaper"),
+          true
+        );
+        return;
+      }
+
+      const sizes = parseWaterfallSizes(
+        this._waterfallSizesInput?.value || DEFAULT_WATERFALL_SIZES.join(" ")
+      );
+      const waterfallLines = await this.sceneModel.shapeTextToPositionedLines(text);
+      if (!waterfallLines.length) {
+        proofWindow.close();
+        this._setProofingStatus(translate("sidebar.text-entry.proofing.no-text"), true);
+        return;
+      }
+
+      const waterfall = sizes.map((sizePt) => ({
+        sizePt,
+        positionedLines: waterfallLines,
+      }));
+
+      const spacingSamples = [];
+      for (const sampleText of SPACING_STRING_PRESETS) {
+        const positionedLines =
+          await this.sceneModel.shapeTextToPositionedLines(sampleText);
+        if (positionedLines.length) {
+          spacingSamples.push({ label: sampleText, positionedLines });
+        }
+      }
+
+      const kerningSamples = [];
+      try {
+        const kerningController =
+          await this.fontController.getKerningController("kern");
+        const kerningText = buildKerningProofString(
+          kerningController,
+          this.fontController.glyphMap
+        );
+        if (kerningText) {
+          const positionedLines =
+            await this.sceneModel.shapeTextToPositionedLines(kerningText);
+          if (positionedLines.length) {
+            kerningSamples.push({ label: kerningText, positionedLines });
+          }
+        }
+      } catch (e) {
+        console.warn("Could not add kerning samples to proof sheet", e);
+      }
+
+      const fontInfo = await this.fontController.getFontInfo().catch(() => ({}));
+      const familyName = fontInfo?.familyName || "Font";
+      const metrics = {
+        unitsPerEm: this.fontController.unitsPerEm,
+        ascender: this.sceneModel.ascender,
+        descender: this.sceneModel.descender,
+      };
+
+      const html = makeProofSheetHtml({
+        familyName,
+        text,
+        metrics,
+        waterfall,
+        spacingSamples,
+        kerningSamples,
+        labels: {
+          sheetTitle: translate("sidebar.text-entry.proofing.sheet.title"),
+          print: translate("sidebar.text-entry.proofing.sheet.print-button"),
+          waterfall: translate("sidebar.text-entry.proofing.sheet.waterfall"),
+          spacing: translate("sidebar.text-entry.proofing.sheet.spacing"),
+          kerning: translate("sidebar.text-entry.proofing.sheet.kerning"),
+        },
+      });
+
+      proofWindow.document.open();
+      proofWindow.document.write(html);
+      proofWindow.document.close();
+      proofWindow.focus();
+      this._setProofingStatus(translate("sidebar.text-entry.proofing.sheet.ready"));
+    } catch (e) {
+      console.warn("Could not build proof sheet", e);
+      try {
+        proofWindow.close();
+      } catch {}
+      this._setProofingStatus(
+        translate("sidebar.text-entry.proofing.sheet.failed"),
+        true
+      );
+    }
+  }
+
+  makeProofingElement() {
+    const chip = (label, onclick, title, extraClass = "") =>
+      html.button(
+        {
+          type: "button",
+          class: `proofing-chip ${extraClass}`.trim(),
+          title,
+          onclick,
+        },
+        [label]
+      );
+
+    this._waterfallSizesInput = html.input({
+      "type": "text",
+      "id": "proofing-waterfall-sizes",
+      "value": DEFAULT_WATERFALL_SIZES.join(" "),
+      "aria-label": translate("sidebar.text-entry.proofing.waterfall-sizes"),
+      "title": translate("sidebar.text-entry.proofing.waterfall-sizes-tooltip"),
+    });
+    this._waterfallSizesInput.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        this._openProofSheet();
+      }
+    });
+
+    this._proofingStatusElement = html.div(
+      { id: "proofing-status", class: "proofing-status", role: "status" },
+      [""]
+    );
+
+    return html.div({ id: "proofing-contents" }, [
+      html.div({ class: "proofing-group" }, [
+        html.label(
+          {
+            class: "proofing-label",
+            for: "proofing-waterfall-sizes",
+          },
+          [translate("sidebar.text-entry.proofing.waterfall-sizes")]
+        ),
+        html.div({ class: "proofing-row" }, [
+          this._waterfallSizesInput,
+          chip(
+            translate("sidebar.text-entry.proofing.print-proof-sheet"),
+            () => this._openProofSheet(),
+            translate("sidebar.text-entry.proofing.print-proof-sheet-tooltip"),
+            "proofing-primary"
+          ),
+        ]),
+      ]),
+      html.div({ class: "proofing-group" }, [
+        html.div({ class: "proofing-label" }, [
+          translate("sidebar.text-entry.proofing.spacing-strings"),
+        ]),
+        html.div(
+          { class: "proofing-chips" },
+          SPACING_STRING_PRESETS.map((preset) =>
+            chip(
+              preset,
+              () => {
+                this._setText(preset);
+                this._setProofingStatus(
+                  translate("sidebar.text-entry.proofing.preset-applied", preset)
+                );
+              },
+              translate("sidebar.text-entry.proofing.use-preset-tooltip", preset)
+            )
+          )
+        ),
+      ]),
+      html.div({ class: "proofing-group" }, [
+        html.div({ class: "proofing-label" }, [
+          translate("sidebar.text-entry.proofing.kerning-strings"),
+        ]),
+        html.div({ class: "proofing-chips" }, [
+          ...KERNING_STRING_PRESETS.map((preset) =>
+            chip(
+              preset,
+              () => {
+                this._setText(preset);
+                this._setProofingStatus(
+                  translate("sidebar.text-entry.proofing.preset-applied", preset)
+                );
+              },
+              translate("sidebar.text-entry.proofing.use-preset-tooltip", preset)
+            )
+          ),
+          chip(
+            translate("sidebar.text-entry.proofing.kerning-from-groups"),
+            () => this._setKerningStringFromGroups(),
+            translate("sidebar.text-entry.proofing.kerning-from-groups-tooltip"),
+            "proofing-primary"
+          ),
+        ]),
+      ]),
+      this._proofingStatusElement,
+    ]);
   }
 
   makeTextOptionsElement() {
@@ -443,6 +714,82 @@ export default class TextEntryPanel extends Panel {
         width: 4.5em;
       }
 
+      #proofing-contents {
+        display: grid;
+        gap: 0.65em;
+      }
+
+      .proofing-group {
+        display: grid;
+        gap: 0.25em;
+      }
+
+      .proofing-label {
+        font-size: 0.9em;
+        opacity: 0.85;
+      }
+
+      .proofing-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.4em;
+      }
+
+      #proofing-waterfall-sizes {
+        width: 9em;
+      }
+
+      .proofing-chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.3em;
+      }
+
+      .proofing-chip {
+        font: inherit;
+        font-family: menlo, monospace;
+        font-size: 0.82rem;
+        line-height: 1.5;
+        padding: 0.05em 0.5em;
+        border-radius: 0.45em;
+        border: 1px solid #8884;
+        background: #8881;
+        color: var(--text-color);
+        cursor: pointer;
+      }
+
+      .proofing-chip:hover {
+        background: #8883;
+      }
+
+      .proofing-chip:active {
+        background: #8884;
+      }
+
+      .proofing-chip.proofing-primary {
+        font-family: inherit;
+        font-size: 0.86rem;
+        font-weight: 600;
+        background: #2a6fdb22;
+        border-color: #2a6fdb88;
+      }
+
+      .proofing-chip.proofing-primary:hover {
+        background: #2a6fdb38;
+      }
+
+      .proofing-status {
+        min-height: 1.2em;
+        font-size: 0.84em;
+        opacity: 0.8;
+      }
+
+      .proofing-status.error {
+        color: #c62828;
+        opacity: 1;
+      }
+
       .features-container {
         display: grid;
         grid-template-columns: min-content auto;
@@ -570,6 +917,12 @@ export default class TextEntryPanel extends Panel {
         label: translate("sidebar.text-entry.text-layout-options"),
         open: true,
         content: this.makeTextOptionsElement(),
+      },
+      {
+        id: "proofing-accordion-item",
+        label: translate("sidebar.text-entry.proofing"),
+        open: true,
+        content: this.makeProofingElement(),
       },
       {
         id: "shaping-options-accordion-item",

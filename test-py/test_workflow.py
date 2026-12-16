@@ -9,6 +9,7 @@ from fontTools.misc.arrayTools import scaleRect
 from testSupport import directoryTreeToList
 
 from fontra.backends import getFileSystemBackend
+from fontra.backends.base import ReadableBaseBackend
 from fontra.core.path import PackedPath
 from fontra.core.protocols import ReadableFontBackend
 from fontra.workflow.actions import FilterActionProtocol, getActionClass
@@ -129,6 +130,72 @@ async def test_subsetAction(testFontraFont, tmp_path) -> None:
         glyphMap = await action.getGlyphMap()
 
     assert expectedGlyphMap == glyphMap
+
+
+async def test_dropNonExportingGlyphs(testFontraFont, tmp_path) -> None:
+    from fontra.backends import newFileSystemBackend
+    from fontra.backends.copy import copyFont
+
+    fontPath = pathlib.Path(tmp_path) / "Test.fontra"
+    outputBackend = newFileSystemBackend(fontPath)
+    await copyFont(testFontraFont, outputBackend)
+    glyphMap = await outputBackend.getGlyphMap()
+    # B is not used as a component by other glyphs, so it can be dropped.
+    glyph = await outputBackend.getGlyph("B")
+    glyph.customData["fontra.glyph.export"] = False
+    await outputBackend.putGlyph("B", glyph, glyphMap["B"])
+    await outputBackend.aclose()
+
+    inputBackend = getFileSystemBackend(fontPath)
+    actionClass = getActionClass("filter", "drop-non-exporting-glyphs")
+    action = actionClass()
+    assert isinstance(action, FilterActionProtocol)
+    async with action.connect(inputBackend) as action:
+        glyphMap = await action.getGlyphMap()
+
+    assert "B" not in glyphMap
+    assert "A" in glyphMap
+
+
+class _GlyphMapBackend(ReadableBaseBackend):
+    def __init__(self, glyphs):
+        self.glyphs = glyphs
+
+    async def getGlyphMap(self):
+        return {name: [] for name in self.glyphs}
+
+    async def getGlyph(self, glyphName):
+        return self.glyphs.get(glyphName)
+
+    async def aclose(self):
+        pass
+
+
+async def test_dropNonExportingGlyphs_keepsNotdefAndUsedComponents() -> None:
+    from fontra.core.classes import Component, Layer, StaticGlyph, VariableGlyph
+
+    def makeGlyph(name, components=()):
+        return VariableGlyph(
+            name=name,
+            layers={"default": Layer(glyph=StaticGlyph(components=list(components)))},
+        )
+
+    glyphs = {
+        ".notdef": makeGlyph(".notdef"),
+        "A": makeGlyph("A", [Component(name="_part.stem")]),
+        "_part.stem": makeGlyph("_part.stem"),
+        "B.alt": makeGlyph("B.alt"),
+    }
+    for name in (".notdef", "_part.stem", "B.alt"):
+        glyphs[name].customData["fontra.glyph.export"] = False
+
+    actionClass = getActionClass("filter", "drop-non-exporting-glyphs")
+    async with actionClass().connect(_GlyphMapBackend(glyphs)) as action:
+        glyphMap = await action.getGlyphMap()
+
+    # .notdef is required; the flagged component base is kept so A keeps a
+    # valid component reference; the unused flagged alternate is dropped.
+    assert set(glyphMap) == {".notdef", "A", "_part.stem"}
 
 
 @pytest.mark.parametrize(

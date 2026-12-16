@@ -3,6 +3,7 @@ import {
   rectIntersectsPolygon,
   simplePolygonArea,
 } from "./convex-hull.js";
+import { checkGlyphCompatibility } from "./compatibility.js";
 import {
   DiscreteVariationModel,
   findNearestLocationIndex,
@@ -208,12 +209,14 @@ export class VariableGlyphController {
   clearDeltasCache() {
     // Call this when a source layer changed
     delete this._deltas;
+    delete this._compatibilityReport;
   }
 
   clearModelCache() {
     // Call this when global or local design spaces changed
     delete this._model;
     delete this._deltas;
+    delete this._compatibilityReport;
     delete this._sourceInterpolationStatus;
     delete this._combinedAxes;
     delete this._fontAxisNames;
@@ -287,6 +290,13 @@ export class VariableGlyphController {
       this._getGlyphFunc
     );
     return this.getDeltas(glyphDependencies);
+  }
+
+  get compatibilityReport() {
+    if (this._compatibilityReport === undefined) {
+      this._compatibilityReport = checkGlyphCompatibility(this.glyph);
+    }
+    return this._compatibilityReport;
   }
 
   get sourceInterpolationStatus() {
@@ -1156,7 +1166,7 @@ export async function decomposeComponents(
   getGlyphFunc
 ) {
   if (!componentIndices) {
-    componentIndices = range(instance.components.length);
+    componentIndices = range(components.length);
   }
 
   const newPaths = [];

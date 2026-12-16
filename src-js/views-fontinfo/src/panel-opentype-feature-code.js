@@ -42,11 +42,13 @@ import {
   rectangularSelection,
 } from "@codemirror/view";
 import { applicationSettingsController } from "@fontra/core/application-settings.js";
+import { applyAutoFeatures, generateAutoFeatures } from "@fontra/core/auto-features.js";
 import * as html from "@fontra/core/html-utils.js";
 import { addStyleSheet } from "@fontra/core/html-utils.js";
 import { translate } from "@fontra/core/localization.js";
 import { ShaperController } from "@fontra/core/shaper-controller.js";
 import { compare, scheduleCalls } from "@fontra/core/utils.ts";
+import { dialogSetup, message } from "@fontra/web-components/modal-dialog.js";
 import { themeColorCSS } from "@fontra/web-components/theme-support.js";
 import { Tag } from "@lezer/highlight";
 import { BaseInfoPanel } from "./panel-base.js";
@@ -80,11 +82,39 @@ addStyleSheet(`
 
 .font-info-opentype-feature-code-header {
   display: grid;
-  grid-template-columns: max-content auto;
+  grid-template-columns: max-content auto max-content;
   align-items: center;
   gap: 1em;
   font-weight: bold;
   padding: 0.6em 1em 0.6em 1em;
+}
+
+.auto-features-preview {
+  font-family: monospace;
+  font-size: 1.05em;
+  line-height: 1.4;
+  max-height: 50vh;
+  min-width: 24em;
+  overflow: auto;
+  white-space: pre;
+  border-radius: 0.35em;
+  border: 0.5px solid var(--horizontal-rule-color);
+  background-color: var(--ui-element-background-color);
+  padding: 0.4em 0.6em;
+  color: var(--ui-element-foreground-color);
+}
+
+.auto-features-diff-line {
+  white-space: pre;
+  padding: 0 0.15em;
+}
+
+.auto-features-diff-added {
+  background-color: #4caf5044;
+}
+
+.auto-features-diff-removed {
+  background-color: #f4433644;
 }
 
 #font-info-opentype-feature-code-error-box {
@@ -316,6 +346,16 @@ export class OpenTypeFeatureCodePanel extends BaseInfoPanel {
     container.appendChild(
       html.div({ class: "font-info-opentype-feature-code-header" }, [
         translate("opentype-feature-code.title"),
+        html.div(),
+        html.button(
+          {
+            id: "font-info-opentype-feature-code-generate-button",
+            title: translate("opentype-feature-code.generate-button.tooltip"),
+            disabled: this.fontController.readOnly,
+            onclick: () => this.generateAutomaticFeatures(),
+          },
+          [translate("opentype-feature-code.generate-button")]
+        ),
       ])
     );
 
@@ -396,6 +436,65 @@ export class OpenTypeFeatureCodePanel extends BaseInfoPanel {
     } else {
       this.navigateToURLData(urlData);
     }
+  }
+
+  async generateAutomaticFeatures() {
+    if (this.fontController.readOnly) {
+      await message(
+        translate("dialog.cant-edit-font.title"),
+        translate("dialog.cant-edit-glyph.content")
+      );
+      return;
+    }
+    const oldText = this.editorView.state.doc.toString();
+    const glyphMap = this.fontController.glyphMap || {};
+    const generated = generateAutoFeatures(glyphMap);
+    const newText = applyAutoFeatures(oldText, generated);
+
+    if (newText === oldText) {
+      await message(
+        translate("opentype-feature-code.generate-button.title"),
+        translate("opentype-feature-code.generate-button.nothing-to-do")
+      );
+      return;
+    }
+
+    const preview = html.div({ class: "auto-features-preview" });
+    for (const { type, line } of diffLines(oldText, newText)) {
+      const prefix = type === "added" ? "+ " : type === "removed" ? "- " : "  ";
+      preview.appendChild(
+        html.div(
+          {
+            class:
+              "auto-features-diff-line" +
+              (type === "context" ? "" : ` auto-features-diff-${type}`),
+          },
+          [prefix + line]
+        )
+      );
+    }
+
+    const theDialog = await dialogSetup(
+      translate("opentype-feature-code.generate-button.title"),
+      translate("opentype-feature-code.generate-button.description"),
+      [
+        { title: translate("dialog.cancel"), isCancelButton: true },
+        {
+          title: translate("opentype-feature-code.generate-button.apply"),
+          isDefaultButton: true,
+        },
+      ]
+    );
+    theDialog.setContent(preview);
+    if (!(await theDialog.run())) {
+      return;
+    }
+
+    const doc = this.editorView.state.doc;
+    this.editorView.dispatch({
+      changes: { from: 0, to: doc.length, insert: newText },
+    });
+    this.editorView.focus();
   }
 
   async _updateFeatureCode(update) {
@@ -667,6 +766,92 @@ function myCompletions(context) {
     options: completions,
     validFor: /^\w*$/,
   };
+}
+
+// Above this many cells the diff falls back to "removed, then added": a
+// quadratically sized table can exhaust memory on large feature files.
+const MAX_DIFF_CELLS = 4_000_000;
+
+// Line-based LCS diff, used to preview generated feature code.
+function diffLines(oldText, newText) {
+  const a = oldText.split(/\r\n|\r|\n/);
+  const b = newText.split(/\r\n|\r|\n/);
+
+  // Trim the common prefix and suffix first: the changed part of a generated
+  // block is usually small, while the surrounding feature code can be huge.
+  let prefixLength = 0;
+  while (
+    prefixLength < a.length &&
+    prefixLength < b.length &&
+    a[prefixLength] === b[prefixLength]
+  ) {
+    prefixLength++;
+  }
+  let suffixLength = 0;
+  while (
+    suffixLength < a.length - prefixLength &&
+    suffixLength < b.length - prefixLength &&
+    a[a.length - 1 - suffixLength] === b[b.length - 1 - suffixLength]
+  ) {
+    suffixLength++;
+  }
+  const aMiddle = a.slice(prefixLength, a.length - suffixLength);
+  const bMiddle = b.slice(prefixLength, b.length - suffixLength);
+
+  const result = [];
+  for (let i = 0; i < prefixLength; i++) {
+    result.push({ type: "context", line: a[i] });
+  }
+
+  const n = aMiddle.length;
+  const m = bMiddle.length;
+  if (n * m > MAX_DIFF_CELLS) {
+    for (const line of aMiddle) {
+      result.push({ type: "removed", line });
+    }
+    for (const line of bMiddle) {
+      result.push({ type: "added", line });
+    }
+  } else {
+    const dp = Array.from({ length: n + 1 }, () => new Uint32Array(m + 1));
+    for (let i = n - 1; i >= 0; i--) {
+      for (let j = m - 1; j >= 0; j--) {
+        dp[i][j] =
+          aMiddle[i] === bMiddle[j]
+            ? dp[i + 1][j + 1] + 1
+            : Math.max(dp[i + 1][j], dp[i][j + 1]);
+      }
+    }
+
+    let i = 0;
+    let j = 0;
+    while (i < n && j < m) {
+      if (aMiddle[i] === bMiddle[j]) {
+        result.push({ type: "context", line: aMiddle[i] });
+        i++;
+        j++;
+      } else if (dp[i + 1][j] >= dp[i][j + 1]) {
+        result.push({ type: "removed", line: aMiddle[i] });
+        i++;
+      } else {
+        result.push({ type: "added", line: bMiddle[j] });
+        j++;
+      }
+    }
+    while (i < n) {
+      result.push({ type: "removed", line: aMiddle[i] });
+      i++;
+    }
+    while (j < m) {
+      result.push({ type: "added", line: bMiddle[j] });
+      j++;
+    }
+  }
+
+  for (let i = a.length - suffixLength; i < a.length; i++) {
+    result.push({ type: "context", line: a[i] });
+  }
+  return result;
 }
 
 function parseFeaMessages(messages) {

@@ -1,4 +1,8 @@
 import { guessGlyphPlaceholderString } from "@fontra/core/glyph-data.js";
+import {
+  checkOutline,
+  getContourStartPoint,
+} from "@fontra/core/outline-checks.js";
 import { translate } from "@fontra/core/localization.js";
 import { rectToPoints } from "@fontra/core/rectangle.ts";
 import { difference, isSuperset, union } from "@fontra/core/set-ops.js";
@@ -1865,6 +1869,192 @@ export const allGlyphsCleanVisualizationLayerDefinition = {
     context.fill(positionedGlyph.glyph.flattenedPath2d);
   },
 };
+
+registerVisualizationLayerDefinition({
+  identifier: "fontra.outline.check",
+  name: "sidebar.user-settings.glyph.outline-check",
+  selectionFunc: glyphSelector("editing"),
+  userSwitchable: true,
+  defaultOn: false,
+  zIndex: 700,
+  screenParameters: { radius: 4, strokeWidth: 2, arrowSize: 7 },
+  colors: {
+    extremeColor: "#FF9500",
+    directionColor: "#FF3B30",
+    tinyColor: "#AF52DE",
+    openColor: "#007AFF",
+  },
+  colorsDarkMode: {
+    extremeColor: "#FF9500",
+    directionColor: "#FF453A",
+    tinyColor: "#BF5AF2",
+    openColor: "#0A84FF",
+  },
+  draw: ({ context, positionedGlyph, parameters }) => {
+    const path = positionedGlyph.glyph.path;
+    if (!path || !path.numContours) {
+      return;
+    }
+    const report = checkOutline(path);
+    const radius = parameters.radius;
+    context.lineWidth = parameters.strokeWidth;
+
+    // Missing axis extremes: orange rings with a dot
+    context.strokeStyle = parameters.extremeColor;
+    context.fillStyle = parameters.extremeColor;
+    for (const extreme of report.missingExtremes) {
+      strokeCircle(context, extreme.x, extreme.y, radius);
+      fillRoundNode(context, { x: extreme.x, y: extreme.y }, radius * 0.7);
+    }
+
+    // Wrong contour direction: red arrow at the start point, pointing along
+    // the contour's direction.
+    context.fillStyle = parameters.directionColor;
+    for (const contourIndex of report.wrongDirectionContours) {
+      const startPoint = getContourStartPoint(path, contourIndex);
+      if (!startPoint) {
+        continue;
+      }
+      let nextPoint;
+      const numPoints = path.getNumPointsOfContour(contourIndex);
+      const absStart = path.getAbsolutePointIndex(contourIndex, 0);
+      const startRel = path.getContourAndPointIndex(absStart)[1];
+      for (let i = 1; i <= numPoints; i++) {
+        const point = path.getContourPoint(contourIndex, (startRel + i) % numPoints);
+        if (point && !point.type) {
+          nextPoint = point;
+          break;
+        }
+      }
+      let dx = nextPoint ? nextPoint.x - startPoint.x : 1;
+      let dy = nextPoint ? nextPoint.y - startPoint.y : 0;
+      const length = Math.hypot(dx, dy) || 1;
+      dx /= length;
+      dy /= length;
+      const size = parameters.arrowSize;
+      context.beginPath();
+      context.moveTo(startPoint.x + dx * size * 1.6, startPoint.y + dy * size * 1.6);
+      context.lineTo(
+        startPoint.x - dy * size * 0.7 - dx * size * 0.2,
+        startPoint.y + dx * size * 0.7 - dy * size * 0.2
+      );
+      context.lineTo(
+        startPoint.x + dy * size * 0.7 - dx * size * 0.2,
+        startPoint.y - dx * size * 0.7 - dy * size * 0.2
+      );
+      context.closePath();
+      context.fill();
+    }
+
+    // Tiny segments: purple diamond at the segment midpoint
+    context.strokeStyle = parameters.tinyColor;
+    context.fillStyle = parameters.tinyColor;
+    for (const segment of report.tinySegments) {
+      const points = [...path.iterContourDecomposedSegments(segment.contourIndex)];
+      const seg = points[segment.segmentIndex];
+      if (!seg?.points?.length) {
+        continue;
+      }
+      const midIndex = Math.floor((seg.points.length - 1) / 2);
+      const a = seg.points[midIndex];
+      const b = seg.points[midIndex + 1] || seg.points[midIndex];
+      const mx = (a.x + b.x) / 2;
+      const my = (a.y + b.y) / 2;
+      context.beginPath();
+      context.moveTo(mx, my + radius);
+      context.lineTo(mx + radius, my);
+      context.lineTo(mx, my - radius);
+      context.lineTo(mx - radius, my);
+      context.closePath();
+      context.stroke();
+    }
+
+    // Open contours: blue squares at the open ends
+    context.strokeStyle = parameters.openColor;
+    for (const contourIndex of report.openContours) {
+      const contour = path.getContour(contourIndex);
+      const numPoints = path.getNumPointsOfContour(contourIndex);
+      if (!numPoints) {
+        continue;
+      }
+      const first = path.getContourPoint(contourIndex, 0);
+      const last = path.getContourPoint(contourIndex, numPoints - 1);
+      strokeSquareNode(context, first, radius * 2);
+      strokeSquareNode(context, last, radius * 2);
+    }
+  },
+});
+
+registerVisualizationLayerDefinition({
+  identifier: "fontra.interpolation.compatibility",
+  name: "sidebar.user-settings.glyph.compatibility",
+  selectionFunc: glyphSelector("editing"),
+  userSwitchable: true,
+  defaultOn: true,
+  zIndex: 710,
+  screenParameters: { strokeWidth: 2, dotRadius: 6 },
+  colors: {
+    strokeColor: "#E53935",
+    fillColor: "#E5393533",
+  },
+  colorsDarkMode: {
+    strokeColor: "#FF6B6B",
+    fillColor: "#FF6B6B33",
+  },
+  draw: ({ context, positionedGlyph, parameters }) => {
+    const glyphController = positionedGlyph.glyph;
+    const report = glyphController.varGlyph?.compatibilityReport;
+    if (!report || report.compatible || !glyphController.layerName) {
+      return;
+    }
+    const layerName = glyphController.layerName;
+    const affectedContours = new Set();
+    let wholeGlyph = false;
+    for (const issue of report.issues) {
+      let contourIndex;
+      if (issue.layerName === layerName) {
+        contourIndex = issue.contourIndex;
+      } else if (issue.referenceLayerName === layerName) {
+        contourIndex = issue.referenceContourIndex;
+      } else {
+        continue;
+      }
+      if (contourIndex === undefined) {
+        wholeGlyph = true;
+      } else {
+        affectedContours.add(contourIndex);
+      }
+    }
+    if (!wholeGlyph && !affectedContours.size) {
+      return;
+    }
+    const path = glyphController.path;
+    context.lineWidth = parameters.strokeWidth;
+    context.strokeStyle = parameters.strokeColor;
+    context.fillStyle = parameters.fillColor;
+    if (wholeGlyph) {
+      context.fill(glyphController.flattenedPath2d);
+      context.stroke(glyphController.flattenedPath2d);
+    }
+    if (path) {
+      for (const contourIndex of affectedContours) {
+        if (contourIndex >= path.numContours) {
+          continue;
+        }
+        const contourPath = new Path2D();
+        path.drawContourToPath2d(contourPath, contourIndex);
+        context.fillStyle = parameters.fillColor;
+        context.fill(contourPath);
+        context.stroke(contourPath);
+        const startPoint = path.getContourPoint(contourIndex, 0);
+        if (startPoint) {
+          context.fillStyle = parameters.strokeColor;
+          fillRoundNode(context, startPoint, parameters.dotRadius);
+        }
+      }
+    }
+  },
+});
 
 // Drawing helpers
 

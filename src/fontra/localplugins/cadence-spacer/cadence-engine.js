@@ -42,6 +42,53 @@ export const DEFAULT_REF_GLYPHS = ["n", "m"];
 // definition; see baseGlyphName() / isAltKey().
 const ALT_SUFFIX_RE = /-alt[1-4]?$/;
 
+// Metrics keys are stored in the glyph's customData under this key, the same
+// place Selection Info keeps them (see src-js/fontra-core/src/metrics-keys.js).
+// This plugin is loaded with a native import, so it cannot import that module;
+// the tiny bit of format knowledge it needs lives here.
+export const METRICS_KEYS_CUSTOM_DATA_KEY = "fontra.metricsKeys";
+
+function isNumericExpression(expression) {
+  if (typeof expression !== "string") {
+    return false;
+  }
+  const trimmed = expression.trim();
+  return trimmed !== "" && Number.isFinite(Number(trimmed));
+}
+
+// True when one of the sidebearings follows an expression (such as "n" or
+// "H+10"), i.e. the glyph is a derived glyph whose sidebearings are carried by
+// a key glyph. Numeric keys ("80") are fixed values and can be updated.
+export function hasExpressionSidebearingKeys(varGlyph) {
+  const keys = varGlyph?.glyph?.customData?.[METRICS_KEYS_CUSTOM_DATA_KEY];
+  if (!keys || typeof keys !== "object") {
+    return false;
+  }
+  for (const property of ["leftMargin", "rightMargin"]) {
+    const expression = keys[property];
+    if (
+      typeof expression === "string" &&
+      expression.trim() &&
+      !isNumericExpression(expression)
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// True when the advance width follows a metrics key. Cadence must not change
+// such a glyph's advance: the next "Update Metrics" would revert it.
+export function hasAdvanceWidthKey(varGlyph) {
+  const keys = varGlyph?.glyph?.customData?.[METRICS_KEYS_CUSTOM_DATA_KEY];
+  return typeof keys?.xAdvance === "string" && keys.xAdvance.trim() !== "";
+}
+
+export function formatMetricsKeyNumber(value) {
+  const rounded = Math.round(value * 100) / 100;
+  return String(Object.is(rounded, -0) ? 0 : rounded);
+}
+
 export function baseGlyphName(key) {
   return key.replace(ALT_SUFFIX_RE, "");
 }
@@ -629,6 +676,10 @@ export async function planGlyphSpacing({
       status: "ok",
       currentLeft: measured.left,
       currentRight: measured.right,
+      // The actual sidebearings (bounds based), as opposed to the stem-based
+      // measurement above; used when saving the result as metrics keys.
+      leftMarginBefore: controller.leftMargin,
+      rightMarginBefore: controller.rightMargin,
       desiredLeft,
       desiredRight,
       deltaLeft: desiredLeft - measured.left,
@@ -693,7 +744,11 @@ export async function planGlyphSpacing({
 // Only the layers that were planned are touched: the editing layer(s) by
 // default (scene-controller.js:1252-1267), or all layers when explicitly
 // asked for.
-export async function applyPlan(editor, plan, { senderID, roundToInt = true } = {}) {
+export async function applyPlan(
+  editor,
+  plan,
+  { senderID, roundToInt = true, applyAsMetricsKeys = false } = {}
+) {
   if (plan.status !== "ok") {
     return plan;
   }
@@ -717,7 +772,10 @@ export async function applyPlan(editor, plan, { senderID, roundToInt = true } = 
   if (!targets.length) {
     return { ...plan, applied: false, message: "Nothing to apply." };
   }
-  if (!targets.some((t) => round(t.deltaLeft) || round(t.deltaRight))) {
+  if (
+    !applyAsMetricsKeys &&
+    !targets.some((t) => round(t.deltaLeft) || round(t.deltaRight))
+  ) {
     return {
       ...plan,
       applied: true,
@@ -726,6 +784,32 @@ export async function applyPlan(editor, plan, { senderID, roundToInt = true } = 
       appliedRight: 0,
       message: "Already at the desired sidebearings — nothing to do.",
     };
+  }
+
+  // Numeric metrics keys are stored on the glyph and broadcast to *all*
+  // layers, so a key may only be written when the sidebearings agree across
+  // the whole designspace, not just across the planned layers.
+  let metricsKeyMargins = null;
+  if (applyAsMetricsKeys) {
+    metricsKeyMargins = {};
+    const { layerNames } = await resolveLayerNames(editor, plan.glyphName, "all");
+    for (const layerName of layerNames) {
+      const controller = await getLayerGlyphController(
+        editor,
+        plan.glyphName,
+        layerName
+      );
+      if (controller?.leftMargin != null && controller?.rightMargin != null) {
+        metricsKeyMargins[layerName] = {
+          leftMargin: controller.leftMargin,
+          rightMargin: controller.rightMargin,
+        };
+      } else {
+        // A layer we cannot measure: don't risk flattening it with a key.
+        metricsKeyMargins = null;
+        break;
+      }
+    }
   }
 
   // scene-controller.js:1222-1237:
@@ -759,9 +843,82 @@ export async function applyPlan(editor, plan, { senderID, roundToInt = true } = 
         target.appliedLeft = dLeft;
         target.appliedRight = dRight;
         target.xAdvanceAfter = layerGlyph.xAdvance;
+        target.leftMarginAfter =
+          target.leftMarginBefore != null ? target.leftMarginBefore + dLeft : undefined;
+        target.rightMarginAfter =
+          target.rightMarginBefore != null
+            ? target.rightMarginBefore + dRight
+            : undefined;
         target.clamped =
           Math.abs(dLeft - round(target.deltaLeft)) > 0.0001 ||
           Math.abs(dRight - round(target.deltaRight)) > 0.0001;
+      }
+      if (applyAsMetricsKeys) {
+        glyph.customData = glyph.customData || {};
+        const keys = {
+          ...(glyph.customData[METRICS_KEYS_CUSTOM_DATA_KEY] || {}),
+        };
+        const okTargets = targets.filter(
+          (t) => t.leftMarginAfter != null || t.rightMarginAfter != null
+        );
+        const sideValuesAgree = (values) => {
+          if (!values.length) {
+            return null;
+          }
+          const first = values[0];
+          if (values.some((v) => Math.abs(v - first) > 0.01)) {
+            return null;
+          }
+          return first;
+        };
+        // Collect the resulting sidebearings of every layer: the planned ones
+        // got their new values above, the others are unchanged.
+        const plannedTargets = new Map(targets.map((t) => [t.layerName, t]));
+        const sideValues = { leftMargin: [], rightMargin: [] };
+        let sideValuesComplete = !!metricsKeyMargins;
+        for (const target of targets) {
+          if (!metricsKeyMargins?.[target.layerName]) {
+            sideValuesComplete = false;
+          }
+        }
+        for (const [layerName, margins] of Object.entries(metricsKeyMargins || {})) {
+          const target = plannedTargets.get(layerName);
+          for (const property of ["leftMargin", "rightMargin"]) {
+            const value = target ? target[property + "After"] : margins[property];
+            if (value == null) {
+              sideValuesComplete = false;
+            } else {
+              sideValues[property].push(value);
+            }
+          }
+        }
+        const leftValue = sideValuesComplete
+          ? sideValuesAgree(sideValues.leftMargin)
+          : null;
+        const rightValue = sideValuesComplete
+          ? sideValuesAgree(sideValues.rightMargin)
+          : null;
+        if (leftValue != null) {
+          keys.leftMargin = formatMetricsKeyNumber(leftValue);
+        }
+        if (rightValue != null) {
+          keys.rightMargin = formatMetricsKeyNumber(rightValue);
+        }
+        if (Object.keys(keys).length) {
+          glyph.customData[METRICS_KEYS_CUSTOM_DATA_KEY] = keys;
+        } else if (METRICS_KEYS_CUSTOM_DATA_KEY in glyph.customData) {
+          delete glyph.customData[METRICS_KEYS_CUSTOM_DATA_KEY];
+        }
+        plan.metricsKeysWritten = {
+          leftMargin: leftValue != null ? keys.leftMargin : undefined,
+          rightMargin: rightValue != null ? keys.rightMargin : undefined,
+        };
+        plan.metricsKeysSkipped =
+          okTargets.some((t) => t.leftMarginAfter != null) && leftValue == null
+            ? "leftMargin"
+            : okTargets.some((t) => t.rightMarginAfter != null) && rightValue == null
+              ? "rightMargin"
+              : undefined;
       }
       return `Auto-space ${plan.glyphName} (Cadence Spacer)`;
     },
@@ -819,6 +976,26 @@ export async function applyPlan(editor, plan, { senderID, roundToInt = true } = 
   const newCurrentRight = primary
     ? plan.currentRight + primary.appliedRight
     : plan.currentRight;
+  const metricsKeysWritten = applyAsMetricsKeys ? plan.metricsKeysWritten : null;
+  const metricsKeysSkipped = applyAsMetricsKeys ? plan.metricsKeysSkipped : undefined;
+  let message = allApplied
+    ? primary?.clamped
+      ? "Applied (the advance width was clamped to stay positive)."
+      : "Applied."
+    : "The edit could not be verified — nothing may have changed.";
+  if (allApplied && metricsKeysWritten) {
+    const sides = ["leftMargin", "rightMargin"].filter(
+      (side) => metricsKeysWritten[side] !== undefined
+    );
+    if (sides.length) {
+      message += ` Saved sidebearings as metrics keys (${sides
+        .map((side) => `${side} = ${metricsKeysWritten[side]}`)
+        .join(", ")}).`;
+    }
+    if (metricsKeysSkipped) {
+      message += ` The ${metricsKeysSkipped} could not be stored as a metrics key because the layers have different sidebearings.`;
+    }
+  }
   return {
     ...plan,
     currentLeft: newCurrentLeft,
@@ -827,11 +1004,8 @@ export async function applyPlan(editor, plan, { senderID, roundToInt = true } = 
     appliedLayers,
     appliedLeft: primary?.appliedLeft ?? 0,
     appliedRight: primary?.appliedRight ?? 0,
-    message: allApplied
-      ? primary?.clamped
-        ? "Applied (the advance width was clamped to stay positive)."
-        : "Applied."
-      : "The edit could not be verified — nothing may have changed.",
+    metricsKeysWritten,
+    message,
   };
 }
 
@@ -1044,6 +1218,7 @@ export async function runAutoSpacing({
   onProgress,
   layerMode = "editing",
   roundToInt = true,
+  applyAsMetricsKeys = false,
 }) {
   const fontController = editor.fontController;
   const sceneController = editor.sceneController;
@@ -1088,6 +1263,29 @@ export async function runAutoSpacing({
   let i = 0;
   for (const { glyphName, entry } of targets) {
     await prefetchGlyphs(fontController, targetNames, i);
+    // With "Apply as metrics keys", derived glyphs (whose sidebearings follow
+    // an expression) are left to their key glyph, and the key glyphs get their
+    // resulting sidebearings stored as numeric metrics keys.
+    if (applyAsMetricsKeys) {
+      const varGlyph = await fontController.getGlyph(glyphName);
+      if (hasExpressionSidebearingKeys(varGlyph) || hasAdvanceWidthKey(varGlyph)) {
+        const keyedResult = {
+          glyphName,
+          status: "keyed",
+          kind: "spacing",
+          sideDef: entry.sideDef,
+          beamY: entry.beam === "Beam" ? beamY : entry.beam,
+          message:
+            "Sidebearings or advance width follow metrics keys (carried by the key glyph); skipped.",
+        };
+        results.push(keyedResult);
+        i++;
+        if (onProgress) {
+          onProgress(i, targets.length, keyedResult);
+        }
+        continue;
+      }
+    }
     const plan = await planGlyphSpacing({
       editor,
       glyphName,
@@ -1098,7 +1296,11 @@ export async function runAutoSpacing({
     });
     const result =
       !dryRun && plan.status === "ok"
-        ? await applyPlan(editor, plan, { senderID, roundToInt })
+        ? await applyPlan(editor, plan, {
+            senderID,
+            roundToInt,
+            applyAsMetricsKeys,
+          })
         : plan;
     results.push(result);
     i++;

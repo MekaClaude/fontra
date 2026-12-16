@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 import pathlib
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import partial
 from types import SimpleNamespace
 
@@ -10,6 +10,7 @@ from fontTools.varLib.models import piecewiseLinearMap
 
 from ...core.classes import Kerning, OpenTypeFeatures
 from ...core.varutils import locationToTuple
+from ..auto_features import applyAutoFeatures, generateAutoFeatures
 from ..features import mergeFeatures
 from ..featurewriter import FeatureWriter, VariableScalar
 from .base import BaseFilter, getActiveSources, registerFilterAction
@@ -295,6 +296,19 @@ class GenerateVkrnFeature(BaseGenerateKerningFeature):
     _kern1Prefix = "kern.top."
     _kern2Prefix = "kern.bottom."
     _dropKernAttrName = "dropVkrn"
+
+
+@registerFilterAction("generate-features-from-names")
+@dataclass(kw_only=True)
+class GenerateFeaturesFromNames(BaseFilter):
+    """Generate features such as smcp, onum, liga, case or ss01 from
+    glyph-name suffixes. Hand-written code above the `# Automatic Code`
+    marker is preserved; everything below it is regenerated."""
+
+    async def processFeatures(self, features: OpenTypeFeatures) -> OpenTypeFeatures:
+        glyphMap = await self.inputGlyphMap
+        generated = generateAutoFeatures(glyphMap)
+        return replace(features, text=applyAutoFeatures(features.text, generated))
 
 
 @registerFilterAction("drop-features")

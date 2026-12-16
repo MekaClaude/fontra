@@ -237,6 +237,43 @@ class DropUnreachableGlyphs(BaseGlyphSubsetter):
         return reachableGlyphs
 
 
+NON_EXPORTING_CUSTOM_DATA_KEY = "fontra.glyph.export"
+
+
+@registerFilterAction("drop-non-exporting-glyphs")
+@dataclass(kw_only=True)
+class DropNonExportingGlyphs(BaseGlyphSubsetter):
+    """Drop glyphs that are flagged as not exported.
+
+    The flag lives in the glyph's custom data as
+    '"fontra.glyph.export": false'; the font overview's *Export Flag* batch
+    action sets and clears it.
+
+    Notes:
+
+    - ".notdef" is always kept: a font without it is not valid.
+    - A flagged glyph that another kept glyph uses as a component is kept as
+      well. Fontra cannot decompose components in a subset, so dropping it
+      would leave dangling component references. Run the *decompose*
+      composite action before this filter to drop parts entirely.
+    """
+
+    async def _buildSubsettedGlyphSet(
+        self, inputGlyphMap: dict[str, list[int]]
+    ) -> set[str]:
+        selectedGlyphs = {".notdef"} & set(inputGlyphMap)
+        for glyphName in inputGlyphMap:
+            if glyphName == ".notdef":
+                continue
+            glyph = await self.validatedInput.getGlyph(glyphName)
+            if glyph is None:
+                continue
+            if glyph.customData.get(NON_EXPORTING_CUSTOM_DATA_KEY) is False:
+                continue
+            selectedGlyphs.add(glyphName)
+        return selectedGlyphs
+
+
 @registerFilterAction("subset-glyphs")
 @dataclass(kw_only=True)
 class SubsetGlyphs(BaseGlyphSubsetter):

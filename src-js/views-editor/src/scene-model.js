@@ -2,6 +2,7 @@ import {
   pointInConvexPolygon,
   rectIntersectsPolygon,
 } from "@fontra/core/convex-hull.js";
+import { characterLinesFromString } from "@fontra/core/character-lines.js";
 import {
   getSuggestedGlyphName,
   guessDirectionFromCodePoints,
@@ -568,6 +569,102 @@ export class SceneModel {
     }
 
     return { longestLineLength, positionedLines, shaperMessages };
+  }
+
+  // Shape arbitrary text using the current font location, features and shaper.
+  // Used by the proofing tools in the Text Entry panel; does not touch the
+  // scene settings or selection.
+  async shapeTextToPositionedLines(text, align = "left") {
+    const shaper = this.sceneSettings.shaper;
+    if (!shaper) {
+      return [];
+    }
+
+    const fontController = this.fontController;
+    const fallbackCharacterMap = this.sceneSettings.combinedCharacterMap;
+
+    const characterLines = characterLinesFromString(
+      text,
+      fontController.characterMap,
+      fontController.glyphMap,
+      fallbackCharacterMap,
+      this.sceneSettings.combinedGlyphMap,
+      this.sceneSettings.substituteGlyphName
+    );
+
+    const neededGlyphs = [
+      ...new Set(
+        characterLines
+          .map((characterLine) => characterLine.map((glyphInfo) => glyphInfo.glyphName))
+          .flat()
+      ),
+    ];
+    if (!fontController.areGlyphsCached(neededGlyphs)) {
+      await fontController.loadGlyphs(neededGlyphs);
+    }
+
+    const lineSetter = new LineSetter(
+      fontController,
+      shaper,
+      (glyphName, layerName) => this.getGlyphInstance(glyphName, layerName),
+      align,
+      { shouldCancel: false },
+      fallbackCharacterMap
+    );
+
+    const featureEntries = Object.entries(this.sceneSettings.featureSettings ?? {});
+    const emulatedFeatures = Object.fromEntries(
+      featureEntries
+        .filter(([k, v]) => v !== undefined && k.endsWith("-emulated"))
+        .map(([k, v]) => [k.slice(0, 4), v])
+    );
+    const nativeFeatures = featureEntries.filter(
+      ([k, v]) => v != undefined && !k.endsWith("-emulated")
+    );
+
+    const shaperLocation = this.getShaperLocation(
+      this.sceneSettings.fontLocationSourceMapped
+    );
+    const emulateKerning =
+      emulatedFeatures["kern"] ?? shaper.emulatedDefaultValues["kern"];
+    const kerningInstance = emulateKerning
+      ? await this.getKerningInstance("kern")
+      : null;
+    const kerningPairFunc = kerningInstance
+      ? (g1, g2) => kerningInstance.getGlyphPairValue(g1, g2)
+      : null;
+
+    const shaperOptions = {
+      variations: shaperLocation,
+      features: nativeFeatures,
+      direction: this.sceneSettings.textDirection,
+      script: this.sceneSettings.textScript,
+      language: this.sceneSettings.textLanguage,
+      emulatedFeatures,
+      kerningPairFunc,
+    };
+
+    const lineHeight = this.sceneSettings.lineHeight * fontController.unitsPerEm;
+    const positionedLines = [];
+    let y = 0;
+
+    for (const characterLine of characterLines) {
+      const { positionedLine } = await lineSetter.setLine(
+        { x: 0, y },
+        characterLine,
+        undefined,
+        false,
+        undefined,
+        shaperOptions
+      );
+      if (!positionedLine) {
+        continue;
+      }
+      positionedLines.push(positionedLine);
+      y -= lineHeight;
+    }
+
+    return positionedLines;
   }
 
   getShaperLocation(sourceLocation) {

@@ -86,10 +86,15 @@ export function makeFakeEditor({
 } = {}) {
   const layerGlyphs = {};
   const controllers = {};
+  const varGlyphs = {};
   const undoLabels = [];
 
   const layerNameOf = (glyph) => glyph.layers || editingLayerName;
 
+  // Like the real font controller, getGlyph returns the same object every
+  // time: an edit mutates it, and the tests see the mutation. Custom data is
+  // copied once, so editing it does not leak into the fixture the test
+  // passed in.
   const buildGlyph = (glyphName) => {
     const glyph = glyphs[glyphName];
     const layerName = layerNameOf(glyph);
@@ -103,19 +108,22 @@ export function makeFakeEditor({
         layerName,
       });
     }
-    return {
-      glyph: {
-        name: glyphName,
-        sources: [{ name: glyphName, location: {}, layerName }],
-        layers: {
-          [layerName]: {
-            glyph: layerGlyphs[key],
-            customData: {},
+    if (!varGlyphs[glyphName]) {
+      varGlyphs[glyphName] = {
+        glyph: {
+          name: glyphName,
+          sources: [{ name: glyphName, location: {}, layerName }],
+          layers: {
+            [layerName]: {
+              glyph: layerGlyphs[key],
+              customData: {},
+            },
           },
+          customData: { ...(glyph.customData || {}) },
         },
-        customData: glyph.customData || {},
-      },
-    };
+      };
+    }
+    return varGlyphs[glyphName];
   };
 
   const editor = {

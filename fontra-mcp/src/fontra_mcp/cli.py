@@ -27,6 +27,28 @@ def _printJson(data, compact: bool) -> None:
     print(json.dumps(data, indent=None if compact else 2, ensure_ascii=False, default=str))
 
 
+def _formatGlyphNotes(result: dict, formatName: str) -> str:
+    # Notes are free-form custom data: they may not be strings (a number or
+    # a list can end up there through glyph custom data editing), so coerce
+    # before formatting instead of letting join() raise a TypeError.
+    def noteText(entry: dict) -> str:
+        return str(entry.get("note", ""))
+
+    if formatName == "markdown":
+        lines = [f"# Glyph notes: {result['font']}", ""]
+        for entry in result["notes"]:
+            lines.extend([f"## {entry['glyph']}", "", noteText(entry), ""])
+        if result["truncated"]:
+            lines.append("_Truncated: more notes are stored in the font._")
+        return "\n".join(lines)
+    # tsv: a tab or newline inside a note would break the columns/rows.
+    lines = ["glyph\tnote"]
+    for entry in result["notes"]:
+        note = noteText(entry).replace("\r", " ").replace("\n", " ").replace("\t", " ")
+        lines.append(f"{entry['glyph']}\t{note}")
+    return "\n".join(lines)
+
+
 def _addFontArgs(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("font", help="Font path (absolute or relative to --root)")
 
@@ -106,6 +128,12 @@ async def _run(args: argparse.Namespace) -> int:
                     await service.partHealth(args.font, maxIssues=args.max_issues),
                     args.compact,
                 )
+            elif args.subcommand == "notes":
+                result = await service.getGlyphNotes(args.font, maxNotes=args.max_notes)
+                if args.format == "json":
+                    _printJson(result, args.compact)
+                else:
+                    print(_formatGlyphNotes(result, args.format))
             elif args.subcommand == "export-varc":
                 glyphs = (
                     [g.strip() for g in args.glyphs.split(",") if g.strip()]
@@ -375,6 +403,10 @@ def buildParser() -> argparse.ArgumentParser:
     p = fsub.add_parser("health", help="Component/part health report (read-only)")
     _addFontArgs(p)
     p.add_argument("--max-issues", type=int, default=200)
+    p = fsub.add_parser("notes", help="Collect glyph notes for review or export")
+    _addFontArgs(p)
+    p.add_argument("--max-notes", type=int, default=500)
+    p.add_argument("--format", choices=("json", "markdown", "tsv"), default="json")
     p = fsub.add_parser("export-varc", help="Convert composite glyphs to VARC (writes a TTF copy)")
     _addFontArgs(p)
     p.add_argument("--destination", required=True, help="Output .ttf path")

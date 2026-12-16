@@ -46,6 +46,31 @@ export class FontOverviewNavigation extends HTMLElement {
       })
     );
 
+    const viewModeSelect = html.select(
+      {
+        class: "view-mode-select",
+        onchange: (event) => {
+          this.fontOverviewSettingsController.model.viewMode = event.target.value;
+        },
+      },
+      [
+        html.option({ value: "cells" }, [translate("font-overview.view-mode.cells")]),
+        html.option({ value: "list" }, [translate("font-overview.view-mode.list")]),
+      ]
+    );
+    viewModeSelect.value =
+      this.fontOverviewSettings.viewMode === "list" ? "list" : "cells";
+    this.fontOverviewSettingsController.addKeyListener("viewMode", (event) => {
+      viewModeSelect.value = event.newValue === "list" ? "list" : "cells";
+    });
+
+    this.appendChild(
+      html.div({ class: "view-mode-row" }, [
+        html.label({}, [translate("font-overview.view-mode")]),
+        viewModeSelect,
+      ])
+    );
+
     this.groupByCheckboxGroup = new CheckboxGroup(
       this.fontOverviewSettingsController,
       "groupByKeys"
@@ -66,6 +91,18 @@ export class FontOverviewNavigation extends HTMLElement {
       #font-source-location-container {
         display: grid;
         gap: 0.5em;
+      }
+
+      .view-mode-row {
+        display: flex;
+        align-items: center;
+        gap: 0.5em;
+      }
+
+      .view-mode-select {
+        font: inherit;
+        padding: 0.1em 0.3em;
+        border-radius: 0.3em;
       }
     ` + glyphSetsUIStyles
     );

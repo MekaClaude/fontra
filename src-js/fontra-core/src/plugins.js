@@ -69,7 +69,11 @@ async function fetchPluginInfo(pluginPath) {
 }
 
 export async function loadPlugins(pluginType, pluginOwner, internals) {
-  for (const { address, types } of applicationSettings.plugins) {
+  for (const { address, types, enabled } of applicationSettings.plugins) {
+    if (enabled === false) {
+      // Disabled in the plug-in manager.
+      continue;
+    }
     if (!types.includes(pluginType)) {
       continue;
     }

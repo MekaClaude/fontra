@@ -531,6 +531,40 @@ class FontService:
         infos = await self._getHandler(font).getGlyphInfos()
         return infos if isinstance(infos, dict) else {"glyphInfos": infos}
 
+    async def getGlyphNotes(
+        self, font: str, maxNotes: int = DEFAULT_MAX_GLYPHS
+    ) -> dict:
+        """Collect the review notes stored in the glyphs' custom data.
+
+        Notes live in each glyph's custom data under "fontra.glyph.note";
+        the editor's glyph note panel and the font overview's note badge
+        read and write the same key. Returns them in glyph name order,
+        bounded by maxNotes. "count" is the number of notes returned, not
+        the total number stored: "truncated" says whether more exist.
+        """
+        if maxNotes < 0:
+            raise FontServiceError("maxNotes must be 0 or greater")
+        handler = self._getHandler(font)
+        glyphMap = await handler.getGlyphMap()
+        names = sorted(glyphMap.keys())
+        notes = []
+        truncated = False
+        for glyphName in names:
+            glyph = await handler.getGlyph(glyphName)
+            note = (glyph.customData or {}).get("fontra.glyph.note") if glyph else None
+            if not note or not str(note).strip():
+                continue
+            if len(notes) >= maxNotes:
+                truncated = True
+                break
+            notes.append({"glyph": glyphName, "note": note})
+        return {
+            "font": font,
+            "count": len(notes),
+            "truncated": truncated,
+            "notes": notes,
+        }
+
     async def getSources(self, font: str) -> dict:
         """Font-level sources (masters)."""
         sources = await self._getHandler(font).getSources()
