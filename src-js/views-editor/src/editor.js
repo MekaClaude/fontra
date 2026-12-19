@@ -96,7 +96,7 @@ import "@fontra/web-components/inline-svg.js";
 import { MenuItemDivider, showMenu } from "@fontra/web-components/menu-panel.js";
 import { dialog, dialogSetup, message, askString } from "@fontra/web-components/modal-dialog.js";
 import { registerQuickMenuAction } from "./quick-menu.js";
-import { parsePluginBasePath } from "@fontra/core/plugins.js";
+import { normalizeFontraVersion, parsePluginBasePath } from "@fontra/core/plugins.js";
 import { BrushToolAdvanced } from "./edit-tools-brush-advanced.js";
 import { CJKDesignFrame } from "./cjk-design-frame.js";
 import { CurveTrajectoryTool } from "./edit-tools-curve-trajectory.js";
@@ -396,6 +396,10 @@ export class EditorController extends ViewController {
       if (!eventIsCausedByWritingURLFragment()) {
         this.setupFromWindowLocation();
       }
+    });
+
+    applicationSettingsController.addKeyListener(["plugins"], (event) => {
+      this.onPluginsUpdated();
     });
 
     this.updateWithDelay();
@@ -947,7 +951,16 @@ export class EditorController extends ViewController {
     // specifiers themselves (they are loaded as native modules).
     const coreInternals = await import("@fontra/core/core-internals.js");
     const editorInternals = await import("./editor-internals.js");
-    const internals = { core: coreInternals, editor: editorInternals };
+    const webComponentsInternals =
+      await import("@fontra/web-components/web-components-internals.js");
+    const internals = {
+      core: coreInternals,
+      editor: editorInternals,
+      webComponents: webComponentsInternals,
+    };
+
+    const serverInfo = await fetchJSON("/serverinfo");
+    const fontraVersion = normalizeFontraVersion(serverInfo["Fontra version"]);
     const loadPlugin = async ({ address, types, enabled }) => {
       // Plug-ins can be disabled in the plug-in manager; a disabled plug-in
       // must not be fetched or executed.
@@ -979,6 +992,18 @@ export class EditorController extends ViewController {
       const entryPoint = meta["entry-points"]?.find(
         ({ type }) => type === "editor"
       );
+      if (
+        meta["minimum-fontra-version"] &&
+        fontraVersion <
+          normalizeFontraVersion(meta["minimum-fontra-version"])
+      ) {
+        console.error(
+          `Plugin "${meta.name || address}" requires Fontra ${
+            meta["minimum-fontra-version"]
+          } or up`
+        );
+        return;
+      }
       const initScript = entryPoint ? entryPoint.script : meta.init;
       const functionName = entryPoint ? entryPoint.function : meta.function;
       if (!initScript || !functionName) {
@@ -1016,6 +1041,21 @@ export class EditorController extends ViewController {
     await Promise.allSettled(
       applicationSettings.plugins.map((plugin) => loadPlugin(plugin))
     );
+  }
+
+  async onPluginsUpdated() {
+    const result = await dialog(
+      translate("plugin-manager.reload-page-dialog.title"),
+      translate("plugin-manager.reload-page-dialog.message"),
+      [
+        { title: translate("dialog.cancel"), isCancelButton: true },
+        { title: translate("dialog.okay"), isDefaultButton: true },
+      ]
+    );
+
+    if (result) {
+      location.reload();
+    }
   }
 
   async updateWithDelay() {

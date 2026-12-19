@@ -428,6 +428,10 @@ export const strings = {
   "plugin-manager.reload-hint": "Changes take effect after reloading the application.",
   "plugin-manager.add-plugin-dialog.title": "Add plugin",
   "plugin-manager.add-plugin-dialog.warning.title": "Error",
+  "plugin-manager.reload-page-dialog.message":
+    "Reloading the page is needed to see any new plugins, but this will clear the undo history.",
+  "plugin-manager.reload-page-dialog.title":
+    "The plugin configuration has changed. Reload the page?",
   "plugin-manager.title": "Fontra plugins:",
   "plugin-manager.warning.fetching-error": "An error occured when fetching the plugin.",
   "plugin-manager.warning.not-found": "Plugin not found.",

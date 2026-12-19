@@ -303,17 +303,24 @@ function synchronizeWithLocalStorage<T extends {}>(
     }
   }
 
-  function setItemOnObject<K extends keyof T & string>(key: K, value: string) {
+  function setItemOnObject<K extends keyof T & string>(
+    key: K,
+    value: string,
+    sentFromLocalStorage: boolean = false
+  ) {
     if (stringKeys[key]) {
-      controller.model[key] = value;
+      controller.setItem(key, value, { sentFromLocalStorage });
       return;
     }
+    let parsedValue: T[K];
     try {
-      controller.model[key] = JSON.parse(value);
+      parsedValue = JSON.parse(value);
     } catch (e) {
       console.warn("[observable-object] could not parse stored value for", key, e);
       // Leave the model's default in place rather than crashing startup.
+      return;
     }
+    controller.setItem(key, parsedValue, { sentFromLocalStorage });
   }
 
   function setItemOnStorage<K extends keyof T & string>(key: K, value: T[K]) {
@@ -327,12 +334,14 @@ function synchronizeWithLocalStorage<T extends {}>(
 
   controller.addListener((event) => {
     if (event.key in mapKeyToStorage) {
-      // @ts-ignore
-      //
-      // TypeScript isn't smart enough to figure out that the above check
-      // of presence of the key in `mapKeyToStorage` implies that it is
-      // necessarily a string and a keyof T.
-      setItemOnStorage(event.key, event.newValue);
+      if (!event.senderInfo?.sentFromLocalStorage) {
+        // @ts-ignore
+        //
+        // TypeScript isn't smart enough to figure out that the above check
+        // of presence of the key in `mapKeyToStorage` implies that it is
+        // necessarily a string and a keyof T.
+        setItemOnStorage(event.key, event.newValue);
+      }
     }
   });
 
@@ -347,7 +356,7 @@ function synchronizeWithLocalStorage<T extends {}>(
       // Get the new value from localStorage itself rather than from event.newValue,
       // as we can receive stale newEvent values if a value changes somewhat rapidly.
       // This in turn causes a nasty feedback loop (in Firefox only it seems)
-      setItemOnObject(mapKeyToObject[event.key], localStorage.getItem(event.key));
+      setItemOnObject(mapKeyToObject[event.key], localStorage.getItem(event.key), true);
     }
   };
   window.addEventListener("storage", controller._storageListener);

@@ -68,7 +68,7 @@ export const strings = {
   "action.reverse-contour": "Invertir dirección del contorno",
   "action.select-all": "Seleccionar todo",
   "action.select-none": "Deseleccionar",
-  "action.set-contour-start": "Establecer punto de inicio",
+  "action.set-contour-start": "Establecer nodo de inicio",
   "action.toggle-quickmenu": "Quick Menu",
   "action.undo": "Deshacer",
   "action.unlock-background-images": "Desbloquear imágenes de fondo",
@@ -365,6 +365,10 @@ export const strings = {
   "plugin-manager.add-plugin-dialog.label.path": "Ruta del plugin:",
   "plugin-manager.add-plugin-dialog.title": "Agregar plugin",
   "plugin-manager.add-plugin-dialog.warning.title": "Error",
+  "plugin-manager.reload-page-dialog.message":
+    "Reloading the page is needed to see any new plugins, but this will clear the undo history.",
+  "plugin-manager.reload-page-dialog.title":
+    "The plugin configuration has changed. Reload the page?",
   "plugin-manager.title": "Plugins de Fontra:",
   "plugin-manager.warning.fetching-error": "Ocurrió un error al obtener el plugin.",
   "plugin-manager.warning.not-found": "Plugin no encontrado.",

@@ -39,6 +39,9 @@ export class InlineSVG extends HTMLElement {
       return;
     }
     const svgData = await cachedSVGData(svgSRC);
+    if (!svgData) {
+      return;
+    }
     const svgElement = htmlToElement(svgData);
     if (!svgElement || typeof svgElement.removeAttribute !== "function") {
       console.warn(`Could not parse SVG from ${svgSRC}`);
@@ -57,7 +60,7 @@ async function cachedSVGData(svgSRC) {
   let svgData = svgDataCache.get(svgSRC);
   if (!svgData) {
     const response = await fetch(svgSRC);
-    svgData = await response.text();
+    svgData = response.status != 200 ? null : await response.text();
     svgDataCache.set(svgSRC, svgData);
   }
   return svgData;

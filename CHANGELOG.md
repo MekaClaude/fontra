@@ -1,6 +1,16 @@
 # Changelog for Fontra
 
-## 2026-11-?? [version 2026.11.0]
+## 2026-12-?? [version 2026.12.1]
+
+### New features
+
+### Improvements
+
+- [editor] Ask the user to reload the page after a change in plugin configuration. [PR 2865](https://github.com/fontra/fontra/pull/2865)
+
+### Fixes
+
+## 2026-12-18 [version 2026.12.0]
 
 ### New features
 
@@ -12,6 +22,7 @@
 
 ### Improvements
 
+- [plugins] Miscellaneous improvements for plugins: expose more core internals; expose web components; allow plugins to specify a minimum Fontra version. [PR 2864](https://github.com/fontra/fontra/pull/2864)
 - [fontra pak/windows/linux] Raise existing instance when launched without arguments. Contributed by Adrien Alais. [fontra-pak PR 337](https://github.com/fontra/fontra-pak/pull/337)
 - [fontra pak] Make manually checking for updates non-blocking. Contributed by Adrien Alais. [fontra-pak PR 334](https://github.com/fontra/fontra-pak/pull/334)
 - [fontra pak] Handle reporting unsupported file types more consistently. Contributed by Adrien Alais. [fontra-pak PR 333](https://github.com/fontra/fontra-pak/pull/333)
@@ -29,6 +40,9 @@
 
 ### Fixes
 
+- [persistent settings] Prevent localStorage event feedback loop. [PR 2862](https://github.com/fontra/fontra/pull/2862)
+- [shaping] Fix an incompatibility with Fontra's mark-to-ligature emulation: attach marks to a ligature without numbered anchors as to a base. Contributed by Santhosh Thottingal. [PR 2861](https://github.com/fontra/fontra/pull/2861)
+- [fontra pak/windows] Fix visual glitch when the user changes the OS light/dark settings. Contributed by Adrien Alais. [fontra-pak PR 338](https://github.com/fontra/fontra-pak/pull/338)
 - [fontra pak] Check for open projects when quitting via Quit action. Contributed by Adrien Alais. [fontra-pak PR 332](https://github.com/fontra/fontra-pak/pull/332)
 - [fontra pak/linux] Fix a bundling issue on Linux, preventing a crash in some environments. Contributed by Tarik Rokhsane. [fontra-pak PR 323](https://github.com/fontra/fontra-pak/pull/323)
 - [fontra pak] Don't show download menu when running as flatpak. Contributed by Adrien Alais. [fontra-pak PR 328](https://github.com/fontra/fontra-pak/pull/328)
