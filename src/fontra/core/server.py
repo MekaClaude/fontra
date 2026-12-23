@@ -73,6 +73,7 @@ class FontraServer:
         routes.append(web.get("/projectlist", self.projectListHandler))
         routes.append(web.get("/serverinfo", self.serverInfoHandler))
         routes.append(web.get("/bundledplugins", self.bundledPluginsHandler))
+        routes.append(web.get("/plugininfo", self.pluginInfoHandler))
         routes.append(web.post("/api/{function:.*}", self.webAPIHandler))
 
         # Deduplicate entry points to avoid duplicate route registration
@@ -307,11 +308,43 @@ class FontraServer:
             ),
             "Project manager": self.projectManager.__class__.__name__,
         }
+
+        filesystemBackends = "\n".join(
+            f".{ep.name} ({ep.value})"
+            for ep in sorted(entry_points(group="fontra.filesystem.backends"))
+        )
+        if filesystemBackends:
+            serverInfo["Filesystem backends"] = filesystemBackends
+
         extensions = sorted(getattr(self.projectManager, "extensions", ()))
         if extensions:
             serverInfo["Supported file extensions"] = ", ".join(extensions)
+
         return web.Response(
             text=json.dumps(serverInfo), content_type="application/json"
+        )
+
+    async def pluginInfoHandler(self, request: web.Request) -> web.Response:
+        plugins = []
+
+        if self.pluginsDirectory is not None:
+            pluginsDirectory = self.pluginsDirectory.resolve()
+            for p in pluginsDirectory.glob("*/plugin.json"):
+                pluginDirName = p.parent.parts[-1]
+                try:
+                    pluginInfo = json.loads(p.read_text(encoding="utf-8"))
+                except json.JSONDecodeError as e:
+                    logger.error(
+                        f"error while reading plugin info for {pluginDirName}: {e!r}",
+                    )
+                    continue
+
+                plugins.append(
+                    {"address": f"/plugins/{pluginDirName}", "info": pluginInfo}
+                )
+
+        return web.Response(
+            text=json.dumps({"plugins": plugins}), content_type="application/json"
         )
 
     async def webAPIHandler(self, request: web.Request) -> web.Response:

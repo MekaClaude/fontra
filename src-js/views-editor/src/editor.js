@@ -112,7 +112,7 @@ import { registerBrushVisualizationLayers } from "./brush-tool-base.js";
 import {
   SceneController,
   numQuadraticOffCurvePointsOptions,
-  persistentSceneSettingsKeys,
+  persistentSceneSettingsKeysSet,
 } from "./scene-controller.js";
 import { MIN_SIDEBAR_WIDTH, Sidebar } from "./sidebar.js";
 import {
@@ -240,17 +240,16 @@ export class EditorController extends ViewController {
     this.sceneSettings = this.sceneSettingsController.model;
     this.sceneModel = this.sceneController.sceneModel;
 
-    this.sceneSettingsController.addKeyListener(
-      [...persistentSceneSettingsKeys, "glyphLocation"],
-      (event) => {
-        if (
-          !event.senderInfoStack?.find((senderInfo) => senderInfo.senderID === this) &&
-          !event.senderInfo?.adjustViewBox
-        ) {
-          this.updateWindowLocation?.(); // scheduled with delay
-        }
+    this.sceneSettingsController.addListener((event) => {
+      if (
+        (persistentSceneSettingsKeysSet.has(event.key) ||
+          event.key === "glyphLocation") &&
+        !event.senderInfoStack?.find((senderInfo) => senderInfo.senderID === this) &&
+        !event.senderInfo?.adjustViewBox
+      ) {
+        this.updateWindowLocation(); // scheduled with delay
       }
-    );
+    });
 
     this.cjkDesignFrame = new CJKDesignFrame(this);
 

@@ -55,6 +55,7 @@ import {
   assert,
   commandKeyProperty,
   consolidateCalls,
+  deepCopyObject,
   enumerate,
   getCharFromCodePoint,
   glyphMapToItemList,
@@ -125,6 +126,7 @@ export class SceneController {
     this.selectedTool = undefined;
     this._currentGlyphChangeListeners = [];
     this.contextMenuState = {};
+    this._lastViewInfo = undefined;
 
     this.shaperController = new ShaperController(
       fontController,
@@ -379,10 +381,12 @@ export class SceneController {
   }
 
   async updateSceneSettingsFromViewInfo(viewInfo) {
+    this._lastViewInfo = viewInfo;
     const defaultSettings = getSceneSettingsDefaults();
+    const settingsInfo = [...persistentSceneSettings]; // make a copy so we don't get surprised by mutations
     const sceneSettings = this.sceneSettings;
 
-    for (let { key, infoKey, waitKeyBefore, waitKeyAfter } of persistentSceneSettings) {
+    for (let { key, infoKey, waitKeyBefore, waitKeyAfter } of settingsInfo) {
       if (!infoKey) {
         infoKey = key;
       }
@@ -1784,6 +1788,16 @@ export class SceneController {
     }
     return staticGlyphControllers;
   }
+
+  addCustomPersistentSettingsKey(key, defaultValue = null) {
+    customSceneSettingsDefaults[key] = defaultValue;
+    persistentSceneSettings.push({ key });
+    persistentSceneSettingsKeysSet.add(key);
+
+    if (this.sceneSettings[key] === undefined) {
+      this.sceneSettings[key] = this._lastViewInfo?.[key] ?? defaultValue;
+    }
+  }
 }
 
 class PathConnectDetector {
@@ -1865,12 +1879,15 @@ const persistentSceneSettings = [
   { key: "myGlyphSetSelection" },
 ];
 
-export const persistentSceneSettingsKeys = persistentSceneSettings.map(
-  ({ key }) => key
+export const persistentSceneSettingsKeysSet = new Set(
+  persistentSceneSettings.map(({ key }) => key)
 );
+
+const customSceneSettingsDefaults = {};
 
 function getSceneSettingsDefaults() {
   return {
+    ...deepCopyObject(customSceneSettingsDefaults),
     text: "",
     align: "center",
     textSize: 0, // dynamic: derives from viewBox, sets viewBox
