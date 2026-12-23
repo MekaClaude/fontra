@@ -1,0 +1,303 @@
+// Sidebar panel for the Control Grid plugin: spacing, offset, major lines
+// and per-glyph activation.
+//
+// Plugins load via a native dynamic import, so `@fontra/...` specifiers
+// cannot be resolved. `Panel` (a thin `SimpleElement` subclass) is inlined
+// here, and the DOM helpers come from the shared _shared/dom.js module,
+// mirroring the sketch-layer plugin.
+
+import { el } from "../_shared/dom.js";
+import {
+  clearGlyphStates,
+  glyphEnabled,
+  resetSettings,
+  setGlyphEnabled,
+  state,
+} from "./grid-store.js";
+
+class SimpleElement extends HTMLElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: "open" });
+    this._appendStyleLink("/css/shared.css");
+    if (this.constructor.styles) {
+      this._appendStyle(this.constructor.styles);
+    }
+  }
+
+  _appendStyle(cssText) {
+    const style = document.createElement("style");
+    style.textContent = cssText;
+    this.shadowRoot.appendChild(style);
+  }
+
+  _appendStyleLink(href) {
+    const link = document.createElement("link");
+    link.rel = "stylesheet";
+    link.href = href;
+    this.shadowRoot.appendChild(link);
+  }
+}
+
+class Panel extends SimpleElement {
+  constructor(plugin) {
+    super();
+    this.plugin = plugin;
+    this.editorController = plugin.editor;
+    this.fontController = plugin.editor.fontController;
+    this.contentElement = this.getContentElement();
+    this.shadowRoot.appendChild(this.contentElement);
+  }
+
+  getContentElement() {}
+
+  async toggle(on, focus) {}
+}
+
+const div = (attrs, ...children) => el("div", attrs, children);
+const label = (attrs, ...children) => el("label", attrs, children);
+const input = (attrs) => el("input", attrs);
+const button = (attrs, ...children) => el("button", attrs, children);
+
+export default class ControlGridPanel extends Panel {
+  identifier = "control-grid-plugin";
+  name = "Control Grid";
+  inlineSVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round"><path d="M24 24h208v208H24zM24 96h208M24 160h208M96 24v208M160 24v208"/></svg>`;
+
+  static styles = `
+    #control-grid-panel { padding: 12px; display: flex; flex-direction: column; gap: 12px; }
+    .cg-section { display: flex; flex-direction: column; gap: 6px; }
+    .cg-section-title {
+      font-size: 11px; font-weight: 500; text-transform: uppercase;
+      letter-spacing: .05em; color: var(--ui-element-foreground-color);
+      opacity: .55; padding-bottom: 2px;
+      border-bottom: 0.5px solid var(--ui-element-background-color);
+    }
+    .cg-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .cg-label { font-size: 12px; color: var(--ui-element-foreground-color); }
+    .cg-hint { font-size: 11px; opacity: .55; line-height: 1.5; }
+    .cg-status { font-size: 11px; opacity: .6; }
+    .cg-button {
+      background-color: var(--ui-element-background-color);
+      color: var(--ui-element-foreground-color);
+      border: 1px solid var(--border-color, #8888);
+      border-radius: 6px;
+      padding: 3px 10px;
+      font-size: 12px;
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .cg-button:hover { border-color: var(--ui-element-foreground-color); }
+    .cg-color {
+      width: 44px;
+      height: 22px;
+      padding: 0;
+      border: 1px solid var(--border-color, #8888);
+      border-radius: 4px;
+      background: none;
+      cursor: pointer;
+    }
+    .cg-number {
+      width: 72px;
+      background-color: var(--ui-element-background-color);
+      color: var(--ui-element-foreground-color);
+      border: 1px solid var(--border-color, #8888);
+      border-radius: 4px;
+      padding: 2px 6px;
+      font-family: inherit;
+      font-size: 12px;
+    }
+  `;
+
+  getContentElement() {
+    this._inputs = {};
+
+    this._status = div({ class: "cg-status" });
+
+    this._glyphCheckbox = input({ type: "checkbox" });
+    this._glyphCheckbox.addEventListener("change", () => {
+      const glyphName = this.selectedGlyphName;
+      if (!glyphName) {
+        return;
+      }
+      setGlyphEnabled(glyphName, this._glyphCheckbox.checked);
+      this.plugin.changed();
+    });
+
+    const showAllButton = button(
+      { class: "cg-button", type: "button" },
+      "Show on all glyphs"
+    );
+    showAllButton.addEventListener("click", () => {
+      clearGlyphStates();
+      this.plugin.changed();
+    });
+
+    const resetButton = button(
+      { class: "cg-button", type: "button" },
+      "Reset settings"
+    );
+    resetButton.addEventListener("click", () => {
+      resetSettings();
+      this.refreshInputs();
+      this.plugin.changed();
+    });
+
+    this.editorController.sceneController?.sceneSettingsController?.addKeyListener(
+      "selectedGlyphName",
+      () => this.refreshStatus()
+    );
+
+    const letterBoxCheckbox = this._checkbox("letterBox");
+    letterBoxCheckbox.addEventListener("change", () =>
+      this._updateModeVisibility()
+    );
+
+    // Canvas-mode spacing, hidden while the letter box is on.
+    this._spacingRows = [
+      this._row("Column spacing", this._numberInput("columnSpacing", { min: 1 })),
+      this._row("Row spacing", this._numberInput("rowSpacing", { min: 1 })),
+    ];
+    this._updateModeVisibility();
+
+    this.refreshStatus();
+
+    return div({ id: "control-grid-panel" }, [
+      this._section("Grid", [
+        this._row("Columns", this._checkbox("showColumns")),
+        this._row("Column lines", this._numberInput("columnLines", { min: 2 })),
+        this._row("Rows", this._checkbox("showRows")),
+        this._row("Row lines", this._numberInput("rowLines", { min: 2 })),
+        this._row("Major line every", this._numberInput("majorEvery", { min: 0 })),
+        this._row("Letter box", letterBoxCheckbox),
+        this._row("Padding", this._numberInput("padding", { min: 0 })),
+        this._row("Snap to metrics", this._checkbox("snap")),
+        ...this._spacingRows,
+      ]),
+      this._section("Colors", [
+        this._row("Grid box", this._colorInput("boxColor")),
+        this._row("Columns", this._colorInput("columnColor")),
+        this._row("Rows", this._colorInput("rowColor")),
+        this._row("Major lines", this._colorInput("majorColor")),
+      ]),
+      this._section("Origin offset", [
+        this._row("X", this._numberInput("offsetX", { min: -1000000 })),
+        this._row("Y", this._numberInput("offsetY", { min: -1000000 })),
+      ]),
+      this._section("This glyph", [
+        this._status,
+        this._row("Show grid", this._glyphCheckbox),
+        showAllButton,
+      ]),
+      this._section("Reset", [resetButton]),
+      div(
+        { class: "cg-hint" },
+        "Ctrl+Shift+G toggles the grid on the selected glyph."
+      ),
+    ]);
+  }
+
+  get selectedGlyphName() {
+    return this.editorController.sceneController?.sceneSettings?.selectedGlyphName;
+  }
+
+  refreshStatus() {
+    const glyphName = this.selectedGlyphName;
+    const enabled = glyphName ? glyphEnabled(glyphName) : false;
+    this._status.textContent = glyphName
+      ? `${glyphName}: grid ${enabled ? "shown" : "hidden"}`
+      : "No glyph selected";
+    this._glyphCheckbox.disabled = !glyphName;
+    this._glyphCheckbox.checked = enabled;
+  }
+
+  refreshInputs() {
+    for (const [key, element] of Object.entries(this._inputs)) {
+      if (element.type === "checkbox") {
+        element.checked = state.settings[key];
+      } else {
+        element.value = String(state.settings[key]);
+      }
+    }
+    this._updateModeVisibility();
+    this.refreshStatus();
+  }
+
+  // The canvas-mode spacing rows only make sense when the letter box is off.
+  _updateModeVisibility() {
+    if (!this._spacingRows) {
+      return;
+    }
+    const display = state.settings.letterBox ? "none" : "";
+    for (const row of this._spacingRows) {
+      row.style.display = display;
+    }
+  }
+
+  async toggle(on, focus) {
+    if (on) {
+      this.refreshInputs();
+    }
+  }
+
+  _numberInput(key, { min = 0, step = 1 } = {}) {
+    const numberInput = input({
+      class: "cg-number",
+      type: "number",
+      min: String(min),
+      step: String(step),
+      value: String(state.settings[key]),
+    });
+    numberInput.addEventListener("change", () => {
+      const value = parseFloat(numberInput.value);
+      if (!Number.isFinite(value) || value < min) {
+        numberInput.value = String(state.settings[key]);
+        return;
+      }
+      state.settings[key] = value;
+      this.plugin.changed();
+    });
+    this._inputs[key] = numberInput;
+    return numberInput;
+  }
+
+  _colorInput(key) {
+    const colorInput = input({
+      class: "cg-color",
+      type: "color",
+      value: state.settings[key],
+    });
+    colorInput.addEventListener("input", () => {
+      state.settings[key] = colorInput.value;
+      this.plugin.changed();
+    });
+    this._inputs[key] = colorInput;
+    return colorInput;
+  }
+
+  _checkbox(key) {
+    const checkbox = input({ type: "checkbox", checked: state.settings[key] });
+    checkbox.addEventListener("change", () => {
+      state.settings[key] = checkbox.checked;
+      this.plugin.changed();
+    });
+    this._inputs[key] = checkbox;
+    return checkbox;
+  }
+
+  _row(labelText, control) {
+    return div({ class: "cg-row" }, [
+      label({ class: "cg-label" }, labelText),
+      control,
+    ]);
+  }
+
+  _section(title, children) {
+    return div({ class: "cg-section" }, [
+      div({ class: "cg-section-title" }, title),
+      ...children,
+    ]);
+  }
+}
+
+customElements.define("panel-control-grid-plugin", ControlGridPanel);

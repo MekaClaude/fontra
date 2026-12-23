@@ -1,0 +1,10 @@
+{
+  "name": "Control Grid",
+  "identifier": "com.fontra.plugins.control-grid",
+  "version": "1.0.0",
+  "description": "Logo-style control grid over the glyph being edited: editable column and row spacing, offset, major lines, and per-glyph activation.",
+  "author": "Fontra Community",
+  "license": "MIT",
+  "init": "start.js",
+  "function": "registerPlugin"
+}
