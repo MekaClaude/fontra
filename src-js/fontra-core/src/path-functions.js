@@ -36,10 +36,10 @@ export function insertPoint(path, intersection, ...additionalSameSegmentIntersec
     ),
   ];
 
-  ts.sort((a, b) => {
-    assert(a >= b, "segments must be sorted by t");
-    return 1;
-  });
+  assert(
+    ts.every((t, index) => index === 0 || ts[index - 1] <= t),
+    "segments must be sorted by t"
+  );
 
   const numPointsPath = path.numPoints;
   let numPointsInserted = 0;

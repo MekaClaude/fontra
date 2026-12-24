@@ -9,6 +9,7 @@ import { insertPoint } from "./path-functions.js";
 
 const EPSILON = 1e-9;
 const ROOT_EPSILON = 1e-4;
+const BOUNDARY_TOLERANCE = 0.5; // font units
 
 function dist(a, b) {
   return Math.hypot(a.x - b.x, a.y - b.y);
@@ -187,27 +188,12 @@ export function addExtremesToPath(path, tolerance = 1) {
         t: item.t,
         segment,
       }))
-      .sort((a, b) => b.t - a.t)
-      .filter((item, index, arr) => index === 0 || arr[index - 1].t - item.t > 1e-7);
+      .sort((a, b) => a.t - b.t)
+      .filter((item, index, arr) => index === 0 || item.t - arr[index - 1].t > 1e-7);
     insertPoint(path, intersections[0], ...intersections.slice(1));
     added += intersections.length;
   }
   return added;
-}
-
-function onCurvePointsOfContour(path, contourIndex) {
-  const points = [];
-  for (let pointIndex = 0; pointIndex < path.numPoints; pointIndex++) {
-    const [ci] = path.getContourAndPointIndex(pointIndex);
-    if (ci !== contourIndex) {
-      continue;
-    }
-    const point = path.getPoint(pointIndex);
-    if (!point.type) {
-      points.push(point);
-    }
-  }
-  return points;
 }
 
 function signedArea(points) {
@@ -235,12 +221,129 @@ function pointInPolygon(point, polygon) {
   return inside;
 }
 
+const CURVE_FLATTEN_STEPS = 8;
+
+// Approximate a contour with a closed polygon that follows its curves, so that
+// a contour with few (or no) on-curve points still has a usable shape.
+function flattenContour(path, contourIndex) {
+  const polygon = [];
+  for (const { type, points } of path.iterContourDecomposedSegments(contourIndex)) {
+    if (!polygon.length) {
+      polygon.push({ x: points[0].x, y: points[0].y });
+    }
+    if (type === "cubic" || type === "quad") {
+      for (let step = 1; step < CURVE_FLATTEN_STEPS; step++) {
+        polygon.push(pointOnSegment(points, type, step / CURVE_FLATTEN_STEPS));
+      }
+    }
+    const lastPoint = points.at(-1);
+    polygon.push({ x: lastPoint.x, y: lastPoint.y });
+  }
+  if (polygon.length > 1 && dist(polygon[0], polygon.at(-1)) < EPSILON) {
+    polygon.pop();
+  }
+  return polygon;
+}
+
+// Positive when c is to the left of the line a-b, negative when it is to the
+// right, and zero when it is on the line.
+function sideOfLine(a, b, c) {
+  const cross = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+  const length = dist(a, b);
+  return length < EPSILON || Math.abs(cross) / length < BOUNDARY_TOLERANCE
+    ? 0
+    : Math.sign(cross);
+}
+
+function isOnPolygonBoundary(point, polygon) {
+  return polygon.some((a, i) => {
+    const b = polygon[(i + 1) % polygon.length];
+    if (
+      point.x < Math.min(a.x, b.x) - BOUNDARY_TOLERANCE ||
+      point.x > Math.max(a.x, b.x) + BOUNDARY_TOLERANCE ||
+      point.y < Math.min(a.y, b.y) - BOUNDARY_TOLERANCE ||
+      point.y > Math.max(a.y, b.y) + BOUNDARY_TOLERANCE
+    ) {
+      return false;
+    }
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const lengthSquared = dx * dx + dy * dy;
+    const t = lengthSquared
+      ? Math.max(
+          0,
+          Math.min(1, ((point.x - a.x) * dx + (point.y - a.y) * dy) / lengthSquared)
+        )
+      : 0;
+    return dist(point, { x: a.x + t * dx, y: a.y + t * dy }) < BOUNDARY_TOLERANCE;
+  });
+}
+
+function polygonsCross(polygonA, polygonB) {
+  return polygonA.some((a1, i) => {
+    const a2 = polygonA[(i + 1) % polygonA.length];
+    const xMin = Math.min(a1.x, a2.x);
+    const yMin = Math.min(a1.y, a2.y);
+    const xMax = Math.max(a1.x, a2.x);
+    const yMax = Math.max(a1.y, a2.y);
+    return polygonB.some((b1, j) => {
+      const b2 = polygonB[j + 1 < polygonB.length ? j + 1 : 0];
+      // Most edges are far apart: rule these out cheaply, as the outline checks
+      // also run while drawing.
+      if (
+        (b1.x < xMin && b2.x < xMin) ||
+        (b1.x > xMax && b2.x > xMax) ||
+        (b1.y < yMin && b2.y < yMin) ||
+        (b1.y > yMax && b2.y > yMax)
+      ) {
+        return false;
+      }
+      return (
+        sideOfLine(a1, a2, b1) * sideOfLine(a1, a2, b2) < 0 &&
+        sideOfLine(b1, b2, a1) * sideOfLine(b1, b2, a2) < 0
+      );
+    });
+  });
+}
+
+// Whether `inner` lies entirely inside `outer`. Contours that merely overlap,
+// such as a stem running into a bowl, are not nested. Touching is allowed.
+function isNestedInside(inner, outer) {
+  if (
+    Math.abs(outer.area) <= Math.abs(inner.area) ||
+    inner.bounds.xMin < outer.bounds.xMin - BOUNDARY_TOLERANCE ||
+    inner.bounds.yMin < outer.bounds.yMin - BOUNDARY_TOLERANCE ||
+    inner.bounds.xMax > outer.bounds.xMax + BOUNDARY_TOLERANCE ||
+    inner.bounds.yMax > outer.bounds.yMax + BOUNDARY_TOLERANCE ||
+    polygonsCross(inner.points, outer.points)
+  ) {
+    return false;
+  }
+  // Also probe the middle of each edge: every corner of `inner` may touch the
+  // boundary of `outer`.
+  const probes = inner.points.flatMap((a, i) => {
+    const b = inner.points[(i + 1) % inner.points.length];
+    return [a, { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }];
+  });
+  let numInside = 0;
+  for (const probe of probes) {
+    if (isOnPolygonBoundary(probe, outer.points)) {
+      continue;
+    }
+    if (!pointInPolygon(probe, outer.points)) {
+      return false;
+    }
+    numInside++;
+  }
+  return numInside > 0;
+}
+
 // Return contour indices whose winding direction doesn't match their nesting:
 // outer contours are expected to be clockwise, holes counter-clockwise.
 export function getBadDirectionContourIndices(path) {
   const contours = [];
   for (let contourIndex = 0; contourIndex < path.numContours; contourIndex++) {
-    const points = onCurvePointsOfContour(path, contourIndex);
+    const points = flattenContour(path, contourIndex);
     if (points.length < 3) {
       continue;
     }
@@ -248,24 +351,22 @@ export function getBadDirectionContourIndices(path) {
     if (Math.abs(area) < EPSILON) {
       continue;
     }
-    contours.push({ contourIndex, points, area });
+    const xs = points.map((point) => point.x);
+    const ys = points.map((point) => point.y);
+    const bounds = {
+      xMin: Math.min(...xs),
+      yMin: Math.min(...ys),
+      xMax: Math.max(...xs),
+      yMax: Math.max(...ys),
+    };
+    contours.push({ contourIndex, points, area, bounds });
   }
 
   const bad = [];
   for (const contour of contours) {
-    const probe = contour.points[0];
-    let depth = 0;
-    for (const other of contours) {
-      if (other.contourIndex === contour.contourIndex) {
-        continue;
-      }
-      if (
-        Math.abs(other.area) > Math.abs(contour.area) &&
-        pointInPolygon(probe, other.points)
-      ) {
-        depth++;
-      }
-    }
+    const depth = contours.filter(
+      (other) => other !== contour && isNestedInside(contour, other)
+    ).length;
     const shouldBeClockwise = depth % 2 === 0;
     const isClockwise = contour.area < 0;
     if (shouldBeClockwise !== isClockwise) {
