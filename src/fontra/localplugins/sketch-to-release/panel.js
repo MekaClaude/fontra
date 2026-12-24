@@ -18,6 +18,7 @@ import { sketchSheetSVG } from "./sheet.js";
 import { readOutlines, takeSnapshot } from "./snapshot.js";
 
 export const PANEL_ID = "sketch-to-release";
+const FEATURES_PANEL_ID = "opentype-course";
 const SCHOOL_PANEL_ID = "type-design-course";
 const REFRESH_DELAY = 600;
 
@@ -264,6 +265,7 @@ export class SketchToReleasePanel extends HTMLElement {
       export: "Export",
       sheet: "Print a sketch sheet",
       parts: "Find the key parts",
+      opentype: "Open the feature lesson",
     }[kind];
   }
 
@@ -285,6 +287,8 @@ export class SketchToReleasePanel extends HTMLElement {
       this._openSheet();
     } else if (kind === "parts") {
       this.open("parts");
+    } else if (kind === "opentype") {
+      this._openFeatureLesson(argument);
     }
     if (this.notice) this.render();
   }
@@ -353,12 +357,26 @@ export class SketchToReleasePanel extends HTMLElement {
     // draws the lesson when it has. A lesson id starts with its phase id.
     const [phaseId] = lessonId.split(".");
     school._setView?.({ kind: "lesson", phaseId, lessonId });
+    this._showPanel(SCHOOL_PANEL_ID);
+  }
+
+  /** Open a lesson of the OpenType Features plug-in, if it is there. */
+  _openFeatureLesson(lessonId) {
+    const course = document.querySelector("opentype-course-panel");
+    if (!course) {
+      this.notice = "Turn on the OpenType Features plug-in to open this lesson.";
+    } else if (!course.openLesson?.(lessonId)) {
+      this.notice = "The OpenType Features plug-in does not have this lesson.";
+    } else {
+      this._showPanel(FEATURES_PANEL_ID);
+    }
+  }
+
+  _showPanel(id) {
     // toggleSidebar() closes a panel that is already open.
-    const tab = document.querySelector(
-      `.sidebar-tab[data-sidebar-name="${SCHOOL_PANEL_ID}"]`
-    );
+    const tab = document.querySelector(`.sidebar-tab[data-sidebar-name="${id}"]`);
     if (!tab?.classList.contains("selected")) {
-      this.editorController.toggleSidebar(SCHOOL_PANEL_ID, true);
+      this.editorController.toggleSidebar(id, true);
     }
   }
 
