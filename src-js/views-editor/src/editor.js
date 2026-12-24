@@ -106,6 +106,7 @@ import { MetricsTool } from "./edit-tools-metrics.js";
 import { PenTool } from "./edit-tools-pen.js";
 import { PointerTools } from "./edit-tools-pointer.js";
 import { PowerRulerTool } from "./edit-tools-power-ruler.js";
+import { ShapeBuilderTool } from "./edit-tools-shape-builder.js";
 import { ShapeTool } from "./edit-tools-shape.js";
 import { TriangleGuardianTool } from "./edit-tools-triangle-guardian.js";
 import { registerBrushVisualizationLayers } from "./brush-tool-base.js";
@@ -1232,6 +1233,10 @@ export class EditorController extends ViewController {
       const tool = new editToolClass(this);
       tool.defaultShortCut = { baseKey: `${i}` };
       this.addEditTool(tool);
+      if (editToolClass === KnifeTool) {
+        // This tool has its own shortcut, so the number keys stay as they were
+        this.addEditTool(new ShapeBuilderTool(this));
+      }
     }
 
     this.setSelectedTool("pointer-tool");

@@ -1,6 +1,6 @@
 from types import FunctionType
 
-from . import clipboard, pathops
+from . import clipboard, pathops, shapebuilder
 from .classes import structure, unstructure
 from .path import PackedPath
 
@@ -41,3 +41,16 @@ def excludePath(pathA, pathB):
     pathA = structure(pathA, PackedPath)
     pathB = structure(pathB, PackedPath)
     return unstructure(pathops.excludePath(pathA, pathB))
+
+
+@api
+def getShapeBuilderRegions(path):
+    return unstructure(shapebuilder.getRegions(structure(path, PackedPath)))
+
+
+@api
+def applyShapeBuilder(paths, referenceLayer, regionIndices, operation):
+    paths = {name: structure(path, PackedPath) for name, path in paths.items()}
+    return unstructure(
+        shapebuilder.applyShapeBuilder(paths, referenceLayer, regionIndices, operation)
+    )

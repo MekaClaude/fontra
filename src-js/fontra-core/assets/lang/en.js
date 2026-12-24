@@ -260,6 +260,13 @@ export const strings = {
   "dialog.save": "Save",
   "dialog.yes": "Yes",
   "edit-tools-knife.undo.slice-glyph": "slice glyph",
+  "edit-tools-shape-builder.error.failed":
+    "These shapes could not be combined accurately, so nothing was changed. Moving one of the shapes by a unit usually helps.",
+  "edit-tools-shape-builder.error.incompatible-layers":
+    "The shapes overlap differently in one of the other sources you are editing, so nothing was changed. Edit the sources one at a time instead.",
+  "edit-tools-shape-builder.error.title": "Can’t build this shape",
+  "edit-tools-shape-builder.undo.erase": "erase shapes",
+  "edit-tools-shape-builder.undo.merge": "merge shapes",
   "edit-tools-brush.undo.add-stroke": "add brush stroke",
   "edit-tools-brush.undo.add-dot": "add brush dot",
   "edit-tools-brush.undo.sculpt": "sculpt with brush",
@@ -287,6 +294,7 @@ export const strings = {
   "editor.hand-tool": "Hand Tool",
   "editor.kerning-tool": "Kerning Tool",
   "editor.knife-tool": "Knife Tool",
+  "editor.shape-builder-tool": "Shape Builder Tool (drag to merge, Alt-drag to erase)",
   "editor.pen-tool": "Pen Tool",
   "editor.pen-tool-cubic": "Pen Tool (cubic)",
   "editor.pen-tool-quad": "Pen Tool (quadratic)",
