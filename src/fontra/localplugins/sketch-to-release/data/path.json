@@ -1,0 +1,792 @@
+{
+  "version": "1.0",
+  "title": "Sketch to Release",
+  "intro": "Twelve stages that take one real font from a sketch to a release. You make a tiny working font by stage four, then widen it. Finishing something small early teaches more than half-drawing an alphabet.",
+  "schoolLessons": {
+    "idea.concept": "One idea is enough",
+    "idea.collecting": "Collecting, and looking harder",
+    "idea.parameters": "The building materials",
+    "sketching.rules": "A sketch is not a drawing",
+    "sketching.explore": "Explore the design space",
+    "sketching.tools": "The tools that teach you",
+    "sketching.practice": "Practice, not pages",
+    "seeing.metrics": "The lines that hold type together",
+    "seeing.vocabulary": "The parts of a letter",
+    "lowercase.foundations": "n and o: the two foundations",
+    "vectorising.points": "Points, handles and the fewest possible points",
+    "vectorising.strokes": "Trace the stroke, not the perimeter",
+    "spacing.principle": "The rhythm of white",
+    "spacing.sidebearings": "Sidebearings and the control characters",
+    "lowercase.agbdpq": "The agbdpq group",
+    "lowercase.families": "The arch family and the rest",
+    "capitals.references": "Build the capitals from two references",
+    "capitals.tricky": "The letters that fight back",
+    "capitals.figures": "Figures and punctuation",
+    "spacing.kerning": "Kerning",
+    "proofing.what": "What a proof is for",
+    "proofing.contents": "What goes in a proof",
+    "shipping.production": "What production actually means",
+    "idea.axes": "Sources and instances",
+    "family.bold": "The bold is a test of the system",
+    "family.interpolation": "Designing for interpolation",
+    "shipping.profession": "Type design as a profession",
+    "shipping.release": "Releasing, and knowing when to stop"
+  },
+  "stages": [
+    {
+      "id": "brief",
+      "title": "Write the brief",
+      "goal": "Decide what the font is for before you draw it.",
+      "result": "Five short answers you can come back to when you are unsure.",
+      "ideas": [
+        "Most first fonts stall because every letter reopens the question of what the font is. A brief answers it once. When you cannot choose between two shapes, the one that fits the brief wins.",
+        "Size matters most. A face for signs can have tight spaces, thin joins and strong details. A face for reading needs open shapes, looser spacing and calmer details. Pick one to begin with.",
+        "Keep the first one small: one style, basic Latin, one idea. You can add a bold later, and it will be easier because the regular is finished."
+      ],
+      "steps": [
+        {
+          "text": "Look at three fonts used for the job you have in mind. Write down one thing each does well."
+        },
+        {
+          "text": "Fill in the brief below. One sentence for each line is enough."
+        },
+        {
+          "text": "Read it to somebody. If they ask \"so what is it for?\", make the second line more exact."
+        }
+      ],
+      "drill": {
+        "minutes": 10,
+        "text": "Pick a word on something near you. Describe its letters without naming a font: how wide, how heavy, how round, how the strokes end."
+      },
+      "checks": [],
+      "selfChecks": [
+        "I can say in one sentence what the font is for.",
+        "I have chosen one main size range: text, or display.",
+        "I have written down what I will leave out of the first version."
+      ],
+      "mistakes": [
+        "Starting with a whole family. Weights multiply every mistake you have not found yet.",
+        "Choosing an idea that shows in only one letter. A good idea touches at least half of the alphabet."
+      ],
+      "school": ["idea.concept", "idea.collecting", "idea.parameters"],
+      "library": [
+        "cheng-designing-type",
+        "how-to-create-typefaces",
+        "typecooker",
+        "design-with-fontforge",
+        "smeijers-counterpunch",
+        "typographica"
+      ]
+    },
+    {
+      "id": "sketch",
+      "title": "Sketch the control letters",
+      "goal": "Find the shapes on paper, where changing your mind costs nothing.",
+      "result": "One page with the eight letters of \"adhesion\", scanned or photographed.",
+      "ideas": [
+        "Eight letters hold most of the lowercase. The n gives you stems and arches, the o gives you round strokes, and a, d, h, e, s and i show how the two mix. Together they spell \"adhesion\", so you can judge them as a word.",
+        "Draw the white shapes as well as the black ones. The space inside the n and the space inside the o should feel like the same amount of air. That balance is what makes a word look even.",
+        "Sketch about as tall as your thumb. Tiny sketches hide the joins, and very large ones make you draw details nobody will see."
+      ],
+      "steps": [
+        {
+          "text": "Print a sketch sheet. Its lines come from the font you have open.",
+          "action": "sheet"
+        },
+        {
+          "text": "Fill a row with n, then a row with o. Circle the best pair."
+        },
+        {
+          "text": "Draw the other six letters to match that pair, then the whole word."
+        },
+        {
+          "text": "Lay thin paper over the word and draw it again. Improve what bothers you. Do this twice."
+        },
+        {
+          "text": "Scan it, or photograph it from straight above in even light."
+        }
+      ],
+      "drill": {
+        "minutes": 10,
+        "text": "Draw the same n six times, changing one thing each time: width, weight, contrast, the arch, the stroke ending, the join."
+      },
+      "checks": [],
+      "selfChecks": [
+        "The n and the o look equally heavy.",
+        "The word looks like one font, not eight good letters.",
+        "I have a flat, sharp image of the final sketch."
+      ],
+      "mistakes": [
+        "Polishing one letter before the others exist. Rough out all eight first.",
+        "Shading over a weak outline. If the outline is wrong, draw it again."
+      ],
+      "school": [
+        "sketching.rules",
+        "sketching.explore",
+        "sketching.tools",
+        "sketching.practice"
+      ],
+      "library": [
+        "how-to-create-typefaces",
+        "noordzij-stroke",
+        "briem-notes",
+        "typecooker",
+        "ohno-school"
+      ]
+    },
+    {
+      "id": "setup",
+      "title": "Set up the font",
+      "goal": "Put the lines in place and the sketch behind them.",
+      "result": "A font with sensible line heights and your sketch in the background.",
+      "ideas": [
+        "Every letter hangs on a few lines: the baseline, the x-height, the cap height, the ascender and the descender. Set them from your sketch now. Moving them later means redrawing.",
+        "The em is the box the font is measured in, usually 1000 units tall. Letters may go outside it, but the size people pick in a menu is the size of this box.",
+        "A sketch in the background is a guide, not a stencil. Paper is never exact. Follow the idea, and let the font's lines correct the wobble."
+      ],
+      "steps": [
+        {
+          "text": "Measure your sketch: divide the height of the n by the height of a capital, or of the d. Many text faces fall somewhere around 65 to 75 percent of the cap height."
+        },
+        {
+          "text": "Set the lines in the font's sources.",
+          "action": "fontinfo:sources-panel"
+        },
+        {
+          "text": "Open the n, then drop your image file (.png or .jpg) on the canvas.",
+          "action": "text:n"
+        },
+        {
+          "text": "Move and scale the image until its baseline and x-height sit on the font's lines."
+        },
+        {
+          "text": "Do the same for the o.",
+          "action": "text:o"
+        }
+      ],
+      "drill": {
+        "minutes": 5,
+        "text": "Type \"xH\" in three fonts you like, at the same size. Compare the x-height with the cap height and note which one reads best when small."
+      },
+      "checks": [
+        {
+          "type": "metrics",
+          "label": "Font lines"
+        },
+        {
+          "type": "image",
+          "label": "Sketch in the background",
+          "chars": "no"
+        }
+      ],
+      "selfChecks": ["The x-height comes from my sketch, not from the default."],
+      "mistakes": [
+        "Scaling every image by eye. Use the same scale for all letters, or the weights will drift.",
+        "Tracing a photograph taken at an angle. One side will lean."
+      ],
+      "school": ["seeing.metrics", "seeing.vocabulary"],
+      "library": [
+        "design-with-fontforge",
+        "glyphs-vertical-metrics",
+        "fontra-docs",
+        "fontlab-tutorials"
+      ]
+    },
+    {
+      "id": "first-letters",
+      "title": "Draw eight letters, make a tiny font",
+      "goal": "Draw the control letters cleanly and see them work as a font.",
+      "result": "A working font that can set \"adhesion\".",
+      "ideas": [
+        "Use as few points as you can. Put one at the top, bottom, left and right of each curve, with its handles straight along the horizontal or the vertical. Fewer points give smoother curves and are easier to change.",
+        "Round shapes look smaller than flat ones of the same height. Let the o go slightly past the x-height and below the baseline. This is called overshoot, and one or two percent of the letter's height is a common starting point.",
+        "Copy before you draw. The h is an n with a taller stem. The bowl of the d can start from the o. Shared parts keep the letters related, and then you adjust each one by eye.",
+        "Horizontal strokes look thicker than vertical ones. Make them a little thinner, even in a design that should look the same all round."
+      ],
+      "steps": [
+        {
+          "text": "Draw the o, then the n. Compare their weight side by side.",
+          "action": "text:nonnoo"
+        },
+        {
+          "text": "Build h from n, then i. Build d from o and the stem.",
+          "action": "text:hnidon"
+        },
+        {
+          "text": "Draw a, e and s last. They are the hardest of the eight.",
+          "action": "text:aesnoaes"
+        },
+        {
+          "text": "Set the whole word and look at it small.",
+          "action": "text:adhesion"
+        },
+        {
+          "text": "Export it now, although it has only eight letters. Install it and type with it.",
+          "action": "export"
+        }
+      ],
+      "drill": {
+        "minutes": 10,
+        "text": "Play the Bézier Game in the library, then redraw your o with exactly four points on the outside and four on the inside."
+      },
+      "checks": [
+        {
+          "type": "drawn",
+          "label": "The eight letters",
+          "chars": "adhesion"
+        },
+        {
+          "type": "closed",
+          "label": "Closed outlines",
+          "chars": "adhesion"
+        },
+        {
+          "type": "extremes",
+          "label": "Points at the extremes",
+          "chars": "adhesion"
+        },
+        {
+          "type": "overshoot",
+          "label": "Overshoot",
+          "chars": "o",
+          "line": "xHeight"
+        }
+      ],
+      "selfChecks": [
+        "Seen from across the room, no letter is darker than the rest.",
+        "I have typed a word with my own font in another program."
+      ],
+      "mistakes": [
+        "Drawing the remaining 18 letters before these eight agree. Every flaw gets copied.",
+        "Adding points to fix a lumpy curve. Take points away instead."
+      ],
+      "school": ["lowercase.foundations", "vectorising.points", "vectorising.strokes"],
+      "library": [
+        "glyphs-good-paths",
+        "bezier-game",
+        "shape-type",
+        "type-design-class",
+        "design-with-fontforge",
+        "ohno-book"
+      ]
+    },
+    {
+      "id": "spacing",
+      "title": "Space the eight letters",
+      "goal": "Give the letters an even rhythm before there are more of them.",
+      "result": "Words that look evenly grey, with no kerning at all.",
+      "ideas": [
+        "Spacing is half of the design. A plain letter with good spacing reads well. A beautiful letter with poor spacing does not.",
+        "Start with n between n's. Adjust its sides until the white between two letters balances the white inside one. Then put o between n's and tighten its sides until it sits in the same rhythm. Round sides need less space than straight ones.",
+        "Everything else copies those two. The left of h and i starts from the left of n. The round side of d and e starts from the o. Then trust your eyes over the numbers."
+      ],
+      "steps": [
+        {
+          "text": "Space the n against itself.",
+          "action": "text:nnnnnn"
+        },
+        {
+          "text": "Space the o against the n.",
+          "action": "text:nnonnoonn"
+        },
+        {
+          "text": "Place each other letter between n's and o's.",
+          "action": "text:nnannonnaonn nndnnonndonn nnennonneonn nnsnnonnsonn"
+        },
+        {
+          "text": "Read real words made from the eight letters.",
+          "action": "text:adhesion noise shade hidden season dose"
+        },
+        {
+          "text": "Turn the screen or a print upside down. Dark clumps and holes are easier to see when you cannot read."
+        }
+      ],
+      "drill": {
+        "minutes": 10,
+        "text": "Play Kern Type in the library. It trains the same eye you need here."
+      },
+      "checks": [
+        {
+          "type": "sidebearings",
+          "label": "Space on the sides",
+          "chars": "adhesion"
+        },
+        {
+          "type": "roundTighter",
+          "label": "Round against straight",
+          "straight": "n",
+          "round": "o"
+        },
+        {
+          "type": "symmetric",
+          "label": "Even sides on the o",
+          "chars": "o"
+        }
+      ],
+      "selfChecks": [
+        "In \"nnonnoonn\" no gap jumps out.",
+        "I have not used kerning to repair spacing."
+      ],
+      "mistakes": [
+        "Spacing at a huge size. Look at the size the font is meant for.",
+        "Making the gaps equal in units. The eye compares areas, not distances."
+      ],
+      "school": ["spacing.principle", "spacing.sidebearings"],
+      "library": [
+        "glyphs-spacing",
+        "tracy-letters-of-credit",
+        "kern-type",
+        "ohno-school",
+        "briem-notes",
+        "hochuli-detail"
+      ]
+    },
+    {
+      "id": "lowercase",
+      "title": "Finish the lowercase",
+      "goal": "Grow the other 18 letters from the eight you trust.",
+      "result": "A full lowercase that sets real sentences.",
+      "ideas": [
+        "Work in families. The n leads to m, u and r. The o and d lead to b, p, q and c. The diagonals v, w, x and y go together, with k and z close by. That leaves f, t, j, l and g.",
+        "A part that is copied exactly usually needs a small correction. Two arches make the m dark, so its white spaces are often a little narrower than the n's and its stems a touch thinner. A b is rarely a perfect mirror of a d.",
+        "Space each letter as soon as you draw it. A letter you have not spaced is not finished."
+      ],
+      "steps": [
+        {
+          "text": "The arches: m, u, r.",
+          "action": "text:nmunrun minimum"
+        },
+        {
+          "text": "The bowls: b, p, q, c.",
+          "action": "text:obdpqoc"
+        },
+        {
+          "text": "The diagonals: v, w, x, y, k, z.",
+          "action": "text:nvnwnxnynknzn"
+        },
+        {
+          "text": "The individuals: f, t, j, l, g.",
+          "action": "text:nfntnjnlngn"
+        },
+        {
+          "text": "Read a sentence with every letter in it.",
+          "action": "text:the quick brown fox jumps over a lazy dog"
+        }
+      ],
+      "drill": {
+        "minutes": 10,
+        "text": "Print the alphabet, cut off the bottom half and try to read the top. Letters you confuse need clearer upper halves."
+      },
+      "checks": [
+        {
+          "type": "drawn",
+          "label": "The lowercase",
+          "chars": "abcdefghijklmnopqrstuvwxyz"
+        },
+        {
+          "type": "closed",
+          "label": "Closed outlines",
+          "chars": "abcdefghijklmnopqrstuvwxyz"
+        },
+        {
+          "type": "extremes",
+          "label": "Points at the extremes",
+          "chars": "abcdefghijklmnopqrstuvwxyz"
+        },
+        {
+          "type": "sidebearings",
+          "label": "Space on the sides",
+          "chars": "abcdefghijklmnopqrstuvwxyz"
+        }
+      ],
+      "selfChecks": [
+        "The idea from my brief shows in at least half of the letters.",
+        "The m and the w are not darker than the n."
+      ],
+      "mistakes": [
+        "Giving one letter a flourish because it was fun. In a paragraph it becomes a spot.",
+        "Rotating or mirroring letters without correcting them."
+      ],
+      "school": ["lowercase.agbdpq", "lowercase.families"],
+      "library": [
+        "cheng-designing-type",
+        "ohno-book",
+        "beier-reading-letters",
+        "design-with-fontforge"
+      ]
+    },
+    {
+      "id": "capitals",
+      "title": "Capitals, figures and punctuation",
+      "goal": "Add everything an ordinary sentence needs.",
+      "result": "A font that can set an address, a price and a question.",
+      "ideas": [
+        "Start with H and O, for the same reason you started with n and o. They set the weight and the spacing of the other capitals.",
+        "Capitals have larger white spaces, so their stems usually need to be slightly heavier than the lowercase to look equal. Judge it in \"nHnOn\", not in the numbers.",
+        "Capitals are not all one width. In many classic designs E, F, L and S are narrow, and O, C, G and D are wide. Even in a modern design, making them identical looks mechanical.",
+        "Punctuation is seen more often than the letter q. Make the period strong enough to end a sentence, and let the comma grow from it."
+      ],
+      "steps": [
+        {
+          "text": "Draw H and O, and space them against each other.",
+          "action": "text:HHHOHOOHH nHnOn"
+        },
+        {
+          "text": "The straight ones: I, E, F, L, T.",
+          "action": "text:HIHEHFHLHTH"
+        },
+        {
+          "text": "The round and half-round ones: C, G, Q, D, S, B, P, R, J, U.",
+          "action": "text:OCOGOQODO HSHBHPHRHJHUH"
+        },
+        {
+          "text": "The diagonals: A, V, W, X, Y, K, M, N, Z.",
+          "action": "text:HAHVHWHXH HYHKHMHNHZH"
+        },
+        {
+          "text": "Figures and punctuation.",
+          "action": "text:0123456789 .,:;!?'\"()-"
+        },
+        {
+          "text": "Test them the way people will use them.",
+          "action": "text:Hello, 27 Quay Street! (Is it 1984?)"
+        }
+      ],
+      "drill": {
+        "minutes": 10,
+        "text": "Set \"HOHOHO\" in three fonts. Note how much narrower or wider the O is than the H in each."
+      },
+      "checks": [
+        {
+          "type": "drawn",
+          "label": "Capitals",
+          "chars": "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+        },
+        {
+          "type": "drawn",
+          "label": "Figures",
+          "chars": "0123456789"
+        },
+        {
+          "type": "drawn",
+          "label": "Punctuation",
+          "chars": ".,:;!?'\"()-"
+        },
+        {
+          "type": "roundTighter",
+          "label": "O against H",
+          "straight": "H",
+          "round": "O"
+        },
+        {
+          "type": "overshoot",
+          "label": "Overshoot",
+          "chars": "OCG",
+          "line": "capHeight"
+        }
+      ],
+      "selfChecks": [
+        "A capital at the start of a word does not look bolder than the word.",
+        "I and l, and O and 0, can be told apart where the brief needs it."
+      ],
+      "mistakes": [
+        "Enlarging a lowercase letter to make a capital. The strokes get too heavy.",
+        "Leaving figures until the last evening. Ten shapes that must work together take time."
+      ],
+      "school": ["capitals.references", "capitals.tricky", "capitals.figures"],
+      "library": [
+        "cheng-designing-type",
+        "shape-type",
+        "tracy-letters-of-credit",
+        "type-design-class"
+      ]
+    },
+    {
+      "id": "proof",
+      "title": "Proof, then kern",
+      "goal": "Find the problems on paper, fix them, then repair the few pairs that spacing cannot.",
+      "result": "A marked-up proof and a short list of kerning pairs.",
+      "ideas": [
+        "Print it. A screen flatters a font and paper does not. Mark problems with a pen, then fix them all in one session.",
+        "Look for one thing at a time: first dark spots, then spacing, then shapes. Looking for everything at once finds nothing.",
+        "Kerning comes last. If a letter needs kerning against most of the alphabet, its sidebearings are wrong. Fix those first. What remains is mostly diagonals and overhangs, such as AV, To and a letter before a period."
+      ],
+      "steps": [
+        {
+          "text": "Print a paragraph at the size from your brief, and once at three times that size."
+        },
+        {
+          "text": "Mark it, fix it and print again. Repeat until you stop finding dark spots."
+        },
+        {
+          "text": "Kern the pairs that still stand out.",
+          "action": "text:AVATAR To Ty Wa Yo LT r. y, f."
+        },
+        {
+          "text": "Check that nothing collides.",
+          "action": "text:fi ff fj (j) [f] gy"
+        }
+      ],
+      "drill": {
+        "minutes": 5,
+        "text": "Look at a paragraph with your eyes almost closed. Point at the first dark spot you see. That is your next fix."
+      },
+      "checks": [
+        {
+          "type": "kerning",
+          "label": "Kerning pairs",
+          "min": 1
+        }
+      ],
+      "selfChecks": [
+        "I have printed, marked and corrected at least two proofs.",
+        "Someone else has read a page and told me where they stumbled."
+      ],
+      "mistakes": [
+        "Kerning hundreds of pairs on a first font. Better spacing makes most of them unnecessary.",
+        "Proofing only with the alphabet. Real text shows different problems."
+      ],
+      "school": ["spacing.kerning", "proofing.what", "proofing.contents"],
+      "library": [
+        "glyphs-kerning",
+        "kern-type",
+        "beier-reading-letters",
+        "typedrawers",
+        "hochuli-detail"
+      ]
+    },
+    {
+      "id": "accents",
+      "title": "Accents and languages",
+      "goal": "Let more people write their own names with your font.",
+      "result": "The accented letters for most of Western Europe.",
+      "ideas": [
+        "Draw each accent once and reuse it as a component. When you improve the acute, every letter that carries it improves too.",
+        "Anchors tell the editor where an accent sits. Put one named top on the letter and one named _top on the accent. They then meet at the same point every time.",
+        "Accents are part of the word, not decoration. They must be heavy enough to read at text size, and they need room above the capitals.",
+        "Some letters are not a letter plus an accent. The ß, æ, œ and ø need drawing, and native readers notice when they are guessed. Look at good examples first."
+      ],
+      "steps": [
+        {
+          "text": "Draw the accents: grave, acute, circumflex, tilde, dieresis, ring and cedilla."
+        },
+        {
+          "text": "Add anchors to the base letters and the accents, then build the accented letters from components."
+        },
+        {
+          "text": "Check them in real words.",
+          "action": "text:café naïve señor français über São Ångström"
+        },
+        {
+          "text": "Check that the capitals do not hit the line above.",
+          "action": "text:ÀÉÎÕÜÇÑ"
+        }
+      ],
+      "drill": {
+        "minutes": 10,
+        "text": "Find a newspaper page in a language you do not read. List the accented letters on it and compare their size with the letters below them."
+      },
+      "checks": [
+        {
+          "type": "drawn",
+          "label": "Accented lowercase",
+          "chars": "àáâãäåçèéêëìíîïñòóôõöùúûüÿ"
+        },
+        {
+          "type": "drawn",
+          "label": "Accented capitals",
+          "chars": "ÀÁÂÃÄÅÇÈÉÊËÌÍÎÏÑÒÓÔÕÖÙÚÛÜ"
+        },
+        {
+          "type": "drawn",
+          "label": "Letters of their own",
+          "chars": "ßæœøÆŒØ"
+        }
+      ],
+      "selfChecks": ["The accents are readable at the smallest size in my brief."],
+      "mistakes": [
+        "Centring every accent by numbers. Slanted accents often need a nudge.",
+        "Forgetting the dotless i. The accents on ì and í replace the dot."
+      ],
+      "school": ["shipping.production"],
+      "library": [
+        "glyphs-diacritics",
+        "fonts-and-layout",
+        "google-fonts-guide",
+        "typedrawers"
+      ]
+    },
+    {
+      "id": "weight",
+      "title": "Add a second weight",
+      "optional": true,
+      "goal": "Draw a bold and let the font make the weights in between.",
+      "result": "Two matching sources on a weight axis.",
+      "ideas": [
+        "Skip this for a first release if you like. One finished weight is a real font.",
+        "A bold is not a regular with a thicker outline. The strokes grow, the white spaces shrink, and the letters get a little wider to keep breathing.",
+        "For the weights in between to work, both drawings need the same contours, with the same points in the same order. Copy the regular and move its points. Do not redraw."
+      ],
+      "steps": [
+        {
+          "text": "Add a weight axis.",
+          "action": "fontinfo:axes-panel"
+        },
+        {
+          "text": "Add a bold source.",
+          "action": "fontinfo:sources-panel"
+        },
+        {
+          "text": "Draw the bold n and o, then the rest of the eight. Move the weight slider as you go.",
+          "action": "text:nonadhesion"
+        }
+      ],
+      "drill": {
+        "minutes": 10,
+        "text": "Compare the regular and bold e in a font you admire. Note what got thicker, what did not, and how the opening changed."
+      },
+      "checks": [
+        {
+          "type": "sources",
+          "label": "Two sources",
+          "min": 2
+        },
+        {
+          "type": "compatible",
+          "label": "Matching outlines",
+          "chars": "adhesion"
+        }
+      ],
+      "selfChecks": ["The middle weight looks drawn, not melted."],
+      "mistakes": [
+        "Adding a bold before the regular is spaced. You will do the work twice.",
+        "Filling the small spaces of a, e and s. Thin the strokes there instead."
+      ],
+      "school": ["idea.axes", "family.bold", "family.interpolation"],
+      "library": [
+        "glyphs-variable-font",
+        "glyphs-masters",
+        "superpolator",
+        "cheng-designing-type"
+      ]
+    },
+    {
+      "id": "finish",
+      "title": "Name it and prepare the files",
+      "goal": "Fill in what computers and buyers read before they see a letter.",
+      "result": "A font with a checked name, a credit, a licence and stable line spacing.",
+      "ideas": [
+        "Search for the name before you fall for it. Look in font shops, search engines and trademark registers. A clash after release is slow and costly to undo.",
+        "The licence is a decision, not a formality. The SIL Open Font License lets anyone use, change and share the font. A commercial licence says who may use it, and where. Choose before you publish, because you cannot take back the rights you have already given.",
+        "Line spacing is stored in the font in more than one place, and programs disagree about which to read. Set the values on purpose, keep them the same in every style, and leave them alone after release. Changing them moves the text in people's documents.",
+        "OpenType features come last. Kerning and accent placement matter to every user. Ligatures and alternates are worth adding when the design needs them."
+      ],
+      "steps": [
+        {
+          "text": "Fill in the family name, designer, copyright and licence.",
+          "action": "fontinfo:font-info-panel"
+        },
+        {
+          "text": "Add a word space, and check it between words. It is usually a little narrower than the n.",
+          "action": "text:one two three four"
+        },
+        {
+          "text": "Add features only if the design needs them.",
+          "action": "fontinfo:opentype-feature-code-panel"
+        }
+      ],
+      "drill": {
+        "minutes": 10,
+        "text": "Read the licence of a font you use every day. Write down one thing it allows and one it does not."
+      },
+      "checks": [
+        {
+          "type": "info",
+          "label": "Names and credit",
+          "fields": {
+            "familyName": "family name",
+            "designer": "designer",
+            "copyright": "copyright"
+          }
+        },
+        {
+          "type": "info",
+          "label": "Licence",
+          "fields": {
+            "licenseDescription": "licence description"
+          }
+        }
+      ],
+      "selfChecks": [
+        "I have searched for the name and found no font that uses it.",
+        "I know what the licence allows, and I own or may use everything in the font.",
+        "Space and non-breaking space exist and have the same width."
+      ],
+      "mistakes": [
+        "Using a reserved or trademarked name as a tribute.",
+        "Building on outlines from another font without checking that its licence allows it."
+      ],
+      "school": ["shipping.production", "shipping.profession"],
+      "library": [
+        "ofl",
+        "google-fonts-guide",
+        "google-fonts-metrics",
+        "glyphs-features",
+        "opentype-spec"
+      ]
+    },
+    {
+      "id": "release",
+      "title": "Test and release",
+      "goal": "Put it in front of real people, and call it finished.",
+      "result": "Version 1.0 in someone else's hands.",
+      "ideas": [
+        "Test the exported file, not the drawing. Some problems only appear after export: overlaps, wrong names, missing accents, odd line spacing.",
+        "Font Bakery is a free tool that runs a long list of checks on a finished font file. Read each failure, fix what applies and write down why you skip the rest.",
+        "A release is a file, a specimen, a licence and a way to reach you. The specimen should show the font doing the job in your brief.",
+        "Version 1.0 is not perfect, it is dependable. Collect what you learn and put it in 1.1."
+      ],
+      "steps": [
+        {
+          "text": "Export the font.",
+          "action": "export"
+        },
+        {
+          "text": "Install it. Try it in a word processor, a design program and a web page, on more than one system if you can."
+        },
+        {
+          "text": "Run Font Bakery on the exported file and work through the failures."
+        },
+        {
+          "text": "Give it to three people for a real job and watch where they struggle."
+        },
+        {
+          "text": "Make a one-page specimen, put the licence text next to the font file, and publish."
+        }
+      ],
+      "drill": {
+        "minutes": 5,
+        "text": "Write the two sentences that will sit beside the download button. Say who it is for and what it is good at."
+      },
+      "checks": [],
+      "selfChecks": [
+        "The exported font installs, and the right name appears in the menu.",
+        "Bold, accents and kerning work in a program other than this one, or I have left them out on purpose.",
+        "The licence is in the download.",
+        "It is published, or it has been given to its first user."
+      ],
+      "mistakes": [
+        "Waiting until it is perfect. The next font will be better because this one was finished.",
+        "Replacing the file quietly after release. Raise the version number and say what changed."
+      ],
+      "school": ["shipping.release", "shipping.profession"],
+      "library": [
+        "font-bakery",
+        "google-fonts-guide",
+        "ofl",
+        "typedrawers",
+        "type-programmes-list"
+      ]
+    }
+  ]
+}
