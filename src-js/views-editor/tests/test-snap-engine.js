@@ -4,6 +4,7 @@ import {
   buildSnapTargets,
   getHandleAnchorIndex,
   getMovingPoints,
+  hasCurvePoint,
   isSlidingHandle,
   snapDelta,
 } from "../src/snap-engine.js";
@@ -56,6 +57,13 @@ describe("snap-engine", () => {
     expect(at(220, 418).delta).to.deep.equal({ x: 2, y: 2 });
     expect(at(220, 418).y.target.label).to.equal("bar");
     expect(at(452, 1000).x.target.kind).to.equal("grid");
+  });
+
+  it("offers overshoot to round shapes only", () => {
+    const t = targets({ allowOvershoot: false });
+    expect(snapDelta(t, [{ x: 1000, y: -14 }], { x: 0, y: 0 }, 5).y).to.equal(null);
+    expect(hasCurvePoint(path, [0])).to.equal(true);
+    expect(hasCurvePoint(path, [4])).to.equal(false);
   });
 
   it("prefers a metric line over a point that is a little closer", () => {

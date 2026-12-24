@@ -73,7 +73,11 @@ export default class ShapeCoachPanel extends Panel {
     this.notice = null;
 
     this._scheduleUpdate = throttleCalls(() => this.update(), 120);
-    this.sceneController.addCurrentGlyphChangeListener(() => this._scheduleUpdate());
+    this.sceneController.addCurrentGlyphChangeListener(() => {
+      // An undo or another edit makes the "Fixed" note untrue
+      this.notice = null;
+      this._scheduleUpdate();
+    });
     this.sceneController.sceneSettingsController.addKeyListener(
       ["selectedGlyph", "positionedLines", "fontLocationSourceMapped"],
       () => this._scheduleUpdate()
@@ -86,9 +90,8 @@ export default class ShapeCoachPanel extends Panel {
       editorController.canvasController.requestUpdate();
       this._scheduleUpdate();
     });
-    editorController.visualizationLayersSettings.addKeyListener(
-      SHAPE_COACH_LAYER,
-      () => this._renderSwitches()
+    editorController.visualizationLayersSettings.addKeyListener(SHAPE_COACH_LAYER, () =>
+      this._renderSwitches()
     );
     applicationSettingsController.addKeyListener(
       ["snapping", "snapToMetrics", "snapToPoints", "snapToGuides"],
@@ -102,9 +105,10 @@ export default class ShapeCoachPanel extends Panel {
     this._report = html.div({ class: "coach" });
     this._report.setAttribute("aria-live", "polite");
     return html.div({ class: "panel" }, [
-      html.div({ class: "panel-section panel-section--flex panel-section--scrollable" }, [
-        html.div({ class: "coach" }, [this._switches, this._report]),
-      ]),
+      html.div(
+        { class: "panel-section panel-section--flex panel-section--scrollable" },
+        [html.div({ class: "coach" }, [this._switches, this._report])]
+      ),
     ]);
   }
 
@@ -245,9 +249,12 @@ export default class ShapeCoachPanel extends Panel {
     if (hidden?.length) {
       children.push(
         html.div({ class: "actions" }, [
-          this._button(`Show ${hidden.length} hidden tip${hidden.length > 1 ? "s" : ""}`, () => {
-            applicationSettingsController.model.shapeCoachHiddenKinds = [];
-          }),
+          this._button(
+            `Show ${hidden.length} hidden tip${hidden.length > 1 ? "s" : ""}`,
+            () => {
+              applicationSettingsController.model.shapeCoachHiddenKinds = [];
+            }
+          ),
         ])
       );
     }
@@ -287,7 +294,9 @@ export default class ShapeCoachPanel extends Panel {
       actions.push(this._button("Next", () => this._pick(next)));
     }
     if (tutorial.lesson && this._schoolPanel) {
-      actions.push(this._button("Open the lesson", () => this._openLesson(tutorial.lesson)));
+      actions.push(
+        this._button("Open the lesson", () => this._openLesson(tutorial.lesson))
+      );
     }
     if (finding.level !== "good") {
       actions.push(

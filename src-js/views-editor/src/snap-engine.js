@@ -113,7 +113,8 @@ class SnapAxis {
  * `excludedPoints` are the points that move along with the drag. `anchorPoint`
  * is the on-curve point of a dragged handle: lining up with it makes the
  * handle exactly horizontal or vertical. A handle ignores the line metrics,
- * they only matter for points that are on the outline.
+ * they only matter for points that are on the outline. Overshoot is for round
+ * shapes: a flat edge belongs on the line itself.
  */
 export function buildSnapTargets({
   path,
@@ -125,6 +126,7 @@ export function buildSnapTargets({
   extraLines = [],
   anchorPoint,
   isHandle = false,
+  allowOvershoot = true,
   options = {},
 }) {
   const { metrics = true, points = true, guides = true } = options;
@@ -139,7 +141,7 @@ export function buildSnapTargets({
   if (metrics && !isHandle) {
     for (const { label, value, zone } of getMetricLines(lineMetrics)) {
       y.add(value, "metric", label);
-      if (zone) {
+      if (zone && allowOvershoot) {
         y.add(value + zone, "overshoot", `${label} overshoot`);
       }
     }
@@ -246,6 +248,17 @@ export function getMovingPoints(path, selectedIndices) {
     }
   }
   return moving;
+}
+
+/** Does one of these on-curve points have a handle? */
+export function hasCurvePoint(path, pointIndices) {
+  return pointIndices.some((index) =>
+    getNeighbors(path, index).some(
+      ([neighbor]) =>
+        (path.pointTypes[neighbor] & VarPackedPath.POINT_TYPE_MASK) !==
+        VarPackedPath.ON_CURVE
+    )
+  );
 }
 
 /** The on-curve point next to an off-curve point, or undefined. */

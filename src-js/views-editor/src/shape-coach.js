@@ -121,12 +121,13 @@ function nearestMetric(metrics, y) {
 
 function checkLines({ contours, metrics, scale, findings }) {
   const near = NEAR_LINE * scale;
+  const nearMetrics = getMetricsToReach(contours, metrics, scale);
   const offLine = [];
   const onLine = [];
   const levelPoints = new Set(); // ends of the lines that are (nearly) level
 
-  for (const { segments } of contours) {
-    for (const { type, points, indices } of segments) {
+  for (const { segments, isClosed } of contours) {
+    for (const [i, { type, points, indices }] of segments.entries()) {
       if (type !== "line") {
         continue;
       }
@@ -139,7 +140,8 @@ function checkLines({ contours, metrics, scale, findings }) {
 
       if (dy === 0 && dx > 0) {
         indices.forEach((index) => levelPoints.add(index));
-        const { metric, offset } = nearestMetric(metrics, a.y);
+        const isOnLine = metrics.some(({ value }) => value === a.y);
+        const { metric, offset } = nearestMetric(isOnLine ? metrics : nearMetrics, a.y);
         if (offset === 0) {
           onLine.push({ metric, line });
           findings.push({
@@ -148,6 +150,21 @@ function checkLines({ contours, metrics, scale, findings }) {
             ...middle,
             points: indices,
             line,
+            metric,
+            offset,
+          });
+        } else if (
+          Math.abs(offset) <= FAR_OVERSHOOT * scale &&
+          offset < 0 === isBottomLine(metric) &&
+          isCurve(segments[i - 1] ?? (isClosed && segments.at(-1))) &&
+          isCurve(segments[i + 1] ?? (isClosed && segments[0]))
+        ) {
+          // The flat middle of a wide, round top or bottom
+          findings.push({
+            kind: "round-overshoot",
+            level: "good",
+            ...middle,
+            points: indices,
             metric,
             offset,
           });
@@ -162,9 +179,13 @@ function checkLines({ contours, metrics, scale, findings }) {
             offset,
           });
         }
-      } else if (isLong && dy > 0 && dy <= Math.max(2 * scale, dx * 0.02)) {
+      } else if (
+        isLong &&
+        dy > 0 &&
+        (dy <= Math.max(2 * scale, dx * 0.02) || isFootOffLine(nearMetrics, line, near))
+      ) {
         indices.forEach((index) => levelPoints.add(index));
-        const { metric, offset } = nearestMetric(metrics, middle.y);
+        const { metric, offset } = nearestMetric(nearMetrics, middle.y);
         const isNear = Math.abs(offset) <= near;
         findings.push({
           kind: "line-tilted",
@@ -260,6 +281,28 @@ function checkLines({ contours, metrics, scale, findings }) {
       }
     }
   }
+}
+
+// The lines a flat edge is meant to reach. The bar of an E may well end up near
+// the x-height, but that is no mistake: a taller letter does not use that line.
+function getMetricsToReach(contours, metrics, scale) {
+  const xHeight = metrics.find(({ name }) => name === "xHeight");
+  const isTall =
+    xHeight &&
+    contours.some(({ segments }) =>
+      segments.some(({ points }) => points[0].y > xHeight.value + FAR_OVERSHOOT * scale)
+    );
+  return isTall ? metrics.filter((metric) => metric !== xHeight) : metrics;
+}
+
+// A short, nearly level edge with both ends close to the same line: the foot of
+// a stem with one corner out of place.
+function isFootOffLine(metrics, [a, b], near) {
+  const { metric } = nearestMetric(metrics, (a.y + b.y) / 2);
+  return (
+    Math.abs(b.y - a.y) <= Math.abs(b.x - a.x) * 0.12 &&
+    [a, b].every(({ y }) => Math.abs(y - metric.value) <= near)
+  );
 }
 
 function isBottomLine({ name, value }) {
@@ -419,8 +462,7 @@ function checkHandles({ contours, scale, findings }) {
         }
         // A handle that continues a slanted line has to follow that line
         if (otherSegment?.type === "line") {
-          const end =
-            otherSegment.points[otherSegment === previous ? 0 : 1];
+          const end = otherSegment.points[otherSegment === previous ? 0 : 1];
           const isStraight = end.x === point.x || end.y === point.y;
           if (!isStraight) {
             continue;

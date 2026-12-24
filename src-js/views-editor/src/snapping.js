@@ -9,6 +9,7 @@ import {
   buildSnapTargets,
   getHandleAnchorIndex,
   getMovingPoints,
+  hasCurvePoint,
   isSlidingHandle,
   snapDelta,
 } from "./snap-engine.js";
@@ -131,6 +132,9 @@ export class Snapping {
           excludedPoints: getMovingPoints(path, pointIndices),
           anchorPoint,
           isHandle,
+          allowOvershoot:
+            !pointIndices.length ||
+            hasCurvePoint(path, pointIndex !== undefined ? [pointIndex] : pointIndices),
           ...(component?.length ? { componentsPath: null } : {}),
           ...(guideline?.length ? { guidelines: [] } : {}),
         })
@@ -293,8 +297,12 @@ registerVisualizationLayerDefinition({
         from = Math.min(along, ...target.crosses);
         to = Math.max(along, ...target.crosses);
       } else {
-        from = isRow ? viewBox.xMin - positionedGlyph.x : viewBox.yMin - positionedGlyph.y;
-        to = isRow ? viewBox.xMax - positionedGlyph.x : viewBox.yMax - positionedGlyph.y;
+        from = isRow
+          ? viewBox.xMin - positionedGlyph.x
+          : viewBox.yMin - positionedGlyph.y;
+        to = isRow
+          ? viewBox.xMax - positionedGlyph.x
+          : viewBox.yMax - positionedGlyph.y;
       }
       context.beginPath();
       context.setLineDash(target.crosses.length ? [parameters.dash] : []);
