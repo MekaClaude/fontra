@@ -93,6 +93,9 @@ class FileSystemProjectManager:
     async def getRemoteSubject(
         self, projectIdentifier: str, token: str, readOnly: bool = False
     ) -> FontHandler:
+        # The font handler is shared by all connections to the project, so the
+        # `readOnly` request of a single connection is not applied here: it is
+        # enforced per connection by the font handler.
         fontHandler = self.fontHandlers.get(projectIdentifier)
         if fontHandler is None:
             projectPath = self._getProjectPath(projectIdentifier)
@@ -114,7 +117,7 @@ class FileSystemProjectManager:
                 projectIdentifier=fspath(projectPath),
                 metaInfoProvider=self,
                 exportManager=self.exportManager,
-                readOnly=self.readOnly or readOnly,
+                readOnly=self.readOnly,
                 allConnectionsClosedCallback=closeFontHandler,
             )
             await fontHandler.startTasks()

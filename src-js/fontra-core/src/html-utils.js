@@ -120,7 +120,11 @@ export function createDomElement(tagName, attributes, children) {
   const element = document.createElement(tagName);
   for (const [key, value] of Object.entries(attributes || {})) {
     if (key.slice(0, 5) === "data-") {
-      element.dataset[key.slice(5)] = value;
+      // The dataset API wants camelCase, and throws on names like "group-name"
+      const dataKey = key
+        .slice(5)
+        .replace(/-([a-z])/g, (_, letter) => letter.toUpperCase());
+      element.dataset[dataKey] = value;
     } else {
       element[attrExceptions[key] || key] = value;
     }

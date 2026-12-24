@@ -90,6 +90,30 @@ describe("outline-checks", () => {
     );
   });
 
+  it("adds multiple extremes to a single curve", () => {
+    for (const reverse of [false, true]) {
+      const path = new VarPackedPath();
+      // An S-shaped cubic with two horizontal extremes, and two vertical ones
+      // for the loop-like second curve.
+      path.moveTo(0, 0);
+      path.cubicCurveTo(100, 300, 200, -300, 300, 0);
+      path.cubicCurveTo(600, 100, 0, 200, 300, 300);
+      path.lineTo(0, 300);
+      path.closePath();
+      if (reverse) {
+        reverseContour(path, 0);
+      }
+      const missing = findMissingExtremes(path, 1);
+      assert.equal(missing.length, 4);
+      assert.equal(addExtremesToPath(path, 1), 4);
+      assert.equal(findMissingExtremes(path, 1).length, 0);
+      const onCurves = [...path.iterPoints()].filter((point) => !point.type);
+      for (const { x, y } of missing) {
+        assert.isTrue(onCurves.some((p) => Math.hypot(p.x - x, p.y - y) <= 1));
+      }
+    }
+  });
+
   it("detects wrong contour direction and fixes it", () => {
     const outer = makeSquarePath(false); // counter-clockwise: wrong
     const bad = getBadDirectionContourIndices(outer);
@@ -122,6 +146,71 @@ describe("outline-checks", () => {
     assert.equal(path.numContours, 1);
     assert.isAbove(removeTinySegments(path, 1), 0);
     assert.equal(path.numContours, 0);
+  });
+
+  function addRect(path, xMin, yMin, xMax, yMax) {
+    // clockwise
+    path.moveTo(xMin, yMin);
+    path.lineTo(xMin, yMax);
+    path.lineTo(xMax, yMax);
+    path.lineTo(xMax, yMin);
+    path.closePath();
+  }
+
+  it("doesn't treat overlapping contours as holes", () => {
+    // The first point of the second contour is inside the first one
+    const corner = new VarPackedPath();
+    addRect(corner, 0, 0, 200, 200);
+    addRect(corner, 100, 100, 250, 250);
+    assert.deepEqual(getBadDirectionContourIndices(corner), []);
+
+    // A cross: no corner of either contour is inside the other
+    const cross = new VarPackedPath();
+    addRect(cross, 0, 100, 400, 200);
+    addRect(cross, 150, 0, 200, 300);
+    assert.deepEqual(getBadDirectionContourIndices(cross), []);
+
+    // A bar across the opening of a U: all its corners are inside the U
+    const bridge = new VarPackedPath();
+    bridge.moveTo(0, 0);
+    bridge.lineTo(0, 300);
+    bridge.lineTo(100, 300);
+    bridge.lineTo(100, 100);
+    bridge.lineTo(200, 100);
+    bridge.lineTo(200, 300);
+    bridge.lineTo(300, 300);
+    bridge.lineTo(300, 0);
+    bridge.closePath();
+    addRect(bridge, 50, 200, 250, 250);
+    assert.deepEqual(getBadDirectionContourIndices(bridge), []);
+  });
+
+  it("detects the direction of a counter that a stem overlaps", () => {
+    const path = new VarPackedPath();
+    addRect(path, 0, 0, 300, 300);
+    addRect(path, 100, 100, 200, 200);
+    addRect(path, 150, -100, 350, 400);
+    assert.deepEqual(getBadDirectionContourIndices(path), [1]);
+    reverseContour(path, 1);
+    assert.deepEqual(getBadDirectionContourIndices(path), []);
+  });
+
+  it("treats a contour that touches the outer contour as a hole", () => {
+    const path = new VarPackedPath();
+    addRect(path, 0, 0, 100, 100);
+    addRect(path, 0, 25, 50, 75);
+    assert.deepEqual(getBadDirectionContourIndices(path), [1]);
+  });
+
+  it("checks contours with only two on-curve points", () => {
+    const path = new VarPackedPath();
+    path.moveTo(0, 0);
+    path.cubicCurveTo(0, 130, 100, 130, 100, 0);
+    path.cubicCurveTo(100, -130, 0, -130, 0, 0);
+    path.closePath();
+    assert.deepEqual(getBadDirectionContourIndices(path), []);
+    reverseContour(path, 0);
+    assert.deepEqual(getBadDirectionContourIndices(path), [0]);
   });
 
   it("treats nested contours as holes", () => {

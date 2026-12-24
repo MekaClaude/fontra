@@ -26,6 +26,7 @@ class RemoteObjectConnection:
         verboseErrors: bool,
         authorizationToken: str = "",
         requiredToken: str | None = None,
+        readOnly: bool = False,
     ):
         self.websocket = websocket
         self.path = path
@@ -33,6 +34,7 @@ class RemoteObjectConnection:
         self.verboseErrors = verboseErrors
         self.authorizationToken = authorizationToken
         self.requiredToken = requiredToken
+        self.readOnly = readOnly
         self.clientUUID = None
         self.callReturnFutures: dict[str, asyncio.Future] = {}
         self.getNextServerCallID = _genNextServerCallID()

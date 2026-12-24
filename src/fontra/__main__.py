@@ -61,6 +61,7 @@ def runServer(args, parser: argparse.ArgumentParser) -> None:
         versionToken=secrets.token_hex(4),
         contentRoot=args.content_root,
         pluginsDirectory=args.plugins_dir,
+        allowedHosts=frozenset(args.allowed_host),
     )
     server.setup()
     server.run()
@@ -78,6 +79,16 @@ def main() -> None:
     )
     parser = argparse.ArgumentParser()
     parser.add_argument("--host", default="localhost")
+    parser.add_argument(
+        "--allowed-host",
+        action="append",
+        default=[],
+        metavar="NAME",
+        help="Accept requests for this host name, for example when running behind "
+        "a proxy. Can be used multiple times. By default, Fontra accepts localhost, "
+        "IP addresses, the --host value and the name of this machine. "
+        "Use '*' to accept any host name.",
+    )
     parser.add_argument("--dev", action="store_true", help="Enable development mode")
     parser.add_argument(
         "--http-port",

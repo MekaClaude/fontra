@@ -9,7 +9,9 @@ path hides attempts to escape the project root.
 
 from __future__ import annotations
 
+import ipaddress
 import re
+from collections.abc import Collection
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -76,3 +78,33 @@ def websocketOriginIsAllowed(origin: str | None, host: str) -> bool:
         and not parts.fragment
         and parts.netloc.lower() == host.lower()
     )
+
+
+def hostIsAllowed(hostHeader: str | None, allowedHosts: Collection[str]) -> bool:
+    """Guard against DNS rebinding: a request must use a host name we know.
+
+    A malicious site can point its own domain name at 127.0.0.1, after which
+    the browser treats this server as part of that site. The Host header still
+    contains the domain name of the site, so we only accept ``localhost``, IP
+    addresses (these can't be rebound) and the names in ``allowedHosts``.
+    """
+    if hostHeader is None:
+        # Browsers always send a Host header
+        return True
+    if "*" in allowedHosts:
+        return True
+    try:
+        parts = urlsplit(f"//{hostHeader.strip()}")
+        hostName = parts.hostname
+    except ValueError:
+        return False
+    if not hostName or parts.netloc != hostHeader.strip() or parts.username is not None:
+        return False
+    hostName = hostName.removesuffix(".")
+    if hostName == "localhost" or hostName.endswith(".localhost"):
+        return True
+    try:
+        ipaddress.ip_address(hostName)
+    except ValueError:
+        return hostName in {name.lower().removesuffix(".") for name in allowedHosts}
+    return True

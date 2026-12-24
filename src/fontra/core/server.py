@@ -20,7 +20,11 @@ from aiohttp import WSCloseCode, web
 
 from .protocols import ProjectManager
 from .remote import RemoteObjectConnection, RemoteObjectConnectionException
-from .security import ensurePathContained, websocketOriginIsAllowed
+from .security import (
+    ensurePathContained,
+    hostIsAllowed,
+    websocketOriginIsAllowed,
+)
 from .serverutils import apiFunctions
 from .workers import shutdownWorkerPool
 
@@ -58,6 +62,9 @@ class FontraServer:
     contentRoot: Traversable | None = None
     pluginsDirectory: Traversable | None = None
     sessionCookieName: str = "fontra-session-token"
+    # Host names to accept in addition to localhost, IP addresses, `host` and the
+    # name of this machine. "*" accepts any host name.
+    allowedHosts: frozenset[str] = frozenset()
 
     def setup(self) -> None:
         # A browser must prove it loaded a page from this server before it may
@@ -65,7 +72,13 @@ class FontraServer:
         # echo it in the first WS message) but not by a drive-by site.
         self.sessionToken = secrets.token_urlsafe(32)
         self.startupTime = datetime.now(timezone.utc).replace(microsecond=0)
-        self.httpApp = web.Application()
+        machineName = socket.gethostname()
+        self._allowedHosts = self.allowedHosts | {
+            self.host,
+            machineName,
+            f"{machineName}.local",
+        }
+        self.httpApp = web.Application(middlewares=[self.checkHostMiddleware])
         self.projectManager.setupWebRoutes(self)
         routes = []
         routes.append(web.get("/", self.rootDocumentHandler))
@@ -153,6 +166,16 @@ class FontraServer:
         self.httpApp.on_shutdown.append(self.shutdownWorkerPool)
         self._activeWebsockets: set = set()
 
+    @web.middleware
+    async def checkHostMiddleware(self, request: web.Request, handler):
+        hostHeader = request.headers.get("Host")
+        if not hostIsAllowed(hostHeader, self._allowedHosts):
+            logger.warning("refusing request for unknown host %r", hostHeader)
+            raise web.HTTPForbidden(
+                text="Unknown host name. Use --allowed-host to allow it."
+            )
+        return await handler(request)
+
     def run(self, showLaunchBanner: bool = True) -> None:
         host = self.host
         httpPort = self.httpPort
@@ -239,6 +262,7 @@ class FontraServer:
                 True,
                 authorizationToken=token,
                 requiredToken=self.sessionToken if origin is not None else None,
+                readOnly=readOnly,
             )
             async with subject.useConnection(connection):
                 await connection.handleConnection()

@@ -104,3 +104,22 @@ async def test_websocket_accepts_browser_first_message_with_token(secureServer):
     )
     assert projectManager.remoteSubjects == [("test.ufo", "yes", False)]
     await ws.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("path", ["/", "/projectlist", "/websocket?project=test.ufo"])
+async def test_foreign_host_is_refused(secureServer, path):
+    # DNS rebinding: a foreign domain name that points to this server
+    server, client, projectManager = secureServer
+    response = await client.get(path, headers={"Host": "evil.example:8000"})
+    assert response.status == 403
+    assert server.sessionToken not in str(response.headers)
+    assert projectManager.remoteSubjects == []
+
+
+@pytest.mark.asyncio
+async def test_local_host_is_accepted(secureServer):
+    _, client, _ = secureServer
+    for host in ["localhost:8000", "127.0.0.1:8000"]:
+        response = await client.get("/", headers={"Host": host})
+        assert response.status == 200

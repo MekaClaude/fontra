@@ -161,7 +161,9 @@ class FontHandler:
 
     @remoteMethod
     async def isReadOnly(self, *, connection=None) -> bool:
-        return self.readOnly and not self.dummyEditor
+        return _isReadOnlyConnection(connection) or (
+            self.readOnly and not self.dummyEditor
+        )
 
     @remoteMethod
     async def getBackEndInfo(self, *, connection=None) -> dict:
@@ -353,7 +355,7 @@ class FontHandler:
         # project's background-images directory.
         validateImageIdentifier(imageIdentifier)
         imageType = ImageType(data["type"])
-        if self.readOnly:
+        if self.readOnly or _isReadOnlyConnection(connection):
             logger.warning("Skip writing background image: read-only")
             return
         await self.backend.putBackgroundImage(
@@ -386,12 +388,14 @@ class FontHandler:
 
     @remoteMethod
     async def editIncremental(self, liveChange, *, connection) -> None:
+        _ensureWritableConnection(connection)
         await self.broadcastChange(liveChange, connection, True, False)
 
     @remoteMethod
     async def editFinal(
         self, finalChange, rollbackChange, editLabel, broadcast=False, *, connection
     ) -> None:
+        _ensureWritableConnection(connection)
         # TODO: use finalChange, rollbackChange, editLabel for history recording
         # TODO: locking/checking
         await self.updateLocalDataAndWriteToBackend(finalChange, connection)
@@ -615,6 +619,17 @@ class FontHandler:
     async def exportAs(self, options: dict, *, connection):
         if self.exportManager is not None and hasattr(self.exportManager, "exportAs"):
             return await self.exportManager.exportAs(self.projectIdentifier, options)
+
+
+def _isReadOnlyConnection(connection) -> bool:
+    return getattr(connection, "readOnly", False)
+
+
+def _ensureWritableConnection(connection) -> None:
+    # Edits are applied to data that is shared with other connections, which may
+    # be writable, so we must refuse them instead of merely not writing them.
+    if _isReadOnlyConnection(connection):
+        raise PermissionError("the font is opened in read-only mode")
 
 
 def popFirstItem(d):
