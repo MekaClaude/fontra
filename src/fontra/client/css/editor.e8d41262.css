@@ -366,6 +366,22 @@ body {
   display: none;
 }
 
+.user-interface-hidden .cleanable-overlay {
+  display: none !important;
+}
+
+.user-interface-hint {
+  position: absolute;
+  bottom: 2em;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 0.5em 1em;
+  border-radius: 0.6em;
+  color: var(--background-color);
+  background-color: var(--foreground-color);
+  pointer-events: none;
+}
+
 .tools-overlay {
   display: flex;
   flex-direction: row;
@@ -391,6 +407,13 @@ body {
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: none;
+}
+
+/* The sub tools drop down out of the toolbar */
+#edit-tools:not(.tools-item--show-all):has(
+    .subtool-button:nth-child(2)[style*="visibility: visible"]
+  ) {
+  overflow: visible;
 }
 
 #edit-tools::-webkit-scrollbar {
@@ -493,6 +516,11 @@ body {
   background-color: var(--ui-element-background-color);
   fill: var(--foreground-color);
   box-shadow: 1px 3px 3px #0006;
+}
+
+/* Don't inherit the color of the selected tool in the drop down */
+#edit-tools:not(.tools-item--show-all) .subtool-button:not(:first-child) {
+  color: var(--foreground-color);
 }
 
 .tool-icon {

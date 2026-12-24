@@ -33,7 +33,7 @@ import { copyBackgroundImage, copyComponent } from "@fontra/core/var-glyph.js";
 import { VarPackedPath } from "@fontra/core/var-path.js";
 import * as vector from "@fontra/core/vector.js";
 import { EditBehaviorFactory } from "./edit-behavior.js";
-import { BaseTool, shouldInitiateDrag } from "./edit-tools-base.js";
+import { BaseTool, getStepDirection, shouldInitiateDrag } from "./edit-tools-base.js";
 import { handlesEqual } from "./edit-tools-pen.js";
 import { getPinPoint } from "./selection-transformations.js";
 import { equalGlyphSelection } from "./scene-controller.js";
@@ -713,7 +713,8 @@ export class PointerTool extends BaseTool {
   }
 
   handleKeyDown(event) {
-    if (event.key !== "Tab" || !this.sceneSettings.selectedGlyph?.isEditing) {
+    const delta = getStepDirection(event);
+    if (!delta || !this.sceneSettings.selectedGlyph?.isEditing) {
       return;
     }
 
@@ -745,9 +746,8 @@ export class PointerTool extends BaseTool {
     }
 
     const currentSelection = parsedSelection[selectionType];
-    const currentIndex = currentSelection?.at(event.shiftKey ? 0 : -1);
+    const currentIndex = currentSelection?.at(delta < 0 ? 0 : -1);
     const numSelectionItems = numItems[selectionType];
-    const delta = event.shiftKey ? -1 : 1;
 
     const newIndex = currentSelection
       ? event.altKey && selectionType == "point"
@@ -758,10 +758,10 @@ export class PointerTool extends BaseTool {
               glyph.path.getContourIndex(currentIndex) + delta,
               glyph.path.numContours
             ),
-            event.shiftKey ? -1 : 0
+            delta < 0 ? -1 : 0
           )
         : modulo(currentIndex + delta, numSelectionItems)
-      : event.shiftKey
+      : delta < 0
         ? numSelectionItems - 1
         : 0;
 

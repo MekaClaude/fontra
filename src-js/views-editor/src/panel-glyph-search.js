@@ -3,7 +3,7 @@ import {
   glyphSetsUIStyles,
 } from "@fontra/core/glyphsets-ui.js";
 import * as html from "@fontra/core/html-utils.js";
-import { glyphMapToItemList, isObjectEmpty } from "@fontra/core/utils.ts";
+import { filterObject, isObjectEmpty } from "@fontra/core/utils.ts";
 import "@fontra/web-components/glyph-search-list.js";
 import { Accordion } from "@fontra/web-components/ui-accordion.js";
 import Panel from "./panel.js";
@@ -33,7 +33,7 @@ export default class GlyphSearchPanel extends Panel {
       this.glyphNameChangedCallback(event.detail, true)
     );
     this.editorController.fontController.ensureInitialized.then(() => {
-      this.glyphSearch.glyphMap = this.editorController.fontController.glyphMap;
+      this._updateSearchListContents();
       this.glyphSearch.allowUnknownGlyphSearchResults = true;
     });
 
@@ -57,10 +57,20 @@ export default class GlyphSearchPanel extends Panel {
 
   async _updateSearchListContents() {
     const combinedGlyphMap = this.editorController.sceneSettings.combinedGlyphMap;
-    this.glyphSearch.glyphMap = isObjectEmpty(combinedGlyphMap)
+    const glyphMap = isObjectEmpty(combinedGlyphMap)
       ? this.editorController.fontController.glyphMap
       : combinedGlyphMap;
+    this.glyphSearch.glyphMap = this._glyphFilter
+      ? filterObject(glyphMap, this._glyphFilter)
+      : glyphMap;
     this.glyphSearch.fontGlyphMap = this.editorController.fontController.glyphMap;
+  }
+
+  // Only list the glyphs for which filterFunc(glyphName, codePoints) is true.
+  // Pass null to list everything again.
+  setGlyphFilter(filterFunc) {
+    this._glyphFilter = filterFunc;
+    this._updateSearchListContents();
   }
 
   async glyphNameChangedCallback(glyphName, isDoubleClick) {

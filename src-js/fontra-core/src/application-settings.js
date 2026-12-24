@@ -8,6 +8,7 @@ export const applicationSettingsController = new ObservableController({
   sortComponentLocationGlyphAxes: true,
   disableAdHocMarks: false,
   shapingDebuggerShowIneffectiveItems: false,
+  editorLayout: "studio", // studio, classic
   toolsMenuPosition: "top",
   showAllTools: false,
   outputGlyphsShowKerningForAdvance: true,

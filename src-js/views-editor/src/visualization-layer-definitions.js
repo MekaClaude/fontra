@@ -128,6 +128,7 @@ registerVisualizationLayerDefinition({
   identifier: "fontra.context.glyphs",
   name: "Context glyphs",
   selectionFunc: glyphSelector("unselected"),
+  drawWhenTiny: true,
   zIndex: 200,
   colors: { fillColor: "#000", errorColor: "#AAA" },
   colorsDarkMode: { fillColor: "#FFF", errorColor: "#999" },
@@ -146,6 +147,7 @@ registerVisualizationLayerDefinition({
   selectionFilter: (positionedGlyph) =>
     positionedGlyph.isUndefined ||
     (positionedGlyph.isEmpty && !positionedGlyph.isEditing),
+  drawWhenTiny: true,
   zIndex: 500,
   colors: {
     fillColor: "#0006",
@@ -1861,6 +1863,7 @@ export const allGlyphsCleanVisualizationLayerDefinition = {
   identifier: "fontra.all.glyphs",
   name: "All glyphs",
   selectionFunc: glyphSelector("all"),
+  drawWhenTiny: true,
   zIndex: 500,
   colors: { fillColor: "#000" },
   colorsDarkMode: { fillColor: "#FFF" },
