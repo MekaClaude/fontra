@@ -1,7 +1,7 @@
 // Control Grid plugin entry point: registers the canvas layer, the sidebar
 // panel and the editor actions.
 
-import { registerLayer } from "./grid-layer.js";
+import { LAYER_IDENTIFIER, getSnapLines, registerLayer } from "./grid-layer.js";
 import ControlGridPanel from "./grid-panel.js";
 import * as store from "./grid-store.js";
 
@@ -30,6 +30,7 @@ export function registerPlugin(editor, pluginPath) {
     changed() {
       store.persist();
       editor.canvasController?.requestUpdate();
+      editor.sceneController?.snapping?.invalidate();
       this.panel?.refreshStatus();
     },
 
@@ -47,6 +48,12 @@ export function registerPlugin(editor, pluginPath) {
   const panel = new ControlGridPanel(plugin);
   plugin.panel = panel;
   editor.addSidebarPanel(panel, "right");
+
+  // Older editors have no snapping: the grid works without it.
+  const layerSettings = editor.visualizationLayersSettings?.model;
+  editor.sceneController?.snapping?.addProvider((info) =>
+    layerSettings?.[LAYER_IDENTIFIER] === false ? null : getSnapLines(info)
+  );
 
   const actionExecutor = editor.actionExecutor;
   if (actionExecutor) {

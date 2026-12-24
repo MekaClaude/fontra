@@ -105,6 +105,99 @@ function snapInteriorLines(lines, metrics, threshold) {
   return [lines[0], ...interior, lines[lines.length - 1]];
 }
 
+/**
+ * The lines of the grid, in glyph units. `view` is the area to cover when the
+ * grid is not confined to the letter box.
+ */
+function getGridLines(positionedGlyph, settings, lineMetrics, view) {
+  const letterBox = settings.letterBox
+    ? getLetterBox(positionedGlyph, settings, lineMetrics)
+    : null;
+  const snap = letterBox && settings.snap;
+  let columns = [];
+  let rows = [];
+
+  if (settings.showColumns) {
+    columns = letterBox
+      ? evenlySpacedLines({
+          min: letterBox.xMin,
+          max: letterBox.xMax,
+          count: settings.columnLines,
+          majorEvery: settings.majorEvery,
+        })
+      : axisLines({
+          min: view.xMin,
+          max: view.xMax,
+          spacing: settings.columnSpacing,
+          offset: settings.offsetX,
+          majorEvery: settings.majorEvery,
+        });
+    if (snap) {
+      const step =
+        (letterBox.xMax - letterBox.xMin) / Math.max(settings.columnLines - 1, 1);
+      columns = snapInteriorLines(columns, getColumnTargets(positionedGlyph), step / 3);
+    }
+  }
+
+  if (settings.showRows) {
+    rows = letterBox
+      ? evenlySpacedLines({
+          min: letterBox.yMin,
+          max: letterBox.yMax,
+          count: settings.rowLines,
+          majorEvery: settings.majorEvery,
+        })
+      : axisLines({
+          min: view.yMin,
+          max: view.yMax,
+          spacing: settings.rowSpacing,
+          offset: settings.offsetY,
+          majorEvery: settings.majorEvery,
+        });
+    if (snap) {
+      const step =
+        (letterBox.yMax - letterBox.yMin) / Math.max(settings.rowLines - 1, 1);
+      rows = snapInteriorLines(
+        rows,
+        [...new Set([0, ...Object.values(lineMetrics)])],
+        step / 3
+      );
+    }
+  }
+
+  return { letterBox, columns, rows };
+}
+
+/**
+ * The grid lines for the editor's snapping, or null when the grid is not on
+ * this glyph or the user did not ask for it.
+ */
+export function getSnapLines({ positionedGlyph, model }) {
+  const settings = state.settings;
+  if (!settings.snapPoints || !glyphEnabled(positionedGlyph.glyphName)) {
+    return null;
+  }
+  // Without a letter box the grid has no end: cover the space a letter needs.
+  const unitsPerEm = fontController?.unitsPerEm || 1000;
+  const view = {
+    xMin: -unitsPerEm,
+    xMax: (positionedGlyph.glyph?.xAdvance || 0) + unitsPerEm,
+    yMin: -unitsPerEm,
+    yMax: 2 * unitsPerEm,
+  };
+  const { columns, rows } = getGridLines(
+    positionedGlyph,
+    settings,
+    getLineMetrics(model),
+    view
+  );
+  return {
+    label: "grid",
+    x: columns.map(({ position }) => position),
+    y: rows.map(({ position }) => position),
+  };
+}
+
 function drawControlGrid({ context, positionedGlyph, model, controller }) {
   const glyphName = positionedGlyph.glyphName;
   if (!glyphName || !glyphEnabled(glyphName)) {
@@ -130,9 +223,12 @@ function drawControlGrid({ context, positionedGlyph, model, controller }) {
   // scaled by the magnification, so lines stay hairlines at any zoom.
   const unit = 1 / (controller.magnification || 1);
 
-  const letterBox = settings.letterBox
-    ? getLetterBox(positionedGlyph, settings, lineMetrics)
-    : null;
+  const { letterBox, columns, rows } = getGridLines(
+    positionedGlyph,
+    settings,
+    lineMetrics,
+    { xMin, xMax, yMin, yMax }
+  );
 
   if (letterBox) {
     // Larger than the line-metrics box by the padding, so it is easy to tell
@@ -147,67 +243,20 @@ function drawControlGrid({ context, positionedGlyph, model, controller }) {
     );
   }
 
-  const snap = letterBox && settings.snap;
-
-  if (settings.showColumns) {
-    let lines = letterBox
-      ? evenlySpacedLines({
-          min: letterBox.xMin,
-          max: letterBox.xMax,
-          count: settings.columnLines,
-          majorEvery: settings.majorEvery,
-        })
-      : axisLines({
-          min: xMin,
-          max: xMax,
-          spacing: settings.columnSpacing,
-          offset: settings.offsetX,
-          majorEvery: settings.majorEvery,
-        });
-    if (snap) {
-      const step = (letterBox.xMax - letterBox.xMin) / Math.max(settings.columnLines - 1, 1);
-      lines = snapInteriorLines(lines, getColumnTargets(positionedGlyph), step / 3);
-    }
-    drawLines(context, lines, {
-      from: letterBox ? letterBox.yMin : yMin,
-      to: letterBox ? letterBox.yMax : yMax,
-      horizontal: false,
-      color: settings.columnColor,
-      majorColor: settings.majorColor,
-      unit,
-    });
-  }
-
-  if (settings.showRows) {
-    let lines = letterBox
-      ? evenlySpacedLines({
-          min: letterBox.yMin,
-          max: letterBox.yMax,
-          count: settings.rowLines,
-          majorEvery: settings.majorEvery,
-        })
-      : axisLines({
-          min: yMin,
-          max: yMax,
-          spacing: settings.rowSpacing,
-          offset: settings.offsetY,
-          majorEvery: settings.majorEvery,
-        });
-    if (snap) {
-      const step = (letterBox.yMax - letterBox.yMin) / Math.max(settings.rowLines - 1, 1);
-      lines = snapInteriorLines(
-        lines,
-        [...new Set([0, ...Object.values(lineMetrics)])],
-        step / 3
-      );
-    }
-    drawLines(context, lines, {
-      from: letterBox ? letterBox.xMin : xMin,
-      to: letterBox ? letterBox.xMax : xMax,
-      horizontal: true,
-      color: settings.rowColor,
-      majorColor: settings.majorColor,
-      unit,
-    });
-  }
+  drawLines(context, columns, {
+    from: letterBox ? letterBox.yMin : yMin,
+    to: letterBox ? letterBox.yMax : yMax,
+    horizontal: false,
+    color: settings.columnColor,
+    majorColor: settings.majorColor,
+    unit,
+  });
+  drawLines(context, rows, {
+    from: letterBox ? letterBox.xMin : xMin,
+    to: letterBox ? letterBox.xMax : xMax,
+    horizontal: true,
+    color: settings.rowColor,
+    majorColor: settings.majorColor,
+    unit,
+  });
 }
