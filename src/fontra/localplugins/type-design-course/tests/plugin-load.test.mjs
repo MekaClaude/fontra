@@ -213,7 +213,7 @@ class FakeElement {
   querySelectorAll(selector) {
     const result = [];
     const walk = (node) => {
-      for (const child of node.children) {
+      for (const child of node.children || []) {
         if (child._matches?.(selector)) {
           result.push(child);
         }
@@ -409,4 +409,52 @@ test("the letter audit lists every capital and its checks", async () => {
   panel._setView({ kind: "letters", letter: "H" });
   const letterWrap = panel.shadowRoot.querySelector(".wrap");
   assert.match(letterWrap.textContent, /crossbar sits above the middle/i);
+});
+
+test("nothing is fetched while the panel is hidden", async () => {
+  installDomStub(courseJson);
+  const urls = [];
+  const fetchStub = globalThis.fetch;
+  globalThis.fetch = (url) => (urls.push(url), fetchStub(url));
+  const { TypeDesignCoursePanel } = await import("../panel.js");
+  const panel = new TypeDesignCoursePanel(makeEditor(), "/plugin");
+  panel.parentElement = { classList: new FakeClassList() }; // another tab is open
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.deepEqual(urls, []);
+
+  panel.toggle(true);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.ok(urls.includes("/plugin/data/course.json"));
+  assert.match(panel.wrap.textContent, /lessons done/);
+});
+
+test("Start over asks first, and the last check finishes a lesson", async () => {
+  installDomStub(courseJson);
+  const { TypeDesignCoursePanel } = await import("../panel.js");
+  const panel = new TypeDesignCoursePanel(makeEditor(), "/plugin");
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  const phase = courseJson.phases[0];
+  const lesson = phase.lessons[0];
+  panel._setView({ kind: "lesson", phaseId: phase.id, lessonId: lesson.id });
+  for (let index = 0; index < lesson.checklist.length; index++) {
+    const box = panel.wrap.querySelectorAll("input")[index];
+    box.checked = true;
+    box.dispatchEvent({ type: "change" });
+  }
+  assert.equal(panel.progress.done[lesson.id], true);
+
+  // A new panel comes back to the same page.
+  const reopened = new TypeDesignCoursePanel(makeEditor(), "/plugin");
+  assert.equal(reopened.view.lessonId, lesson.id);
+
+  panel._setView({ kind: "overview" });
+  const startOver = panel.wrap
+    .querySelectorAll("button")
+    .find((button) => button.textContent === "Start over");
+  globalThis.window.confirm = () => false;
+  startOver.onclick();
+  assert.equal(panel.progress.done[lesson.id], true);
+  globalThis.window.confirm = () => true;
+  startOver.onclick();
+  assert.deepEqual(panel.progress.done, {});
 });

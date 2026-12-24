@@ -11,6 +11,8 @@
 // says about it.
 
 import { el as domEl, div, span, button } from "../_shared/dom.js";
+import { isPanelShown } from "../_shared/panel.js";
+import { addGlyphsToText } from "../_shared/scene.js";
 import { loadLearningProgress, updateLearningProgress } from "../_shared/progress.js";
 import {
   LATIN_TEXT_PRESET,
@@ -30,11 +32,14 @@ import {
   isCheckDone,
   isLessonDone,
   loadProgress,
+  loadView,
   nextLesson,
   phaseProgress,
   previousLesson,
   resumeLesson,
   saveProgress,
+  saveView,
+  searchLessons,
   validateCourse,
   withCheck,
   withLessonDone,
@@ -161,35 +166,29 @@ export class TypeDesignCoursePanel extends HTMLElement {
     this.course = null;
     this.courseError = null;
     this.progress = emptyProgress();
-    this.view = { kind: "overview" };
-    this.selectedGlyphName = null;
-    this.studioSource = "MyFont.fontra";
-    this.studioNotice = null;
+    // The open font: the studio's command and config are ready to use.
+    this.studioSource = editorController?.projectIdentifier || "MyFont.fontra";
+    // A line about the last button that was pressed in this view.
+    this.notice = null;
 
     this.storage = this._storage();
     this.progress = loadProgress(this.storage);
+    this.view = loadView(this.storage);
 
-    this.render();
-
-    // The course document is fetched after the panel is on screen: the
-    // panel is useful (it shows where the learner is) even before the
-    // document has arrived.
-    this._loadCourse();
-
-    // The knowledge base that ships with Fontra, for the per-glyph cards.
-    // It is optional: the course works without it.
-    loadKnowledgeBase().then(() => {
-      if (this.view.kind === "lesson") {
-        this.render();
+    // Nothing is fetched or drawn until the panel is shown: most sessions of
+    // the editor never open it. Fontra calls toggle() for that; the check here
+    // is for a panel that is already open when it is put in the sidebar.
+    setTimeout(() => {
+      if (isPanelShown(this)) {
+        this._open();
       }
-    });
+    }, 0);
 
     const sceneController = editorController?.sceneController;
     sceneController?.sceneSettingsController?.addKeyListener?.(
       "selectedGlyphName",
-      (event) => {
-        this.selectedGlyphName = event.newValue || null;
-        if (this.view.kind === "lesson") {
+      () => {
+        if (this.view.kind === "lesson" && isPanelShown(this)) {
           this.render();
         }
       }
@@ -204,7 +203,24 @@ export class TypeDesignCoursePanel extends HTMLElement {
     }
   }
 
+  _open() {
+    this.render();
+    if (this.course || this._isLoading) {
+      return;
+    }
+    this._loadCourse();
+    // The knowledge base that ships with Fontra, for the per-glyph cards.
+    // It is optional: the course works without it.
+    loadKnowledgeBase().then(() => {
+      if (this.view.kind === "lesson") {
+        this.render();
+      }
+    });
+  }
+
   async _loadCourse() {
+    this._isLoading = true;
+    this.courseError = null;
     try {
       const response = await fetch(`${this.pluginPath}/data/course.json`);
       if (!response.ok) {
@@ -221,13 +237,14 @@ export class TypeDesignCoursePanel extends HTMLElement {
       this.courseError = e.message || String(e);
       console.error("Type Design School: could not load the course document.", e);
     }
+    this._isLoading = false;
     this.render();
   }
 
   // Called by Fontra when the panel is shown or hidden.
   toggle(on) {
     if (on) {
-      this.render();
+      this._open();
     }
   }
 
@@ -237,9 +254,11 @@ export class TypeDesignCoursePanel extends HTMLElement {
 
   _setView(view) {
     this.view = view;
-    this.studioNotice = null;
+    this.notice = null;
+    saveView(this.storage, view);
     this.render();
-    this.shadowRoot.querySelector(".wrap")?.scrollTo?.(0, 0);
+    // The panel itself scrolls, not its content.
+    this.scrollTop = 0;
   }
 
   // --- rendering ---------------------------------------------------------
@@ -308,6 +327,25 @@ export class TypeDesignCoursePanel extends HTMLElement {
       );
     });
 
+    const search = el("input", {
+      class: "search",
+      type: "search",
+      placeholder: "search the lessons",
+    });
+    const list = el("div", {}, ...phaseRows);
+    search.addEventListener("input", () => {
+      if (!search.value.trim()) {
+        list.replaceChildren(...phaseRows);
+        return;
+      }
+      const found = searchLessons(this.course, search.value);
+      list.replaceChildren(
+        ...(found.length
+          ? found.map(({ phase, lesson }) => this._lessonRow(phase, lesson))
+          : [el("p", { class: "empty" }, "No lesson mentions that.")])
+      );
+    });
+
     return [
       el("p", { class: "eyebrow" }, "A course in type design"),
       el("h2", {}, meta.title || "Type Design School"),
@@ -338,7 +376,8 @@ export class TypeDesignCoursePanel extends HTMLElement {
           )
         : null,
       el("hr"),
-      ...phaseRows,
+      search,
+      list,
       el("hr"),
       el(
         "div",
@@ -376,6 +415,13 @@ export class TypeDesignCoursePanel extends HTMLElement {
             type: "button",
             title: "Forget every tick: the course starts from the beginning again",
             onclick: () => {
+              if (
+                !window.confirm(
+                  "Forget every lesson and check you ticked?\n\nThis cannot be undone."
+                )
+              ) {
+                return;
+              }
               this.progress = emptyProgress();
               this._save();
               this.render();
@@ -400,12 +446,12 @@ export class TypeDesignCoursePanel extends HTMLElement {
   async _copyText(text, label) {
     try {
       await navigator.clipboard.writeText(text);
-      this.studioNotice = `${label} copied to the clipboard.`;
+      this.notice = `${label} copied to the clipboard.`;
     } catch (e) {
       // The clipboard can be refused (no focus, no permission): show the
       // text so it can still be copied by hand.
       console.warn("Type Design School: clipboard write failed.", e);
-      this.studioNotice = text;
+      this.notice = text;
     }
     this.render();
   }
@@ -533,9 +579,54 @@ export class TypeDesignCoursePanel extends HTMLElement {
         el("span", {}, "Font source"),
         sourceInput
       ),
-      this.studioNotice ? el("p", { class: "copied" }, this.studioNotice) : null,
+      this.notice ? el("p", { class: "copied" }, this.notice) : null,
       ...stepCards,
     ];
+  }
+
+  _lessonRow(phase, lesson) {
+    return el(
+      "button",
+      {
+        type: "button",
+        class: "item",
+        onclick: () =>
+          this._setView({ kind: "lesson", phaseId: phase.id, lessonId: lesson.id }),
+      },
+      el(
+        "span",
+        { class: "mark" },
+        isLessonDone(this.progress, lesson.id) ? "✓" : ""
+      ),
+      el(
+        "span",
+        { class: "text" },
+        el("b", {}, lesson.title),
+        el("small", {}, lesson.objective)
+      )
+    );
+  }
+
+  // Put the letters of a lesson on the canvas, next to what is there.
+  async _practise(characters) {
+    const { fontController } = this.editorController;
+    const names = characters.map(
+      (character) =>
+        fontController.characterMap?.[character.codePointAt(0)] || character
+    );
+    const missing = names.filter((name) => !fontController.glyphMap?.[name]);
+    try {
+      const added = await addGlyphsToText(this.editorController, names);
+      this.notice = [
+        added.length ? `On the canvas: ${added.join(", ")}.` : "",
+        missing.length ? `Not in this font yet: ${missing.join(", ")}.` : "",
+      ]
+        .filter(Boolean)
+        .join(" ");
+    } catch (e) {
+      this.notice = `Could not show the glyphs: ${e.message}`;
+    }
+    this.render();
   }
 
   _renderPhase() {
@@ -547,25 +638,9 @@ export class TypeDesignCoursePanel extends HTMLElement {
     }
     const { done, total } = phaseProgress(this.progress, phase);
 
-    const lessonRows = (phase.lessons || []).map((lesson) => {
-      const mark = isLessonDone(this.progress, lesson.id) ? "✓" : "";
-      return el(
-        "button",
-        {
-          type: "button",
-          class: "item",
-          onclick: () =>
-            this._setView({ kind: "lesson", phaseId: phase.id, lessonId: lesson.id }),
-        },
-        el("span", { class: "mark" }, mark),
-        el(
-          "span",
-          { class: "text" },
-          el("b", {}, lesson.title),
-          el("small", {}, lesson.objective)
-        )
-      );
-    });
+    const lessonRows = (phase.lessons || []).map((lesson) =>
+      this._lessonRow(phase, lesson)
+    );
 
     return [
       el("p", { class: "eyebrow" }, `Phase ${phase.number} · ${done}/${total} done`),
@@ -641,6 +716,11 @@ export class TypeDesignCoursePanel extends HTMLElement {
             );
             box.addEventListener("change", () => {
               this.progress = withCheck(this.progress, checkId, box.checked);
+              // A lesson is finished when its checklist is.
+              const { done, total } = checkProgress(this.progress, lesson);
+              if (box.checked && done === total) {
+                this.progress = withLessonDone(this.progress, lesson.id, true);
+              }
               this._save();
               this.render();
             });
@@ -667,7 +747,12 @@ export class TypeDesignCoursePanel extends HTMLElement {
         )
       : null;
 
-    const glyphCards = (lesson.glyphs || [])
+    const selected =
+      this.editorController?.sceneController?.sceneSettings?.selectedGlyphName;
+    const selectedCard = selected ? this._renderCoachCard(selected) : null;
+    const lessonGlyphs = lesson.glyphs || [];
+    const glyphCards = lessonGlyphs
+      .filter((glyphName) => glyphName !== selected)
       .map((glyphName) => this._renderCoachCard(glyphName))
       .filter(Boolean);
 
@@ -681,7 +766,25 @@ export class TypeDesignCoursePanel extends HTMLElement {
       checkList,
       pitfallList,
       fontraList,
-      glyphCards.length ? el("h3", {}, "The glyph you are on") : null,
+      selectedCard ? el("h3", {}, "The glyph you are on") : null,
+      selectedCard,
+      lessonGlyphs.length ? el("h3", {}, "The glyphs of this lesson") : null,
+      lessonGlyphs.length
+        ? el(
+            "div",
+            { class: "row" },
+            el(
+              "button",
+              {
+                type: "button",
+                title: "Add these glyphs to the text on the canvas",
+                onclick: () => this._practise(lessonGlyphs),
+              },
+              `Practise ${lessonGlyphs.join(" ")} →`
+            )
+          )
+        : null,
+      this.notice ? el("p", { class: "copied" }, this.notice) : null,
       ...glyphCards,
       el("hr"),
       el(
@@ -809,6 +912,7 @@ export class TypeDesignCoursePanel extends HTMLElement {
     if (letter) {
       const entry = entries.find((item) => item.letter === letter);
       if (!entry) {
+        this.view = { kind: "letters" };
         return this._renderLetterAudit();
       }
       const checkId = `letter:${entry.letter}`;
