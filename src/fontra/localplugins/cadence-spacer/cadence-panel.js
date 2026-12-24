@@ -1,19 +1,16 @@
 // cadence-panel.js
 //
 // The sidebar panel of the Cadence Spacer plugin.
-//
-// Plugins load via a native dynamic import, so `@fontra/...` specifiers cannot
-// be resolved. `Panel` (a thin `SimpleElement` subclass) and the tiny DOM
-// helpers are inlined here instead — exactly like the reference
-// "triangle-guardian" plugin does.
 
 import {
   DEFAULT_GRID_STEPS,
   SIDE_DEFS,
   beamDiagnostics,
+  changedGlyphs,
   deleteCustEntry,
   loadCustText,
   measureCadenceUnit,
+  revertRun,
   runAutoSpacing,
   runTabularPass,
   serializeCust,
@@ -24,48 +21,7 @@ import {
 import { getPresetNames, loadPreset } from "./cadence-presets.js";
 import { state } from "./cadence-state.js";
 import { el } from "../_shared/dom.js";
-
-class SimpleElement extends HTMLElement {
-  constructor() {
-    super();
-    this.attachShadow({ mode: "open" });
-    this._appendStyleLink("/css/shared.css");
-    if (this.constructor.styles) {
-      this._appendStyle(this.constructor.styles);
-    }
-  }
-
-  _appendStyle(cssText) {
-    const style = document.createElement("style");
-    style.textContent = cssText;
-    this.shadowRoot.appendChild(style);
-  }
-
-  _appendStyleLink(href) {
-    const link = document.createElement("link");
-    link.rel = "stylesheet";
-    link.href = href;
-    this.shadowRoot.appendChild(link);
-  }
-
-  appendStyle(cssText) {
-    this._appendStyle(cssText);
-  }
-}
-
-class Panel extends SimpleElement {
-  constructor(editorController) {
-    super();
-    this.editorController = editorController;
-    this.fontController = editorController.fontController;
-    this.contentElement = this.getContentElement();
-    this.shadowRoot.appendChild(this.contentElement);
-  }
-
-  getContentElement() {}
-
-  async toggle(on, focus) {}
-}
+import { Panel } from "../_shared/panel.js";
 
 // `el` is imported from ../_shared/dom.js (single source of truth).
 
@@ -170,6 +126,10 @@ export default class CadenceSpacerPanel extends Panel {
     }
     this._results = null;
     this._busy = false;
+    // The glyphs changed by each run that was applied, for "Revert last run".
+    this._runs = [];
+    // Counts the changes that make a preview out of date.
+    this._version = 0;
     // NOTE: do NOT adopt the table's beam height on initial load — doing so
     // would clobber a beam height the user has persisted. The table's nBeam is
     // only adopted when the user explicitly loads a preset (see _loadPreset).
@@ -206,17 +166,7 @@ export default class CadenceSpacerPanel extends Panel {
       }
       try {
         const text = await file.text();
-        this._cust = loadCustText(text, file.name);
-        this._custSource = file.name;
-        // The label still named the previous preset otherwise.
-        if (this._tableSourceLabel) {
-          this._tableSourceLabel.textContent = `Using: ${this._custSource}`;
-        }
-        this._adoptTableBeam();
-        this._persistCust();
-        this._setStatus(`Loaded spacing table "${file.name}".`, "ok");
-        this._refreshTableEditor();
-        this._invalidatePreview();
+        this._useTable(loadCustText(text, file.name), file.name);
       } catch (e) {
         this._setStatus(e.message, "error");
       }
@@ -256,6 +206,7 @@ export default class CadenceSpacerPanel extends Panel {
       const value = parseInt(this._gridStepsInput.value, 10);
       state.gridSteps = Number.isFinite(value) && value > 0 ? value : DEFAULT_GRID_STEPS;
       this._gridStepsInput.value = String(state.gridSteps);
+      this._invalidatePreview();
       this._updateDiagnostics();
     });
 
@@ -266,6 +217,7 @@ export default class CadenceSpacerPanel extends Panel {
     this._refSelect.value = state.refGlyphName;
     this._refSelect.addEventListener("change", () => {
       state.refGlyphName = this._refSelect.value;
+      this._invalidatePreview();
       this._updateDiagnostics();
     });
 
@@ -281,7 +233,7 @@ export default class CadenceSpacerPanel extends Panel {
         this._beamInput.value = String(state.beamY);
       }
       this._updateDiagnostics();
-      this._requestCanvasUpdate();
+      this._invalidatePreview();
     });
 
     const suggestButton = button({ type: "button" }, "Beam from glyph");
@@ -336,7 +288,19 @@ export default class CadenceSpacerPanel extends Panel {
     const title = div({ class: "cs-section-title" }, "Preview");
 
     this._previewButton = button({ type: "button" }, "Preview (dry run)");
-    this._previewButton.addEventListener("click", () => this._runPreview());
+    this._previewButton.addEventListener("click", () => {
+      if (this._busy) {
+        this._cancelled = true;
+      } else {
+        this._runPreview();
+      }
+    });
+
+    this._revertButton = button({ type: "button" }, "Revert last run");
+    this._revertButton.title =
+      "Undo the last spacing or tabular run in every glyph that was not edited since";
+    this._revertButton.disabled = true;
+    this._revertButton.addEventListener("click", () => this._revertLastRun());
 
     this._applyButton = button({ type: "button" }, "Apply spacing");
     this._applyButton.disabled = true;
@@ -348,6 +312,7 @@ export default class CadenceSpacerPanel extends Panel {
     });
     this._applyAsMetricsKeysCheckbox.addEventListener("change", () => {
       state.applyAsMetricsKeys = this._applyAsMetricsKeysCheckbox.checked;
+      this._invalidatePreview();
     });
     const metricsKeysRow = div({ class: "cs-row" }, [
       label(
@@ -379,15 +344,28 @@ export default class CadenceSpacerPanel extends Panel {
     this._layerModeSelect.appendChild(option({ value: "all" }, "all layers"));
     this._layerModeSelect.addEventListener("change", () => this._invalidatePreview());
 
+    this._scopeSelect = select({});
+    this._scopeSelect.appendChild(option({ value: "table" }, "all in the table"));
+    this._scopeSelect.appendChild(option({ value: "canvas" }, "only on the canvas"));
+    this._scopeSelect.addEventListener("change", () => this._invalidatePreview());
+
     return div({ class: "cs-section" }, [
       title,
       div({ class: "cs-row" }, [
         label({ class: "cs-label" }, "Apply to"),
         this._layerModeSelect,
       ]),
+      div({ class: "cs-row" }, [
+        label({ class: "cs-label" }, "Glyphs"),
+        this._scopeSelect,
+      ]),
       metricsKeysRow,
       metricsKeysHint,
-      div({ class: "cs-actions" }, [this._previewButton, this._applyButton]),
+      div({ class: "cs-actions" }, [
+        this._previewButton,
+        this._applyButton,
+        this._revertButton,
+      ]),
       this._progress,
       this._status,
       this._summary,
@@ -516,8 +494,13 @@ export default class CadenceSpacerPanel extends Panel {
       this._setStatus(e.message, "error");
       return;
     }
-    this._cust = preset.cust;
-    this._custSource = name;
+    this._useTable(preset.cust, name);
+  }
+
+  // Everything in the panel that shows a part of the table has to follow it.
+  _useTable(cust, source) {
+    this._cust = cust;
+    this._custSource = source;
     this._tableSourceLabel.textContent = `Using: ${this._custSource}`;
     this._adoptTableBeam();
     this._tabularWidthInput.value = String(this._cust.meta.tabularWidth ?? 600);
@@ -526,7 +509,7 @@ export default class CadenceSpacerPanel extends Panel {
     this._invalidatePreview();
     this._updateDiagnostics();
     this._persistCust();
-    this._setStatus(`Loaded the "${name}" spacing table.`, "ok");
+    this._setStatus(`Loaded the "${source}" spacing table.`, "ok");
   }
 
   // A spacing table may declare its own beam height ("nBeam=200"); when it
@@ -578,7 +561,7 @@ export default class CadenceSpacerPanel extends Panel {
       state.beamY = suggestBeamY(controller);
       this._beamInput.value = String(state.beamY);
       this._updateDiagnostics();
-      this._requestCanvasUpdate();
+      this._invalidatePreview();
       this._setStatus(`Beam set to y=${state.beamY} (middle of "${glyphName}").`, "ok");
     } catch (e) {
       this._setStatus(e.message, "error");
@@ -683,10 +666,65 @@ export default class CadenceSpacerPanel extends Panel {
     return this._layerModeSelect?.value === "all" ? "all" : "editing";
   }
 
+  // The glyphs the run is limited to, or null for the whole table.
+  _scope() {
+    if (this._scopeSelect.value !== "canvas") {
+      return null;
+    }
+    const lines =
+      this.editorController.sceneController.sceneModel.positionedLines || [];
+    return new Set(
+      lines.flatMap((line) => line.glyphs || []).map((glyph) => glyph.glyphName)
+    );
+  }
+
+  _editingLayers() {
+    return JSON.stringify(this.editorController.sceneController.editingLayerNames);
+  }
+
+  async _revertLastRun() {
+    if (this._busy || !this._runs.length) {
+      return;
+    }
+    this._busy = true;
+    this._setBusy(true);
+    try {
+      const { reverted, skipped } = await revertRun(
+        this.editorController,
+        this._runs.at(-1)
+      );
+      this._runs.pop();
+      this._invalidatePreview();
+      this._summary.textContent = "";
+      this._setStatus(
+        `Reverted ${reverted.length} glyph(s).` +
+          (skipped.length
+            ? ` Left alone, because they were edited or undone since: ${skipped.join(", ")}.`
+            : ""),
+        skipped.length ? "warning" : "ok"
+      );
+    } catch (e) {
+      this._setStatus(e.message, "error");
+    } finally {
+      this._busy = false;
+      this._setBusy(false);
+    }
+  }
+
+  // Remember what a run changed. A cancelled run counts too.
+  _rememberRun(results) {
+    const names = changedGlyphs(results);
+    if (names.length) {
+      this._runs.push(names);
+    }
+  }
+
   async _runPreview() {
     if (this._busy) {
       return;
     }
+    const version = this._version;
+    const layers = this._editingLayers();
     this._busy = true;
     this._setBusy(true);
     this._progressFill.style.width = "0%";
@@ -702,9 +740,21 @@ export default class CadenceSpacerPanel extends Panel {
         dryRun: true,
         layerMode: this._layerMode(),
         applyAsMetricsKeys: !!state.applyAsMetricsKeys,
+        onlyGlyphs: this._scope(),
+        isCancelled: () => this._cancelled,
         onProgress: (i, total) => this._setProgress(i, total),
       });
+      if (result.cancelled) {
+        this._invalidatePreview();
+        this._setStatus("Preview cancelled.");
+        return;
+      }
+      if (version !== this._version) {
+        this._setStatus("The settings changed. Run Preview again.", "warning");
+        return;
+      }
       this._plan = result;
+      this._planLayers = layers;
       this._results = result.results;
       this._updatePreviewTable(result);
       this._storePlans(result.results);
@@ -729,6 +779,15 @@ export default class CadenceSpacerPanel extends Panel {
     if (this._busy) {
       return;
     }
+    if (this._planLayers !== this._editingLayers()) {
+      // The run would go to another layer than the one that was previewed.
+      this._invalidatePreview();
+      this._setStatus(
+        "Another layer is being edited than in the preview. Run Preview again.",
+        "warning"
+      );
+      return;
+    }
     this._busy = true;
     this._setBusy(true);
     this._progressFill.style.width = "0%";
@@ -744,8 +803,11 @@ export default class CadenceSpacerPanel extends Panel {
         senderID: this,
         layerMode: this._layerMode(),
         applyAsMetricsKeys: !!state.applyAsMetricsKeys,
+        onlyGlyphs: this._scope(),
+        isCancelled: () => this._cancelled,
         onProgress: (i, total) => this._setProgress(i, total),
       });
+      this._rememberRun(result.results);
       this._results = result.results;
       this._updatePreviewTable(result);
       this._storePlans(result.results);
@@ -767,7 +829,12 @@ export default class CadenceSpacerPanel extends Panel {
       const keyedNote = keyedCount
         ? ` ${keyedCount} carried by metrics keys.`
         : "";
-      if (failed > 0) {
+      if (result.cancelled) {
+        this._setStatus(
+          `Cancelled after ${appliedCount} glyph(s). Revert last run takes them back.`,
+          "warning"
+        );
+      } else if (failed > 0) {
         this._setStatus(
           `Applied ${appliedCount} of ${result.results.length} glyph(s); ` +
             `${failed} could not be applied.${keyedNote}`,
@@ -798,11 +865,20 @@ export default class CadenceSpacerPanel extends Panel {
         dryRun,
         senderID: this,
         layerMode: this._layerMode(),
+        isCancelled: () => this._cancelled,
         onProgress: (i, total) => this._setProgress(i, total),
       });
       this._updatePreviewTable(result);
       this._summary.textContent = formatSummary(result);
-      if (dryRun) {
+      if (!dryRun) {
+        this._rememberRun(result.results);
+        // The previewed spacing was measured on the old widths.
+        this._plan = null;
+        this._storePlans([]);
+      }
+      if (result.cancelled) {
+        this._setStatus("Tabular run cancelled.", "warning");
+      } else if (dryRun) {
         this._setStatus(
           `Tabular preview: ${result.targetCount} glyph(s) with a fixed width of ` +
             `${this._cust.meta.tabularWidth}.`,
@@ -830,6 +906,7 @@ export default class CadenceSpacerPanel extends Panel {
     for (const result of results) {
       if (result.status === "ok") {
         plans.set(result.glyphName, {
+          beamY: result.beamY,
           currentLeft: result.currentLeft,
           currentRight: result.currentRight,
           desiredLeft: result.desiredLeft,
@@ -1047,6 +1124,7 @@ export default class CadenceSpacerPanel extends Panel {
   }
 
   _invalidatePreview() {
+    this._version++;
     this._plan = null;
     this._results = null;
     state.plans = new Map();
@@ -1061,11 +1139,14 @@ export default class CadenceSpacerPanel extends Panel {
     }
     const readOnly = !!this.editorController.fontController.readOnly;
     this._applyButton.disabled = readOnly || !this._plan;
+    this._revertButton.disabled = readOnly || !this._runs.length;
     this._applyButton.title = readOnly ? "The font is read-only." : "";
   }
 
   _setBusy(busy) {
-    this._previewButton.disabled = busy;
+    this._cancelled = false;
+    this._previewButton.textContent = busy ? "Cancel" : "Preview (dry run)";
+    this._revertButton.disabled = busy;
     this._tabularPreviewButton.disabled = busy;
     this._tabularApplyButton.disabled = busy;
     if (!busy) {
@@ -1129,7 +1210,10 @@ function formatSummary(result) {
       `(stem interval ${formatNumber(result.cadence.interval)} / ` +
       `${result.cadence.gridSteps} steps)`;
   }
-  const warnings = (result.results || []).flatMap((r) => r.warnings || []);
+  const warnings = [
+    ...(result.cadence?.warnings || []),
+    ...(result.results || []).flatMap((r) => r.warnings || []),
+  ];
   if (warnings.length) {
     text += `\n${[...new Set(warnings)].join("\n")}`;
   }

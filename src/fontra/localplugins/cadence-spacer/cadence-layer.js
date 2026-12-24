@@ -16,6 +16,7 @@
 // either inlined below or reached through the editor instance handed to
 // `registerPlugin()`.
 
+import { installLayer } from "../_shared/layer.js";
 import { state } from "./cadence-state.js";
 import { beamCrossings } from "./cadence-engine.js";
 
@@ -65,8 +66,9 @@ const layerDef = {
     if (!bounds) {
       return;
     }
-    const beamY = state.beamY;
     const plan = state.plans.get(positionedGlyph.glyphName) || null;
+    // An entry of the spacing table can have a beam height of its own.
+    const beamY = plan?.beamY ?? state.beamY;
 
     context.save();
     context.lineWidth = parameters.strokeWidth;
@@ -158,45 +160,7 @@ function drawVerticalLine(context, x, bounds, parameters) {
   context.stroke();
 }
 
-/**
- * Register the overlay layer with the running editor.
- *
- * `editor.visualizationLayers.definitions` is the live layer-definition array
- * owned by the editor module, so pushing into it registers the layer. The
- * visibility settings object must be updated too, because the editor takes its
- * snapshot of `defaultOn` layers in its constructor — long before plugins load.
- *
- * (There is no `addDefinition()` method on VisualizationLayers; the complete
- * public surface is definitions / requestUpdate / darkTheme / scaleFactor /
- * visibleLayerIds / toggle / buildLayers / drawVisualizationLayers.)
- */
+/** Register the overlay layer with the running editor. */
 export function registerLayer(editor) {
-  const visualizationLayers = editor.visualizationLayers;
-  if (!visualizationLayers) {
-    console.warn("[Cadence Spacer] editor.visualizationLayers not available");
-    return;
-  }
-
-  const definitions = visualizationLayers.definitions;
-  const existing = definitions.findIndex((def) => def.identifier === LAYER_IDENTIFIER);
-  if (existing >= 0) {
-    definitions.splice(existing, 1, layerDef);
-  } else {
-    let index = definitions.length;
-    for (let i = 0; i < definitions.length; i++) {
-      if (definitions[i].zIndex > layerDef.zIndex) {
-        index = i;
-        break;
-      }
-    }
-    definitions.splice(index, 0, layerDef);
-  }
-
-  const settings = editor.visualizationLayersSettings;
-  if (settings && settings.model[LAYER_IDENTIFIER] === undefined) {
-    settings.model[LAYER_IDENTIFIER] = true;
-  }
-  const enabled = settings?.model?.[LAYER_IDENTIFIER] !== false;
-  visualizationLayers.toggle(LAYER_IDENTIFIER, enabled);
-  editor.canvasController?.requestUpdate();
+  installLayer(editor, layerDef, "Cadence Spacer");
 }

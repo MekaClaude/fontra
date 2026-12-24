@@ -56,7 +56,13 @@ switched on automatically.
 4. Choose a spacing table (a built-in one, or load your own), and press
    **Preview** to see, per glyph, what the current and the desired
    sidebearings are.
-5. Press **Apply**. The changes go into the normal undo history.
+5. Press **Apply**. The changes go into the normal undo history, which Fontra
+   keeps per glyph. **Revert last run** undoes the whole run at once; a glyph
+   that you edited after the run is left alone and named.
+
+**Glyphs** limits a run to the glyphs that are on the canvas. A run can be
+cancelled. When you change a setting or the table after a preview, preview again
+before applying, so that what you apply is what you saw.
 
 ### Apply as metrics keys
 
@@ -142,7 +148,9 @@ The engine is also deliberately limited:
 * only the **editing layer** of a variable font is re-spaced by default (the
   way Fontra's own Selection Info panel works); "all layers" is an explicit
   opt-in, because silently re-spacing every master of a variable font is
-  rarely what you want;
+  rarely what you want. Every master is then spaced with a cadence unit measured
+  in that master; if the reference glyph has no such layer, the unit of the
+  edited layer is used and the summary says so;
 * a glyph that is **locked** is skipped;
 * a **read-only** font is never written to;
 * the advance width is clamped so that it can never go negative.
