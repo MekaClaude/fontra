@@ -1,10 +1,6 @@
 // Control Grid visualization layer.
-//
-// Plug-ins load after the editor was constructed, so the layer is pushed
-// into the live definitions array by hand (mirroring the sketch-layer
-// plug-in) instead of going through the editor's registerVisualizationLayer
-// API.
 
+import { installLayer } from "../_shared/layer.js";
 import { axisLines, evenlySpacedLines, snapLinesToMetrics } from "./grid-math.js";
 import { glyphEnabled, state } from "./grid-store.js";
 
@@ -22,74 +18,62 @@ export const layerDef = {
 };
 
 // The draw callback is a module function, so the font controller (needed for
-// unitsPerEm and the em-space metrics of the letter box) is kept here when
-// the layer is registered.
+// unitsPerEm) is kept here when the layer is registered.
 let fontController = null;
 
 export function registerLayer(editor) {
   fontController = editor.fontController || null;
+  installLayer(editor, layerDef, "Control Grid");
+}
 
-  const visualizationLayers = editor.visualizationLayers;
-  if (!visualizationLayers) {
-    console.warn("[Control Grid] editor.visualizationLayers not available");
-    return;
-  }
-
-  const definitions = visualizationLayers.definitions;
-  const existing = definitions.findIndex(
-    (def) => def.identifier === LAYER_IDENTIFIER
-  );
-  if (existing >= 0) {
-    definitions.splice(existing, 1, layerDef);
-  } else {
-    let index = definitions.length;
-    for (let i = 0; i < definitions.length; i++) {
-      if (definitions[i].zIndex > layerDef.zIndex) {
-        index = i;
-        break;
+// One path per color: a stroke call per line is the expensive part of a
+// dense grid.
+function drawLines(context, lines, { from, to, horizontal, color, majorColor, unit }) {
+  for (const major of [false, true]) {
+    const group = lines.filter((line) => !!line.major === major);
+    if (!group.length) {
+      continue;
+    }
+    context.lineWidth = major ? 1.5 * unit : unit;
+    context.strokeStyle = major ? majorColor : color;
+    context.beginPath();
+    for (const { position } of group) {
+      if (horizontal) {
+        context.moveTo(from, position);
+        context.lineTo(to, position);
+      } else {
+        context.moveTo(position, from);
+        context.lineTo(position, to);
       }
     }
-    definitions.splice(index, 0, layerDef);
+    context.stroke();
   }
-
-  const settings = editor.visualizationLayersSettings;
-  if (settings && settings.model[LAYER_IDENTIFIER] === undefined) {
-    settings.model[LAYER_IDENTIFIER] = true;
-  }
-  const enabled = settings?.model?.[LAYER_IDENTIFIER] !== false;
-  visualizationLayers.toggle(LAYER_IDENTIFIER, enabled);
 }
 
-function strokeLine(context, x1, y1, x2, y2) {
-  context.beginPath();
-  context.moveTo(x1, y1);
-  context.lineTo(x2, y2);
-  context.stroke();
-}
-
-function drawLines(context, lines, { from, to, horizontal, color, majorColor, unit }) {
-  for (const line of lines) {
-    context.lineWidth = line.major ? 1.5 * unit : unit;
-    context.strokeStyle = line.major ? majorColor : color;
-    if (horizontal) {
-      strokeLine(context, from, line.position, to, line.position);
-    } else {
-      strokeLine(context, line.position, from, line.position, to);
+// The line metrics of the font source at the current location: the same
+// values the Line metrics layer shows. (`fontController.metaInfo` is the
+// font's names and version; it has no vertical metrics.)
+function getLineMetrics(model) {
+  const metrics = model?.fontSourceInstance?.lineMetricsHorizontalLayout || {};
+  const values = {};
+  for (const [name, metric] of Object.entries(metrics)) {
+    if (Number.isFinite(metric?.value)) {
+      values[name] = metric.value;
     }
   }
+  return values;
 }
 
 // The space the letter is designed in: the line-metrics box (advance width by
 // ascender..descender), padded on every side, shifted by the origin offset.
-function getLetterBox(positionedGlyph, settings) {
-  const metaInfo = fontController?.metaInfo || {};
-  const unitsPerEm = fontController?.unitsPerEm || metaInfo.unitsPerEm || 1000;
+function getLetterBox(positionedGlyph, settings, lineMetrics) {
+  const unitsPerEm = fontController?.unitsPerEm || 1000;
 
-  let ascender = metaInfo.ascender ?? unitsPerEm;
-  let descender = metaInfo.descender ?? 0;
+  let ascender = lineMetrics.ascender ?? unitsPerEm * 0.8;
+  let descender = lineMetrics.descender ?? unitsPerEm * -0.2;
   if (!(ascender > descender)) {
-    ascender = unitsPerEm;
-    descender = 0;
+    ascender = unitsPerEm * 0.8;
+    descender = unitsPerEm * -0.2;
   }
 
   const advanceWidth = positionedGlyph.glyph?.xAdvance || 0;
@@ -103,17 +87,13 @@ function getLetterBox(positionedGlyph, settings) {
   };
 }
 
-// The font's horizontal metric lines, the ones the Line metrics layer shows.
-function getMetricLines() {
-  const metaInfo = fontController?.metaInfo || {};
-  const values = [
-    0,
-    metaInfo.xHeight,
-    metaInfo.capHeight,
-    metaInfo.ascender,
-    metaInfo.descender,
-  ].filter((value) => Number.isFinite(value));
-  return [...new Set(values)];
+// Where vertical lines can snap: the origin, the advance width, and the left
+// and right edges of the outline.
+function getColumnTargets(positionedGlyph) {
+  const glyph = positionedGlyph.glyph;
+  return [0, glyph?.xAdvance, glyph?.bounds?.xMin, glyph?.bounds?.xMax].filter(
+    Number.isFinite
+  );
 }
 
 // Snap only the interior lines: the box edges must keep their rectangle.
@@ -125,14 +105,19 @@ function snapInteriorLines(lines, metrics, threshold) {
   return [lines[0], ...interior, lines[lines.length - 1]];
 }
 
-function drawControlGrid({ context, positionedGlyph, controller }) {
+function drawControlGrid({ context, positionedGlyph, model, controller }) {
   const glyphName = positionedGlyph.glyphName;
   if (!glyphName || !glyphEnabled(glyphName)) {
     return;
   }
 
   const settings = state.settings;
+  if (!settings.showColumns && !settings.showRows && !settings.letterBox) {
+    return;
+  }
   const viewBox = controller.getViewBox();
+  const lineMetrics = getLineMetrics(model);
+  context.globalAlpha = settings.opacity / 100;
 
   // The context is already translated to the glyph origin: bring the view
   // box into glyph coordinates.
@@ -146,7 +131,7 @@ function drawControlGrid({ context, positionedGlyph, controller }) {
   const unit = 1 / (controller.magnification || 1);
 
   const letterBox = settings.letterBox
-    ? getLetterBox(positionedGlyph, settings)
+    ? getLetterBox(positionedGlyph, settings, lineMetrics)
     : null;
 
   if (letterBox) {
@@ -162,7 +147,7 @@ function drawControlGrid({ context, positionedGlyph, controller }) {
     );
   }
 
-  const metrics = letterBox && settings.snap ? getMetricLines() : [];
+  const snap = letterBox && settings.snap;
 
   if (settings.showColumns) {
     let lines = letterBox
@@ -179,9 +164,9 @@ function drawControlGrid({ context, positionedGlyph, controller }) {
           offset: settings.offsetX,
           majorEvery: settings.majorEvery,
         });
-    if (metrics.length) {
+    if (snap) {
       const step = (letterBox.xMax - letterBox.xMin) / Math.max(settings.columnLines - 1, 1);
-      lines = snapInteriorLines(lines, metrics, step / 3);
+      lines = snapInteriorLines(lines, getColumnTargets(positionedGlyph), step / 3);
     }
     drawLines(context, lines, {
       from: letterBox ? letterBox.yMin : yMin,
@@ -208,9 +193,13 @@ function drawControlGrid({ context, positionedGlyph, controller }) {
           offset: settings.offsetY,
           majorEvery: settings.majorEvery,
         });
-    if (metrics.length) {
+    if (snap) {
       const step = (letterBox.yMax - letterBox.yMin) / Math.max(settings.rowLines - 1, 1);
-      lines = snapInteriorLines(lines, metrics, step / 3);
+      lines = snapInteriorLines(
+        lines,
+        [...new Set([0, ...Object.values(lineMetrics)])],
+        step / 3
+      );
     }
     drawLines(context, lines, {
       from: letterBox ? letterBox.xMin : xMin,

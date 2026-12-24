@@ -8,11 +8,16 @@
 
 import { el } from "../_shared/dom.js";
 import {
+  applyPreset,
+  BUILT_IN_PRESETS,
   clearGlyphStates,
+  deletePreset,
   glyphEnabled,
   resetSettings,
+  savePreset,
   setGlyphEnabled,
   state,
+  userPresets,
 } from "./grid-store.js";
 
 class SimpleElement extends HTMLElement {
@@ -97,6 +102,7 @@ export default class ControlGridPanel extends Panel {
       background: none;
       cursor: pointer;
     }
+    .cg-select { flex: 1; min-width: 0; font: inherit; font-size: 12px; }
     .cg-number {
       width: 72px;
       background-color: var(--ui-element-background-color);
@@ -163,6 +169,7 @@ export default class ControlGridPanel extends Panel {
     this.refreshStatus();
 
     return div({ id: "control-grid-panel" }, [
+      this._buildPresetSection(),
       this._section("Grid", [
         this._row("Columns", this._checkbox("showColumns")),
         this._row("Column lines", this._numberInput("columnLines", { min: 2 })),
@@ -179,6 +186,7 @@ export default class ControlGridPanel extends Panel {
         this._row("Columns", this._colorInput("columnColor")),
         this._row("Rows", this._colorInput("rowColor")),
         this._row("Major lines", this._colorInput("majorColor")),
+        this._row("Opacity (%)", this._numberInput("opacity", { min: 5, max: 100 })),
       ]),
       this._section("Origin offset", [
         this._row("X", this._numberInput("offsetX", { min: -1000000 })),
@@ -195,6 +203,70 @@ export default class ControlGridPanel extends Panel {
         "Ctrl+Shift+G toggles the grid on the selected glyph."
       ),
     ]);
+  }
+
+  _buildPresetSection() {
+    this._presetSelect = el("select", { class: "cg-select" });
+    this._presetSelect.addEventListener("change", () => {
+      if (applyPreset(this._presetSelect.value)) {
+        this.refreshInputs();
+        this.plugin.changed();
+      }
+      this._updateDeleteButton();
+    });
+
+    this._presetName = input({
+      class: "cg-select",
+      type: "text",
+      placeholder: "Name for a new preset",
+    });
+    const saveButton = button({ class: "cg-button", type: "button" }, "Save");
+    saveButton.addEventListener("click", () => {
+      const name = this._presetName.value.trim();
+      if (!savePreset(name)) {
+        this._presetHint.textContent = name
+          ? "That name is taken by a built-in preset, or the preset could not be stored."
+          : "Type a name first.";
+        return;
+      }
+      this._presetHint.textContent = `Saved “${name}”.`;
+      this._presetName.value = "";
+      this._refreshPresets(name);
+    });
+
+    this._deleteButton = button({ class: "cg-button", type: "button" }, "Delete");
+    this._deleteButton.addEventListener("click", () => {
+      const name = this._presetSelect.value;
+      if (deletePreset(name)) {
+        this._presetHint.textContent = `Deleted “${name}”.`;
+        this._refreshPresets();
+      }
+    });
+    this._presetHint = div({ class: "cg-hint" });
+    this._refreshPresets();
+
+    return this._section("Presets", [
+      div({ class: "cg-row" }, [this._presetSelect, this._deleteButton]),
+      div({ class: "cg-row" }, [this._presetName, saveButton]),
+      this._presetHint,
+    ]);
+  }
+
+  _refreshPresets(selected = "") {
+    const names = [...Object.keys(BUILT_IN_PRESETS), ...Object.keys(userPresets())];
+    this._presetSelect.replaceChildren(
+      el("option", { value: "" }, "Choose a preset…"),
+      ...names.map((name) => el("option", { value: name }, name))
+    );
+    this._presetSelect.value = selected;
+    this._updateDeleteButton();
+  }
+
+  _updateDeleteButton() {
+    this._deleteButton.disabled = !Object.hasOwn(
+      userPresets(),
+      this._presetSelect.value
+    );
   }
 
   get selectedGlyphName() {
@@ -240,7 +312,7 @@ export default class ControlGridPanel extends Panel {
     }
   }
 
-  _numberInput(key, { min = 0, step = 1 } = {}) {
+  _numberInput(key, { min = 0, max = Infinity, step = 1 } = {}) {
     const numberInput = input({
       class: "cg-number",
       type: "number",
@@ -250,7 +322,7 @@ export default class ControlGridPanel extends Panel {
     });
     numberInput.addEventListener("change", () => {
       const value = parseFloat(numberInput.value);
-      if (!Number.isFinite(value) || value < min) {
+      if (!Number.isFinite(value) || value < min || value > max) {
         numberInput.value = String(state.settings[key]);
         return;
       }
