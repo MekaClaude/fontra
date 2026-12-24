@@ -610,6 +610,9 @@ export async function measureCadenceUnit({
 
 // Compute, for one glyph, what its sidebearings *would* become.
 // Nothing is written here.
+//
+// `unitForLayer(layerName)` may give every layer its own cadence unit: the
+// stems of a bold master are not as far apart as those of a light one.
 export async function planGlyphSpacing({
   editor,
   glyphName,
@@ -617,6 +620,7 @@ export async function planGlyphSpacing({
   defaultBeamY,
   gridStepUnit,
   layerMode = "editing",
+  unitForLayer = () => gridStepUnit,
 }) {
   const fontController = editor.fontController;
   if (!fontController.hasGlyph(glyphName)) {
@@ -650,8 +654,6 @@ export async function planGlyphSpacing({
   const beamY = entry.beam === "Beam" ? defaultBeamY : entry.beam;
   const leftChar = entry.sideDef[0];
   const rightChar = entry.sideDef[1];
-  const desiredLeft = entry.left * gridStepUnit;
-  const desiredRight = entry.right * gridStepUnit;
 
   const layers = [];
   for (const layerName of layerNames) {
@@ -664,6 +666,9 @@ export async function planGlyphSpacing({
       });
       continue;
     }
+    const unit = await unitForLayer(layerName);
+    const desiredLeft = entry.left * unit;
+    const desiredRight = entry.right * unit;
     let measured;
     try {
       measured = measureLayerSides(controller, leftChar, rightChar, beamY);
@@ -696,8 +701,8 @@ export async function planGlyphSpacing({
       status: "error",
       sideDef: entry.sideDef,
       beamY,
-      desiredLeft,
-      desiredRight,
+      desiredLeft: entry.left * gridStepUnit,
+      desiredRight: entry.right * gridStepUnit,
       layers,
       message: layers[0]?.message || "Could not measure the glyph.",
     };
@@ -713,8 +718,8 @@ export async function planGlyphSpacing({
     layerNames: okLayers.map((l) => l.layerName),
     currentLeft: primary.currentLeft,
     currentRight: primary.currentRight,
-    desiredLeft,
-    desiredRight,
+    desiredLeft: primary.desiredLeft,
+    desiredRight: primary.desiredRight,
     deltaLeft: primary.deltaLeft,
     deltaRight: primary.deltaRight,
     xAdvanceBefore: primary.xAdvanceBefore,
@@ -731,6 +736,65 @@ export async function planGlyphSpacing({
 // ---------------------------------------------------------------------
 // Applying a plan (writing)
 // ---------------------------------------------------------------------
+
+const undoLabel = (glyphName) => `Auto-space ${glyphName} (Cadence Spacer)`;
+
+/**
+ * Undo a run that was applied. Every glyph has its own undo history, so a run
+ * is one undo step per glyph. A glyph that was edited after the run is left
+ * alone: undoing there would take back that edit instead.
+ */
+export async function revertRun(editor, glyphNames) {
+  const { fontController } = editor;
+  const reverted = [];
+  const skipped = [];
+  for (const glyphName of glyphNames) {
+    const info = fontController.getUndoRedoInfo(glyphName, false);
+    if (info?.label === undoLabel(glyphName)) {
+      await fontController.undoRedoGlyph(glyphName, false);
+      reverted.push(glyphName);
+    } else {
+      skipped.push(glyphName);
+    }
+  }
+  return { reverted, skipped };
+}
+
+/**
+ * Wait until the edits of a run are in the undo history. The editor adds an
+ * undo step only after the server has confirmed the edit, which is later than
+ * the moment the edit function returns.
+ */
+export async function waitForUndoSteps(editor, glyphNames, timeout = 5000) {
+  const { fontController } = editor;
+  const deadline = Date.now() + timeout;
+  const isPending = (glyphName) =>
+    fontController.getUndoRedoInfo?.(glyphName, false)?.label !== undoLabel(glyphName);
+  let pending = glyphNames.filter(isPending);
+  while (pending.length && Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    pending = pending.filter(isPending);
+  }
+}
+
+/** The glyphs of a run whose outlines or widths were really changed. */
+export function changedGlyphs(results) {
+  return results
+    .filter((r) => r.status === "ok" && r.applied !== undefined && !r.skippedNoOp)
+    .map((r) => r.glyphName);
+}
+
+// Await this in a long loop: it lets the browser paint, and handle a click on
+// Cancel, about thirty times a second.
+function makePause() {
+  let last = Date.now();
+  return async () => {
+    if (Date.now() - last > 30) {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      last = Date.now();
+    }
+  };
+}
 
 // Apply a previously computed plan.
 //
@@ -920,7 +984,7 @@ export async function applyPlan(
               ? "rightMargin"
               : undefined;
       }
-      return `Auto-space ${plan.glyphName} (Cadence Spacer)`;
+      return undoLabel(plan.glyphName);
     },
     senderID,
     false, // requireSelectedLayer: the layers were resolved up-front
@@ -1164,11 +1228,10 @@ export function resolveTargets(cust, glyphNames) {
   }
 
   // Keep the table's own order.
-  const ordered = [...effective.entries()].sort((a, b) => {
-    const ia = cust.order.indexOf(a[1]);
-    const ib = cust.order.indexOf(b[1]);
-    return (ia < 0 ? 1e6 : ia) - (ib < 0 ? 1e6 : ib);
-  });
+  const position = new Map((cust.order || []).map((key, index) => [key, index]));
+  const ordered = [...effective.entries()].sort(
+    (a, b) => (position.get(a[1]) ?? Infinity) - (position.get(b[1]) ?? Infinity)
+  );
 
   const targets = [];
   for (const [base, key] of ordered) {
@@ -1206,6 +1269,10 @@ export function summarizeResults(results) {
 //
 // `dryRun` (the default) only computes the plan; pass dryRun: false to
 // write the result into the font.
+//
+// `onlyGlyphs` (a Set) limits the run to those glyphs. `isCancelled()` is asked
+// before every glyph; a cancelled run returns what it did, with
+// `cancelled: true`.
 export async function runAutoSpacing({
   editor,
   cust,
@@ -1219,6 +1286,8 @@ export async function runAutoSpacing({
   layerMode = "editing",
   roundToInt = true,
   applyAsMetricsKeys = false,
+  onlyGlyphs = null,
+  isCancelled = () => false,
 }) {
   const fontController = editor.fontController;
   const sceneController = editor.sceneController;
@@ -1257,11 +1326,46 @@ export async function runAutoSpacing({
     );
   }
 
-  const targets = resolveTargets(cust, glyphNames);
+  const units = new Map(
+    cadence.warnings.length ? [] : [[primaryLayer, cadence.cadenceUnit]]
+  );
+  const unitForLayer = async (layerName) => {
+    if (!units.has(layerName)) {
+      let unit = cadence.cadenceUnit;
+      try {
+        ({ cadenceUnit: unit } = await measureCadenceUnit({
+          editor,
+          refGlyphName: cadence.refGlyphName,
+          beamY,
+          gridSteps,
+          layerName,
+        }));
+      } catch (e) {
+        cadence.warnings.push(
+          `Layer "${layerName}" was spaced with the unit of ` +
+            `"${primaryLayer ?? "the current location"}": the reference glyph ` +
+            `could not be measured in it.`
+        );
+      }
+      units.set(layerName, unit);
+    }
+    return units.get(layerName);
+  };
+
+  const targets = resolveTargets(cust, glyphNames).filter(
+    (target) => !onlyGlyphs || onlyGlyphs.has(target.glyphName)
+  );
+  const pause = makePause();
+  let cancelled = false;
   const targetNames = targets.map((target) => target.glyphName);
   const results = [];
   let i = 0;
   for (const { glyphName, entry } of targets) {
+    await pause();
+    if (isCancelled()) {
+      cancelled = true;
+      break;
+    }
     await prefetchGlyphs(fontController, targetNames, i);
     // With "Apply as metrics keys", derived glyphs (whose sidebearings follow
     // an expression) are left to their key glyph, and the key glyphs get their
@@ -1293,6 +1397,7 @@ export async function runAutoSpacing({
       defaultBeamY: beamY,
       gridStepUnit: cadence.cadenceUnit,
       layerMode,
+      unitForLayer,
     });
     const result =
       !dryRun && plan.status === "ok"
@@ -1311,6 +1416,7 @@ export async function runAutoSpacing({
 
   return {
     dryRun,
+    cancelled,
     cadence,
     gridStepUnit: cadence.cadenceUnit,
     referenceInterval: cadence.interval,
@@ -1328,6 +1434,7 @@ export async function runTabularPass({
   senderID,
   onProgress,
   layerMode = "editing",
+  isCancelled = () => false,
 }) {
   const fontController = editor.fontController;
   if (!dryRun && fontController.readOnly) {
@@ -1335,8 +1442,15 @@ export async function runTabularPass({
   }
   const plans = await planTabularWidths({ editor, cust, layerMode });
   const results = [];
+  const pause = makePause();
+  let cancelled = false;
   let i = 0;
   for (const plan of plans) {
+    await pause();
+    if (isCancelled()) {
+      cancelled = true;
+      break;
+    }
     const result =
       !dryRun && plan.status === "ok"
         ? await applyPlan(editor, plan, { senderID, roundToInt: false })
@@ -1349,6 +1463,7 @@ export async function runTabularPass({
   }
   return {
     dryRun,
+    cancelled,
     targetCount: plans.length,
     results,
     summary: summarizeResults(results),

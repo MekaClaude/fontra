@@ -8,8 +8,10 @@
 export const STORAGE_KEY_PREFIX = "fontra-sketch-layer.";
 
 // Serialized payload budget per project, and per-glyph/stroke caps. These
-// keep the localStorage usage bounded (origin quota is ~5MB).
-export const MAX_STORE_BYTES = 1_500_000;
+// keep the localStorage usage bounded (origin quota is ~5MB, shared with the
+// editor's own settings). A project over budget is never trimmed: it is not
+// saved, the last saved copy stays, and the panel says so.
+export const MAX_STORE_BYTES = 2_500_000;
 export const MAX_POINTS_PER_STROKE = 4000;
 export const MAX_STROKES_PER_GLYPH = 500;
 
@@ -22,6 +24,10 @@ export const state = {
   // Pen settings applied to newly drawn strokes.
   color: "#FF5470",
   width: 24,
+  // Opacity of the whole layer, in percent.
+  opacity: 100,
+  // "pen" or "eraser".
+  tool: "pen",
   // The current project identifier (set by start.js on registration).
   projectId: null,
   // The stroke being drawn right now:
@@ -66,25 +72,29 @@ export function strokeCount(projectId, glyphName) {
 // Mutation
 
 export function addStroke(projectId, glyphName, stroke) {
-  const glyphs = ensureProject(projectId);
-  let strokes = glyphs.get(glyphName);
-  if (!strokes) {
-    strokes = [];
-    glyphs.set(glyphName, strokes);
-  }
-  while (strokes.length >= MAX_STROKES_PER_GLYPH) {
-    strokes.shift(); // drop the oldest stroke
-  }
-  strokes.push(stroke);
+  const strokes = strokesFor(projectId, glyphName);
+  // The oldest strokes are dropped once a glyph is at the cap.
+  replaceStrokes(projectId, [
+    [glyphName, [...strokes, stroke].slice(-MAX_STROKES_PER_GLYPH)],
+  ]);
   return stroke;
 }
 
 export function clearGlyph(projectId, glyphName) {
-  return ensureProject(projectId).delete(glyphName);
+  if (!strokeCount(projectId, glyphName)) {
+    return false;
+  }
+  replaceStrokes(projectId, [[glyphName, []]]);
+  return true;
 }
 
 export function clearProject(projectId) {
-  projects.set(projectId, new Map());
+  replaceStrokes(
+    projectId,
+    [...ensureProject(projectId).keys()].map((glyphName) => [glyphName, []])
+  );
+  lastPersistError = null;
+  storeUsage = 0;
   try {
     localStorage.removeItem(STORAGE_KEY_PREFIX + projectId);
   } catch (error) {
@@ -93,9 +103,182 @@ export function clearProject(projectId) {
 }
 
 // ---------------------------------------------------------------------
+// Undo
+//
+// The stroke list of a glyph is never changed in place: every edit puts a new
+// list in the map. An undo step is just the lists before and after.
+
+const MAX_UNDO_STEPS = 200;
+
+// projectId -> { undo: steps[], redo: steps[] }, a step being a list of
+// { glyphName, before, after }
+const histories = new Map();
+
+function historyFor(projectId) {
+  if (!histories.has(projectId)) {
+    histories.set(projectId, { undo: [], redo: [] });
+  }
+  return histories.get(projectId);
+}
+
+function setStrokes(projectId, glyphName, strokes) {
+  const glyphs = ensureProject(projectId);
+  if (strokes.length) {
+    glyphs.set(glyphName, strokes);
+  } else {
+    glyphs.delete(glyphName);
+  }
+}
+
+function pushStep(projectId, step) {
+  if (!step.length) {
+    return;
+  }
+  const history = historyFor(projectId);
+  history.undo.push(step);
+  if (history.undo.length > MAX_UNDO_STEPS) {
+    history.undo.shift();
+  }
+  history.redo = [];
+}
+
+function replaceStrokes(projectId, entries) {
+  const step = entries.map(([glyphName, after]) => ({
+    glyphName,
+    before: strokesFor(projectId, glyphName),
+    after,
+  }));
+  for (const { glyphName, after } of step) {
+    setStrokes(projectId, glyphName, after);
+  }
+  pushStep(projectId, step);
+}
+
+export function canUndo(projectId, isRedo = false) {
+  return historyFor(projectId)[isRedo ? "redo" : "undo"].length > 0;
+}
+
+/** Undo (or redo) the last change to the sketches. Returns false if none. */
+export function undoRedo(projectId, isRedo = false) {
+  const history = historyFor(projectId);
+  const step = history[isRedo ? "redo" : "undo"].pop();
+  if (!step) {
+    return false;
+  }
+  for (const { glyphName, before, after } of step) {
+    setStrokes(projectId, glyphName, isRedo ? after : before);
+  }
+  history[isRedo ? "undo" : "redo"].push(step);
+  return true;
+}
+
+// ---------------------------------------------------------------------
+// Eraser
+
+const strokeBounds = new WeakMap();
+
+function boundsOf(stroke) {
+  let bounds = strokeBounds.get(stroke);
+  if (!bounds) {
+    bounds = { xMin: Infinity, yMin: Infinity, xMax: -Infinity, yMax: -Infinity };
+    for (const [x, y] of stroke.points) {
+      bounds.xMin = Math.min(bounds.xMin, x);
+      bounds.yMin = Math.min(bounds.yMin, y);
+      bounds.xMax = Math.max(bounds.xMax, x);
+      bounds.yMax = Math.max(bounds.yMax, y);
+    }
+    strokeBounds.set(stroke, bounds);
+  }
+  return bounds;
+}
+
+function segmentDistance([px, py], [ax, ay], [bx, by]) {
+  const dx = bx - ax;
+  const dy = by - ay;
+  const lengthSquared = dx * dx + dy * dy;
+  const t = lengthSquared
+    ? Math.min(1, Math.max(0, ((px - ax) * dx + (py - ay) * dy) / lengthSquared))
+    : 0;
+  return Math.hypot(px - ax - t * dx, py - ay - t * dy);
+}
+
+export function strokeHit(stroke, point, radius) {
+  const reach = radius + stroke.width / 2;
+  const { xMin, yMin, xMax, yMax } = boundsOf(stroke);
+  const [x, y] = point;
+  if (x < xMin - reach || x > xMax + reach || y < yMin - reach || y > yMax + reach) {
+    return false;
+  }
+  const { points } = stroke;
+  if (points.length === 1) {
+    return distance(points[0], point) <= reach;
+  }
+  for (let index = 1; index < points.length; index++) {
+    if (segmentDistance(point, points[index - 1], points[index]) <= reach) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** Start an eraser drag: everything it removes is one undo step. */
+export function beginErase(projectId) {
+  const before = new Map();
+  return {
+    /** Remove the strokes under a point. Returns true if there were any. */
+    at(glyphName, point, radius) {
+      const strokes = strokesFor(projectId, glyphName);
+      const kept = strokes.filter((stroke) => !strokeHit(stroke, point, radius));
+      if (kept.length === strokes.length) {
+        return false;
+      }
+      if (!before.has(glyphName)) {
+        before.set(glyphName, strokes);
+      }
+      setStrokes(projectId, glyphName, kept);
+      return true;
+    },
+    end() {
+      pushStep(
+        projectId,
+        [...before].map(([glyphName, strokes]) => ({
+          glyphName,
+          before: strokes,
+          after: strokesFor(projectId, glyphName),
+        }))
+      );
+      return before.size > 0;
+    },
+  };
+}
+
+/**
+ * Add the sketches of an exported file to the project, as one undo step.
+ * Returns the number of strokes added.
+ */
+export function importSketches(projectId, raw) {
+  let count = 0;
+  const entries = [];
+  for (const [glyphName, strokes] of parseSketches(raw)) {
+    const merged = [...strokesFor(projectId, glyphName), ...strokes];
+    if (merged.length > MAX_STROKES_PER_GLYPH) {
+      throw new Error(
+        `"${glyphName}" would have more than ${MAX_STROKES_PER_GLYPH} strokes`
+      );
+    }
+    entries.push([glyphName, merged]);
+    count += strokes.length;
+  }
+  if (count) {
+    replaceStrokes(projectId, entries);
+  }
+  return count;
+}
+
+// ---------------------------------------------------------------------
 // Input helpers
 
-/** Squared euclidean distance between two [x, y] points. */
+/** Euclidean distance between two [x, y] points. */
 export function distance([ax, ay], [bx, by]) {
   return Math.hypot(ax - bx, ay - by);
 }
@@ -122,6 +305,36 @@ export function decimatePoints(points, minDist) {
 }
 
 /**
+ * Remove the points a stroke does not need: the result stays within
+ * `tolerance` of the drawn line (Ramer-Douglas-Peucker, without recursion).
+ */
+export function simplifyPoints(points, tolerance) {
+  if (points.length <= 2 || !(tolerance > 0)) {
+    return points.slice();
+  }
+  const keep = new Uint8Array(points.length);
+  keep[0] = keep[points.length - 1] = 1;
+  const ranges = [[0, points.length - 1]];
+  while (ranges.length) {
+    const [first, last] = ranges.pop();
+    let farthest = -1;
+    let farthestDistance = tolerance;
+    for (let index = first + 1; index < last; index++) {
+      const d = segmentDistance(points[index], points[first], points[last]);
+      if (d > farthestDistance) {
+        farthest = index;
+        farthestDistance = d;
+      }
+    }
+    if (farthest >= 0) {
+      keep[farthest] = 1;
+      ranges.push([first, farthest], [farthest, last]);
+    }
+  }
+  return points.filter((point, index) => keep[index]);
+}
+
+/**
  * Progressively decimate an over-long stroke in place (doubling the
  * distance threshold until it fits the cap).
  */
@@ -138,82 +351,33 @@ export function capStrokePoints(points, minDist) {
 // ---------------------------------------------------------------------
 // Serialization
 
+// A stroke is not changed after it was drawn, so its JSON is made once. A
+// save then only has to join strings, however big the project is.
+const strokeJSON = new WeakMap();
+
 export function serializeProject(glyphsMap) {
-  const glyphs = {};
+  const glyphs = [];
   for (const [glyphName, strokes] of glyphsMap) {
     if (strokes.length) {
-      glyphs[glyphName] = strokes.map(serializeStroke);
+      glyphs.push(
+        `${JSON.stringify(glyphName)}:[${strokes.map(serializeStroke).join(",")}]`
+      );
     }
   }
-  let json = JSON.stringify({ version: 1, glyphs });
-  if (json.length > MAX_STORE_BYTES) {
-    // Over budget: drop the heaviest glyphs (by point count) until it fits.
-    //
-    // The size and the point count of every glyph are measured *once*, and
-    // the glyphs are dropped from the heaviest down. The previous version
-    // re-counted every point of every glyph for every glyph it dropped, and
-    // re-stringified the whole project each time: that is quadratic, and
-    // the freeze landed exactly when the user was saving.
-    const sizes = new Map();
-    const counts = new Map();
-    let contentLength = 0;
-    for (const [name, strokes] of Object.entries(glyphs)) {
-      // The exact size this glyph takes in the JSON: "name":[...],
-      sizes.set(name, JSON.stringify(name).length + 1 + JSON.stringify(strokes).length);
-      counts.set(name, pointCount(strokes));
-      contentLength += sizes.get(name);
-    }
-    // One comma between each pair of glyphs.
-    contentLength += Math.max(0, sizes.size - 1);
-    let remaining = sizes.size;
-
-    const heaviest = [...sizes.keys()].sort(
-      (a, b) => counts.get(b) - counts.get(a)
-    );
-
-    const projectedLength = () =>
-      '{"version":1,"glyphs":{'.length + contentLength + "}}".length;
-
-    for (const name of heaviest) {
-      if (projectedLength() <= MAX_STORE_BYTES) {
-        break;
-      }
-      delete glyphs[name];
-      contentLength -= sizes.get(name) + (remaining > 1 ? 1 : 0);
-      remaining -= 1;
-    }
-
-    json = JSON.stringify({ version: 1, glyphs });
-    // The projection is exact, but be safe: if the project is somehow still
-    // over budget, keep dropping the heaviest glyph and re-measure.
-    while (json.length > MAX_STORE_BYTES) {
-      const next = heaviest.find((name) => name in glyphs);
-      if (!next) {
-        break;
-      }
-      delete glyphs[next];
-      json = JSON.stringify({ version: 1, glyphs });
-    }
-  }
-  return json;
-}
-
-// The number of points in a glyph's strokes. `glyphs[name]` is an array of
-// serialized strokes ({c,w,p}), not a stroke, so the points of all of them
-// have to be counted.
-function pointCount(strokes) {
-  return (strokes || []).reduce(
-    (sum, s) => sum + (Array.isArray(s?.p) ? s.p.length : 0),
-    0
-  );
+  return `{"version":1,"glyphs":{${glyphs.join(",")}}}`;
 }
 
 function serializeStroke(stroke) {
-  const points = [];
-  for (const [x, y] of stroke.points) {
-    points.push(round2(x), round2(y));
+  let json = strokeJSON.get(stroke);
+  if (json === undefined) {
+    const points = [];
+    for (const [x, y] of stroke.points) {
+      points.push(round2(x), round2(y));
+    }
+    json = JSON.stringify({ c: stroke.color, w: round2(stroke.width), p: points });
+    strokeJSON.set(stroke, json);
   }
-  return { c: stroke.color, w: round2(stroke.width), p: points };
+  return json;
 }
 
 function round2(value) {
@@ -343,6 +507,13 @@ export function schedulePersist(projectId, delay = 400) {
 // a save that loses the user's work on the next reload.
 let lastPersistError = null;
 
+// How full the project's storage is, from 0 to 1.
+let storeUsage = 0;
+
+export function getStoreUsage() {
+  return storeUsage;
+}
+
 /** The message of the last failed save, or null. */
 export function getPersistError() {
   return lastPersistError;
@@ -357,6 +528,13 @@ export function persist(projectId) {
   persistTimers.delete(projectId);
   const json = serializeProject(ensureProject(projectId));
   try {
+    if (json.length > MAX_STORE_BYTES) {
+      throw new Error(
+        "this project's sketches are too big for the browser. " +
+          "The last saved version is kept. Export them to a file, then clear or erase some."
+      );
+    }
+    storeUsage = json.length / MAX_STORE_BYTES;
     if (json === '{"version":1,"glyphs":{}}') {
       localStorage.removeItem(STORAGE_KEY_PREFIX + projectId);
     } else {
@@ -381,5 +559,37 @@ export function persist(projectId) {
       );
     }
     return false;
+  }
+}
+
+// ---------------------------------------------------------------------
+// Pen settings: shared by all projects
+
+const SETTINGS_KEY = "fontra.sketchLayerSettings";
+
+export function loadPenSettings() {
+  let stored;
+  try {
+    stored = JSON.parse(localStorage.getItem(SETTINGS_KEY));
+  } catch (error) {
+    // Unreadable: keep the defaults.
+  }
+  state.color = sanitizeColor(stored?.color) || state.color;
+  state.width = clampNumber(stored?.width ?? NaN, 2, 80, state.width);
+  state.opacity = clampNumber(stored?.opacity ?? NaN, 10, 100, state.opacity);
+}
+
+export function savePenSettings() {
+  try {
+    localStorage.setItem(
+      SETTINGS_KEY,
+      JSON.stringify({
+        color: state.color,
+        width: state.width,
+        opacity: state.opacity,
+      })
+    );
+  } catch (error) {
+    // Not remembered, but the pen works.
   }
 }

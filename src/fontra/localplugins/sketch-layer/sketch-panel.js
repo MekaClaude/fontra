@@ -1,54 +1,9 @@
 // Sidebar panel for the Sketch Layer plugin: drawing-mode toggle, pen
-// color/width, and sketch clearing.
-//
-// Plugins load via a native dynamic import, so `@fontra/...` specifiers
-// cannot be resolved. `Panel` (a thin `SimpleElement` subclass) and the tiny
-// DOM helpers are inlined here, mirroring the triangle-guardian plugin.
+// and eraser settings, undo, clearing, and export/import of the sketches.
 
 import { el } from "../_shared/dom.js";
-import { getPersistError } from "./sketch-store.js";
-
-class SimpleElement extends HTMLElement {
-  constructor() {
-    super();
-    this.attachShadow({ mode: "open" });
-    this._appendStyleLink("/css/shared.css");
-    if (this.constructor.styles) {
-      this._appendStyle(this.constructor.styles);
-    }
-  }
-
-  _appendStyle(cssText) {
-    const style = document.createElement("style");
-    style.textContent = cssText;
-    this.shadowRoot.appendChild(style);
-  }
-
-  _appendStyleLink(href) {
-    const link = document.createElement("link");
-    link.rel = "stylesheet";
-    link.href = href;
-    this.shadowRoot.appendChild(link);
-  }
-}
-
-class Panel extends SimpleElement {
-  constructor(plugin) {
-    super();
-    this.plugin = plugin;
-    this.editorController = plugin.editor;
-    this.fontController = plugin.editor.fontController;
-    this.contentElement = this.getContentElement();
-    this.shadowRoot.appendChild(this.contentElement);
-  }
-
-  getContentElement() {}
-
-  async toggle(on, focus) {}
-}
-
-// `el` is imported from ../_shared/dom.js (single source of truth).
-
+import { Panel } from "../_shared/panel.js";
+import { getPersistError, getStoreUsage, savePenSettings } from "./sketch-store.js";
 
 const div = (attrs, ...children) => el("div", attrs, children);
 const span = (attrs, ...children) => el("span", attrs, children);
@@ -105,11 +60,26 @@ export default class SketchLayerPanel extends Panel {
       color: var(--fontra-red-color, #e22);
       font-weight: 600;
     }
-    input[type="range"] { flex: 1; }
+    .sk-tool {
+      flex: 1;
+      background-color: var(--ui-element-background-color);
+      color: var(--ui-element-foreground-color);
+      border: 1px solid var(--border-color, #8888);
+      border-radius: 6px;
+      padding: 3px 8px;
+      font-size: 12px;
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .sk-tool:hover, .sk-tool.selected { border-color: var(--ui-element-foreground-color); }
+    .sk-tool.selected { font-weight: 600; }
+    .sk-tool:disabled { opacity: .4; cursor: default; }
+    input[type="range"] { flex: 1; min-width: 0; }
   `;
 
-  constructor(plugin) {
-    super(plugin);
+  // Set by start.js before the panel is made.
+  get plugin() {
+    return this.editorController.__sketchLayer;
   }
 
   getContentElement() {
@@ -134,7 +104,50 @@ export default class SketchLayerPanel extends Panel {
     this._widthSlider.addEventListener("input", () => {
       state.width = parseInt(this._widthSlider.value, 10) || 24;
       this._widthValue.textContent = String(state.width);
+      savePenSettings();
     });
+
+    this._opacitySlider = input({
+      type: "range",
+      min: "10",
+      max: "100",
+      step: "5",
+      value: String(state.opacity),
+    });
+    this._opacityValue = span({ class: "sk-label" }, `${state.opacity}%`);
+    this._opacitySlider.addEventListener("input", () => {
+      state.opacity = parseInt(this._opacitySlider.value, 10) || 100;
+      this._opacityValue.textContent = `${state.opacity}%`;
+      savePenSettings();
+      this.editorController.canvasController.requestUpdate();
+    });
+
+    const toolButton = (text, title, onClick) => {
+      const element = button({ class: "sk-tool", type: "button", title }, text);
+      element.addEventListener("click", onClick);
+      return element;
+    };
+    this._toolButtons = {
+      pen: toolButton("Pen", "Draw (E)", () => this.plugin.setTool("pen")),
+      eraser: toolButton("Eraser", "Remove whole strokes (E)", () =>
+        this.plugin.setTool("eraser")
+      ),
+    };
+    this._undoButton = toolButton("Undo", "Undo the last sketch change", () =>
+      this.plugin.undoRedo(false)
+    );
+    this._redoButton = toolButton("Redo", "Redo the last sketch change", () =>
+      this.plugin.undoRedo(true)
+    );
+    this._exportButton = toolButton("Export…", "Save all sketches to a file", () =>
+      this.plugin.exportSketches()
+    );
+    this._importButton = toolButton(
+      "Import…",
+      "Add the sketches of an exported file",
+      () => this.plugin.importSketches()
+    );
+    this.updateTool();
 
     this._swatches = PEN_COLORS.map((color) => {
       const swatch = button({
@@ -146,6 +159,8 @@ export default class SketchLayerPanel extends Panel {
       swatch.addEventListener("click", () => {
         state.color = color;
         this._updateSwatchSelection();
+        savePenSettings();
+        this.plugin.setTool("pen");
       });
       return swatch;
     });
@@ -164,11 +179,11 @@ export default class SketchLayerPanel extends Panel {
       "Clear all (project)"
     );
     clearAllButton.addEventListener("click", () => {
-      // "Clear all" throws away every sketch in the project, and there is no
-      // undo for it: ask first.
+      // "Clear all" can be undone, but only until the page is reloaded: ask
+      // first.
       if (
         !window.confirm(
-          "Clear every sketch in this project?\n\nThis cannot be undone."
+          "Clear every sketch in this project?\n\nYou can undo this until you reload the page."
         )
       ) {
         return;
@@ -199,7 +214,7 @@ export default class SketchLayerPanel extends Panel {
       this._buildStatusSection(),
       div(
         { class: "sk-hint" },
-        "Draw on the canvas while drawing mode is on. Toggle it with the S key, exit with Esc. Sketches are saved per project in this browser."
+        "Draw on the canvas while drawing mode is on. Toggle it with the S key, exit with Esc. E switches between pen and eraser, Ctrl/Cmd+Z undoes. Sketches are saved per project in this browser; export them to keep a copy or move them to another one."
       ),
     ]);
   }
@@ -211,6 +226,8 @@ export default class SketchLayerPanel extends Panel {
         label({ class: "sk-label" }, "Drawing mode"),
         this._modeCheckbox,
       ]),
+      div({ class: "sk-row" }, [this._toolButtons.pen, this._toolButtons.eraser]),
+      div({ class: "sk-row" }, [this._undoButton, this._redoButton]),
     ]);
   }
 
@@ -226,12 +243,20 @@ export default class SketchLayerPanel extends Panel {
         this._widthSlider,
         this._widthValue,
       ]),
+      div({ class: "sk-row" }, [
+        label({ class: "sk-label" }, "Opacity"),
+        this._opacitySlider,
+        this._opacityValue,
+      ]),
       div({ class: "sk-row" }, [clearGlyphButton, clearAllButton]),
     ]);
   }
 
   _buildStatusSection() {
-    return div({ class: "sk-section" }, [this._status]);
+    return div({ class: "sk-section" }, [
+      this._status,
+      div({ class: "sk-row" }, [this._exportButton, this._importButton]),
+    ]);
   }
 
   _updateSwatchSelection() {
@@ -249,10 +274,18 @@ export default class SketchLayerPanel extends Panel {
     this._modeCheckbox.checked = !!onOff;
   }
 
+  updateTool() {
+    for (const [tool, element] of Object.entries(this._toolButtons)) {
+      element.classList.toggle("selected", tool === this.plugin.state.tool);
+    }
+  }
+
   refreshStatus() {
     if (!this._status) {
       return;
     }
+    this._undoButton.disabled = !this.plugin.canUndo(false);
+    this._redoButton.disabled = !this.plugin.canUndo(true);
     // A failed save comes first: it is the one thing the designer has to
     // know about — the strokes they see are not on disk.
     const persistError = getPersistError();
@@ -276,6 +309,10 @@ export default class SketchLayerPanel extends Panel {
         count === 1
           ? `1 stroke on ${glyphName}`
           : `${count} strokes on ${glyphName}`;
+    }
+    const usage = getStoreUsage();
+    if (usage > 0.8) {
+      text += ` · storage ${Math.round(usage * 100)}% full, export a copy soon`;
     }
     this._status.textContent = text;
   }

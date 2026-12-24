@@ -4,6 +4,7 @@
 // draw(), strokes follow the glyph when it is edited, moved, or reflowed in
 // a text line.
 
+import { installLayer } from "../_shared/layer.js";
 import { state, strokesFor } from "./sketch-store.js";
 
 export const LAYER_IDENTIFIER = "com.fontra.plugins.sketch-layer.overlay";
@@ -18,43 +19,8 @@ export const layerDef = {
   draw: drawSketches,
 };
 
-/**
- * Register the layer with the running editor, mirroring the
- * triangle-guardian plugin: push into the live `definitions` array (sorted
- * by zIndex) and make sure the visibility setting exists and is on — the
- * editor snapshots `defaultOn` layers in its constructor, long before
- * plugins load.
- */
 export function registerLayer(editor) {
-  const visualizationLayers = editor.visualizationLayers;
-  if (!visualizationLayers) {
-    console.warn("[Sketch Layer] editor.visualizationLayers not available");
-    return;
-  }
-
-  const definitions = visualizationLayers.definitions;
-  const existing = definitions.findIndex(
-    (def) => def.identifier === LAYER_IDENTIFIER
-  );
-  if (existing >= 0) {
-    definitions.splice(existing, 1, layerDef);
-  } else {
-    let index = definitions.length;
-    for (let i = 0; i < definitions.length; i++) {
-      if (definitions[i].zIndex > layerDef.zIndex) {
-        index = i;
-        break;
-      }
-    }
-    definitions.splice(index, 0, layerDef);
-  }
-
-  const settings = editor.visualizationLayersSettings;
-  if (settings && settings.model[LAYER_IDENTIFIER] === undefined) {
-    settings.model[LAYER_IDENTIFIER] = true;
-  }
-  const enabled = settings?.model?.[LAYER_IDENTIFIER] !== false;
-  visualizationLayers.toggle(LAYER_IDENTIFIER, enabled);
+  installLayer(editor, layerDef, "Sketch Layer");
 }
 
 export function drawSketches({ context, positionedGlyph }) {
@@ -64,20 +30,29 @@ export function drawSketches({ context, positionedGlyph }) {
   }
   const glyphName = positionedGlyph.glyphName;
   const strokes = strokesFor(projectId, glyphName);
-  for (const stroke of strokes) {
-    drawStroke(context, stroke);
-  }
   const activeStroke = state.activeStroke;
-  if (activeStroke && activeStroke.glyphName === glyphName) {
+  const isActive = activeStroke && activeStroke.glyphName === glyphName;
+  if (!strokes.length && !isActive) {
+    return;
+  }
+  context.globalAlpha = state.opacity / 100;
+  for (const stroke of strokes) {
+    drawStroke(context, stroke, true);
+  }
+  if (isActive) {
     drawStroke(context, activeStroke);
   }
 }
+
+// Finished strokes do not change, so their outline is built once instead of on
+// every frame.
+const strokePaths = new WeakMap();
 
 /**
  * Draw one stroke: a smooth polyline through the midpoints (quadratic
  * segments), scaled with the glyph since widths are in glyph units.
  */
-export function drawStroke(context, stroke) {
+export function drawStroke(context, stroke, isFinished = false) {
   const points = stroke.points;
   const count = points.length;
   if (!count) {
@@ -98,7 +73,24 @@ export function drawStroke(context, stroke) {
     return;
   }
 
+  if (isFinished && globalThis.Path2D) {
+    let path = strokePaths.get(stroke);
+    if (!path) {
+      path = new Path2D();
+      tracePoints(path, points);
+      strokePaths.set(stroke, path);
+    }
+    context.stroke(path);
+    return;
+  }
+
   context.beginPath();
+  tracePoints(context, points);
+  context.stroke();
+}
+
+function tracePoints(context, points) {
+  const count = points.length;
   context.moveTo(points[0][0], points[0][1]);
   if (count === 2) {
     context.lineTo(points[1][0], points[1][1]);
@@ -111,5 +103,4 @@ export function drawStroke(context, stroke) {
     const [lx, ly] = points[count - 1];
     context.lineTo(lx, ly);
   }
-  context.stroke();
 }

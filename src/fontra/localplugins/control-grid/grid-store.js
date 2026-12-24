@@ -34,6 +34,8 @@ export function defaultSettings() {
     columnColor: "#B388FF",
     rowColor: "#66BB6A",
     majorColor: "#FF5252",
+    // Percent.
+    opacity: 100,
     glyphStates: {},
   };
 }
@@ -42,6 +44,48 @@ export const state = {
   projectId: null,
   settings: defaultSettings(),
 };
+
+const MINIMUMS = {
+  columnLines: 2,
+  rowLines: 2,
+  padding: 0,
+  columnSpacing: 1,
+  rowSpacing: 1,
+  majorEvery: 0,
+  opacity: 5,
+};
+
+// Keep only the values that have the right type and range. Stored settings
+// can be damaged or come from another version, and one bad value would make
+// the layer throw on every frame.
+export function sanitizeSettings(stored) {
+  const result = {};
+  if (!stored || typeof stored !== "object") {
+    return result;
+  }
+  for (const [key, fallback] of Object.entries(defaultSettings())) {
+    const value = stored[key];
+    if (key === "glyphStates") {
+      if (value && typeof value === "object") {
+        result.glyphStates = Object.fromEntries(
+          Object.entries(value).filter(([, enabled]) => enabled === false)
+        );
+      }
+    } else if (typeof fallback === "number") {
+      if (Number.isFinite(value)) {
+        const atLeast = Math.max(value, MINIMUMS[key] ?? -Infinity);
+        result[key] = key === "opacity" ? Math.min(atLeast, 100) : atLeast;
+      }
+    } else if (typeof fallback === "string") {
+      if (typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value)) {
+        result[key] = value;
+      }
+    } else if (typeof value === typeof fallback) {
+      result[key] = value;
+    }
+  }
+  return result;
+}
 
 function storageKey(projectId) {
   return STORAGE_PREFIX + projectId;
@@ -57,7 +101,7 @@ function loadSettings(projectId) {
   try {
     const stored = localStorage.getItem(storageKey(projectId));
     if (stored) {
-      Object.assign(settings, JSON.parse(stored));
+      Object.assign(settings, sanitizeSettings(JSON.parse(stored)));
     }
   } catch (e) {
     console.warn("[Control Grid] could not read stored settings", e);
@@ -99,6 +143,84 @@ export function clearGlyphStates() {
   state.settings.glyphStates = {};
 }
 
+// The glyphs the grid is hidden on are not a setting: they have their own
+// "Show on all glyphs" button.
 export function resetSettings() {
-  state.settings = defaultSettings();
+  const { glyphStates } = state.settings;
+  state.settings = { ...defaultSettings(), glyphStates };
+}
+
+// ---------------------------------------------------------------------
+// Presets: the built-in ones, and the ones the user saved. They are shared
+// by all projects and never contain the per-glyph on/off states.
+
+const PRESETS_KEY = "fontra.controlGridPresets";
+
+export const BUILT_IN_PRESETS = {
+  "Letter box 7 × 7": {},
+  "Thirds": { columnLines: 4, rowLines: 4, majorEvery: 0, padding: 0 },
+  "Logo 13 × 13": { columnLines: 13, rowLines: 13, majorEvery: 3, padding: 0 },
+  "Metrics and sidebearings": { snap: true, padding: 0, majorEvery: 0 },
+  "Fine canvas grid": {
+    letterBox: false,
+    columnSpacing: 10,
+    rowSpacing: 10,
+    majorEvery: 10,
+    opacity: 40,
+  },
+};
+
+export function userPresets() {
+  try {
+    const stored = JSON.parse(localStorage.getItem(PRESETS_KEY) || "{}");
+    return stored && typeof stored === "object" && !Array.isArray(stored)
+      ? stored
+      : {};
+  } catch (e) {
+    return {};
+  }
+}
+
+/** Save the current settings under a name. Returns false if that failed. */
+export function savePreset(name) {
+  const trimmed = String(name || "").trim();
+  if (!trimmed || trimmed in BUILT_IN_PRESETS) {
+    return false;
+  }
+  const { glyphStates, ...settings } = state.settings;
+  return writePresets({ ...userPresets(), [trimmed]: settings });
+}
+
+export function deletePreset(name) {
+  const presets = userPresets();
+  if (!Object.hasOwn(presets, name)) {
+    return false;
+  }
+  delete presets[name];
+  return writePresets(presets);
+}
+
+function writePresets(presets) {
+  try {
+    localStorage.setItem(PRESETS_KEY, JSON.stringify(presets));
+    return true;
+  } catch (e) {
+    console.warn("[Control Grid] could not store presets", e);
+    return false;
+  }
+}
+
+export function applyPreset(name) {
+  const user = userPresets();
+  const preset = Object.hasOwn(user, name) ? user[name] : BUILT_IN_PRESETS[name];
+  if (!preset) {
+    return false;
+  }
+  const { glyphStates } = state.settings;
+  state.settings = {
+    ...defaultSettings(),
+    ...sanitizeSettings(preset),
+    glyphStates,
+  };
+  return true;
 }

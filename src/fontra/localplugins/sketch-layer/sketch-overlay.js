@@ -16,11 +16,26 @@
 import {
   state,
   addStroke,
+  beginErase,
   capStrokePoints,
   schedulePersist,
+  simplifyPoints,
 } from "./sketch-store.js";
 
-const BADGE_TEXT = "Sketch mode — draw on the canvas · Esc or S to exit";
+const BADGE_TEXT = {
+  pen: "Sketch mode — draw on the canvas · E: eraser · Ctrl+Z: undo · Esc: exit",
+  eraser: "Eraser — drag over strokes · E: pen · Ctrl+Z: undo · Esc: exit",
+};
+
+// Radius of the eraser, in screen pixels.
+const ERASER_RADIUS = 8;
+
+// The browser merges fast pointer moves into one event per frame. The merged
+// positions are kept in the event: using them keeps quick curves round.
+function samplesOf(event) {
+  const samples = event.getCoalescedEvents?.();
+  return samples?.length ? samples : [event];
+}
 
 export class SketchOverlay {
   constructor(editor) {
@@ -57,7 +72,7 @@ export class SketchOverlay {
     badgeStyle.padding = "3px 10px";
     badgeStyle.pointerEvents = "none";
     badgeStyle.userSelect = "none";
-    this._badge.textContent = BADGE_TEXT;
+    this._badge.textContent = BADGE_TEXT[state.tool];
     this.element.appendChild(this._badge);
 
     const canvas = editor.canvasController.canvas;
@@ -116,6 +131,16 @@ export class SketchOverlay {
     return this.editor.__sketchLayer;
   }
 
+  /** Is the pointer drawing or erasing right now? */
+  get isBusy() {
+    return this._drawing || !!this._erase;
+  }
+
+  updateTool() {
+    this._badge.textContent = BADGE_TEXT[state.tool];
+    this.element.style.cursor = state.tool === "eraser" ? "cell" : "crosshair";
+  }
+
   setMode(onOff) {
     this._active = !!onOff;
     this.element.style.pointerEvents = onOff ? "auto" : "none";
@@ -126,6 +151,7 @@ export class SketchOverlay {
   }
 
   _cancelStroke() {
+    this._endErase();
     if (this._drawing) {
       this._drawing = false;
       state.activeStroke = null;
@@ -195,7 +221,7 @@ export class SketchOverlay {
     if (!this._active || !event.isPrimary) {
       return;
     }
-    if (this._drawing) {
+    if (this._drawing || this._erase) {
       // A stroke is already open: a second pointer (a second mouse device,
       // or a touch that reports itself as primary) would overwrite the
       // stroke in progress and orphan it.
@@ -211,6 +237,12 @@ export class SketchOverlay {
     this.editor.canvasController.canvas.focus?.({ preventScroll: true });
 
     const scenePoint = this._scenePoint(event);
+    // Button 32 is the eraser end of a pen.
+    if (state.tool === "eraser" || event.buttons & 32) {
+      this._erase = beginErase(state.projectId);
+      this._eraseAt(scenePoint);
+      return;
+    }
     const glyph = this._glyphForScenePoint(scenePoint);
     if (!glyph) {
       this._pointerId = null;
@@ -228,7 +260,43 @@ export class SketchOverlay {
     this.editor.canvasController.requestUpdate();
   }
 
+  // Strokes can reach far outside their glyph, so every glyph is tested.
+  _eraseAt(scenePoint) {
+    const magnification = this.editor.canvasController.magnification || 1;
+    const lines = this.editor.sceneController?.sceneModel?.positionedLines || [];
+    let erased = false;
+    for (const glyph of lines.flatMap((line) => line.glyphs || [])) {
+      const { x, y } = this._toLocal(scenePoint, glyph);
+      if (this._erase.at(glyph.glyphName, [x, y], ERASER_RADIUS / magnification)) {
+        erased = true;
+      }
+    }
+    if (erased) {
+      this.editor.canvasController.requestUpdate();
+    }
+  }
+
+  _endErase() {
+    if (!this._erase) {
+      return;
+    }
+    const changed = this._erase.end();
+    this._erase = null;
+    this._pointerId = null;
+    if (changed) {
+      schedulePersist(state.projectId);
+      this.plugin?.refreshStatus?.();
+    }
+  }
+
   _onPointerMove(event) {
+    if (this._erase && event.pointerId === this._pointerId) {
+      event.preventDefault();
+      for (const sample of samplesOf(event)) {
+        this._eraseAt(this._scenePoint(sample));
+      }
+      return;
+    }
     if (!this._drawing) {
       return;
     }
@@ -246,23 +314,28 @@ export class SketchOverlay {
     if (!stroke) {
       return;
     }
-    const scenePoint = this._scenePoint(event);
-    const local = this._toLocal(scenePoint, this._glyph);
-    const points = stroke.points;
-    const last = points[points.length - 1];
     const magnification = this.editor.canvasController.magnification || 1;
-    const minDist = Math.min(8, Math.max(1.5, 3 / magnification));
-    if (Math.hypot(local.x - last[0], local.y - last[1]) < minDist) {
+    const minDist = Math.min(8, 1.5 / magnification);
+    let added = false;
+    for (const sample of samplesOf(event)) {
+      const local = this._toLocal(this._scenePoint(sample), this._glyph);
+      const last = stroke.points[stroke.points.length - 1];
+      if (Math.hypot(local.x - last[0], local.y - last[1]) >= minDist) {
+        stroke.points.push([local.x, local.y]);
+        added = true;
+      }
+    }
+    if (!added) {
       return;
     }
-    points.push([local.x, local.y]);
-    if (points.length > 4000) {
-      stroke.points = capStrokePoints(points, minDist);
+    if (stroke.points.length > 4000) {
+      stroke.points = capStrokePoints(stroke.points, minDist);
     }
     this.editor.canvasController.requestUpdate();
   }
 
   _endStroke(event) {
+    this._endErase();
     if (!this._drawing) {
       return;
     }
@@ -276,6 +349,9 @@ export class SketchOverlay {
         const [x, y] = stroke.points[0];
         stroke.points.push([x + stroke.width / 6, y]);
       }
+      // A third of a screen pixel: smaller to store, and it looks the same.
+      const magnification = this.editor.canvasController.magnification || 1;
+      stroke.points = simplifyPoints(stroke.points, 0.33 / magnification);
       addStroke(state.projectId, stroke.glyphName, stroke);
       schedulePersist(state.projectId);
       this.plugin?.refreshStatus?.();

@@ -333,3 +333,65 @@ export function glossaryEntries(course) {
   );
   return [...entries].sort((a, b) => a.term.localeCompare(b.term));
 }
+
+/**
+ * The lessons that contain every word of a query, best places first: a hit in
+ * the title counts more than one in the body.
+ * @param {any} course
+ * @param {string} query
+ */
+export function searchLessons(course, query) {
+  const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) {
+    return [];
+  }
+  const inTitle = [];
+  const inBody = [];
+  for (const entry of allLessons(course)) {
+    const { title, objective, principles, practice, checklist, pitfalls, fontra } =
+      entry.lesson;
+    const text = [
+      title,
+      objective,
+      ...(principles || []).flatMap((item) => [item.title, item.body]),
+      ...(practice || []),
+      ...(checklist || []),
+      ...(pitfalls || []),
+      ...(fontra || []),
+    ]
+      .join(" ")
+      .toLowerCase();
+    if (words.every((word) => title.toLowerCase().includes(word))) {
+      inTitle.push(entry);
+    } else if (words.every((word) => text.includes(word))) {
+      inBody.push(entry);
+    }
+  }
+  return [...inTitle, ...inBody];
+}
+
+// --- the last view --------------------------------------------------------
+
+export const VIEW_STORAGE_KEY = "fontra.type-design-course.view";
+const VIEW_KINDS = ["overview", "phase", "lesson", "glossary", "letters", "studio"];
+
+/** The page the learner was on, or the front page. */
+export function loadView(storage) {
+  try {
+    const view = JSON.parse(storage.getItem(VIEW_STORAGE_KEY));
+    if (VIEW_KINDS.includes(view?.kind)) {
+      return view;
+    }
+  } catch (e) {
+    // Nothing stored, or not readable.
+  }
+  return { kind: "overview" };
+}
+
+export function saveView(storage, view) {
+  try {
+    storage.setItem(VIEW_STORAGE_KEY, JSON.stringify(view));
+  } catch (e) {
+    // Not remembered; the course itself works.
+  }
+}

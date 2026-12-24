@@ -33,11 +33,17 @@ Every lesson has the same shape:
 - **in Fontra** — where to look in the editor
 
 A lesson is finished when its checklist is ticked, not when it has been read.
-The panel remembers where you got to, in the browser's local storage, and the
-whole course can be reset from the front page.
+Ticking the last item marks the lesson done. The panel remembers where you got
+to and the page you were on, in the browser's local storage, and the whole
+course can be reset from the front page. The front page also searches all the
+lessons.
 
 When a lesson names a glyph, the panel shows what Fontra's own type design
-knowledge base says about that glyph, with a link to the Glyph Advisor panel.
+knowledge base says about that glyph and about the glyph you are editing, with a
+link to the Glyph Advisor panel. **Practise** puts the glyphs of the lesson on
+the canvas.
+
+The course is loaded when the panel is opened for the first time.
 
 ## The corpus
 

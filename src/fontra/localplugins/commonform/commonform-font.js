@@ -12,6 +12,8 @@
 // The geometry itself lives in `commonform-engine.js`, which knows nothing
 // about Fontra and can be unit-tested in plain Node.
 
+import { openGlyph, visitGlyphs } from "../_shared/scene.js";
+
 // ---------------------------------------------------------------------------
 // Small helpers
 // ---------------------------------------------------------------------------
@@ -293,65 +295,75 @@ export async function buildQuery(editor) {
 // The candidates
 // ---------------------------------------------------------------------------
 
+// The closed contours of a glyph instance. The font controller makes a new
+// instance when a glyph was edited or the location changed, so an entry here
+// is never out of date, and a second search does not read the font again.
+const contoursOfInstance = new WeakMap();
+
+function closedContours(controller) {
+  let contours = contoursOfInstance.get(controller);
+  if (contours) {
+    return contours;
+  }
+  contours = [];
+  const path = controller.path;
+  const contourCount = path.contourInfo?.length || 0;
+  for (let contourIndex = 0; contourIndex < contourCount; contourIndex++) {
+    const contour = path.getUnpackedContour(contourIndex);
+    if (!contour.isClosed || contour.points.length < 3) {
+      // Only closed contours are shapes; an open run is an arc.
+      continue;
+    }
+    contours.push({
+      contourIndex,
+      contour: {
+        points: contour.points.map((point) => ({
+          x: point.x,
+          y: point.y,
+          type: point.type,
+        })),
+        isClosed: true,
+        segments: segmentsForContour(path, contourIndex),
+      },
+    });
+  }
+  contoursOfInstance.set(controller, contours);
+  return contours;
+}
+
 /**
  * Walk the font and collect every closed contour as a candidate shape.
  *
  * @param {object} editor
  * @param {object} options
  * @param {(done: number, total: number) => void} [options.onProgress]
+ * @param {() => boolean} [options.isCancelled]
+ * @param {(candidate: object) => void} [options.onCandidate]  called for every
+ *   candidate as it is found, so that heavy work is spread over the walk
  * @returns {Promise<Array<{glyphName: string, contourIndex: number, contour: object}>>}
  */
-export async function collectCandidates(editor, { onProgress, glyphNames } = {}) {
-  const fontController = editor.fontController;
-  const names = glyphNames || Object.keys(fontController.glyphMap || {});
+export async function collectCandidates(
+  editor,
+  { onProgress, onCandidate, isCancelled, glyphNames } = {}
+) {
+  const names = glyphNames || Object.keys(editor.fontController.glyphMap || {});
   const candidates = [];
-  let failedCount = 0;
-  const failedExamples = [];
-
-  for (let i = 0; i < names.length; i++) {
-    const glyphName = names[i];
-    let controller = null;
-    try {
-      controller = await getGlyphInstance(editor, glyphName, null);
-    } catch (e) {
-      controller = null;
-      failedCount++;
-      if (failedExamples.length < 5) failedExamples.push(glyphName);
-    }
-    if (controller?.path) {
-      const path = controller.path;
-      const contourCount = path.contourInfo?.length || 0;
-      for (let contourIndex = 0; contourIndex < contourCount; contourIndex++) {
-        const contour = path.getUnpackedContour(contourIndex);
-        if (!contour.isClosed || contour.points.length < 3) {
-          // Only closed contours are shapes; an open run is an arc.
-          continue;
-        }
-        candidates.push({
-          glyphName,
-          contourIndex,
-          contour: {
-            points: contour.points.map((point) => ({
-              x: point.x,
-              y: point.y,
-              type: point.type,
-            })),
-            isClosed: true,
-            segments: segmentsForContour(path, contourIndex),
-          },
-        });
+  await visitGlyphs(
+    editor,
+    names,
+    (glyphName, controller) => {
+      for (const item of controller?.path ? closedContours(controller) : []) {
+        const candidate = { glyphName, ...item };
+        candidates.push(candidate);
+        onCandidate?.(candidate);
       }
+    },
+    {
+      onProgress,
+      isCancelled,
+      getInstance: (glyphName) => getGlyphInstance(editor, glyphName, null),
     }
-    if (onProgress) {
-      onProgress(i + 1, names.length);
-    }
-  }
-  if (failedCount) {
-    console.warn(
-      `[commonform] ${failedCount} of ${names.length} glyphs could not be measured`,
-      failedExamples
-    );
-  }
+  );
   return candidates;
 }
 
@@ -368,10 +380,12 @@ export async function selectContour(editor, glyphName, contourIndex) {
     return false;
   }
 
-  const layerName = await resolveLayerName(editor, glyphName);
-  const controller = await getGlyphInstance(editor, glyphName, layerName);
+  // The contour index is the one of `collectCandidates()`, which looks at the
+  // current location. The layer that is being edited belongs to the glyph that
+  // is open now, and need not exist in this one.
+  const controller = await getGlyphInstance(editor, glyphName, null);
   const path = controller?.path;
-  if (!path) {
+  if (!path || contourIndex >= path.contourInfo.length) {
     return false;
   }
 
@@ -382,7 +396,9 @@ export async function selectContour(editor, glyphName, contourIndex) {
     selection.add(`point/${start + i}`);
   }
 
-  sceneController.sceneSettings.selectedGlyphName = glyphName;
+  if (!(await openGlyph(editor, glyphName))) {
+    return false;
+  }
   sceneController.selection = selection;
   return true;
 }

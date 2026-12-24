@@ -10,11 +10,14 @@ import { readFileSync } from "node:fs";
 import {
   CadenceError,
   applyPlan,
+  changedGlyphs,
   measureCadenceUnit,
   parseCust,
   planGlyphSpacing,
+  revertRun,
   runAutoSpacing,
   runTabularPass,
+  waitForUndoSteps,
 } from "../cadence-engine.js";
 
 import { CADENCE_PRESETS, getPresetNames, loadPreset } from "../cadence-presets.js";
@@ -490,4 +493,84 @@ test("an unknown table name is an error", () => {
 
 test("the tables are data, and the data is reachable", () => {
   assert.equal(Object.keys(CADENCE_PRESETS).length, 3);
+});
+
+// ---------------------------------------------------------------------------
+// Cancel, scope, masters and revert
+// ---------------------------------------------------------------------------
+
+const TABLE = "nBeam=200\nn=SS,16,16,Beam\nH=SS,10,10,Beam\n";
+
+test("a run can be limited to some glyphs, and cancelled", async () => {
+  const editor = makeFakeEditor({ glyphs: { n: N_GLYPH, H: H_GLYPH } });
+  const options = {
+    editor,
+    cust: parseCust(TABLE).cust ?? parseCust(TABLE),
+    glyphNames: ["n", "H"],
+    beamY: 200,
+  };
+  const limited = await runAutoSpacing({ ...options, onlyGlyphs: new Set(["H"]) });
+  assert.deepEqual(limited.results.map((r) => r.glyphName), ["H"]);
+  assert.equal(limited.cancelled, false);
+
+  let done = 0;
+  const cancelled = await runAutoSpacing({
+    ...options,
+    isCancelled: () => done > 0,
+    onProgress: () => done++,
+  });
+  assert.equal(cancelled.cancelled, true);
+  assert.equal(cancelled.results.length, 1);
+});
+
+test("every layer is planned with its own cadence unit", async () => {
+  const editor = makeFakeEditor({ glyphs: { H: H_GLYPH } });
+  const plan = await planGlyphSpacing({
+    editor,
+    glyphName: "H",
+    entry: { sideDef: "SS", left: 10, right: 10, beam: "Beam" },
+    defaultBeamY: 200,
+    gridStepUnit: 5,
+    unitForLayer: async (layerName) => (layerName === "regular" ? 8 : 5),
+  });
+  assert.equal(plan.layers[0].desiredLeft, 80);
+  assert.equal(plan.desiredLeft, 80);
+});
+
+test("revertRun undoes the run, but not a later edit", async () => {
+  const undone = [];
+  const labels = {
+    H: "Auto-space H (Cadence Spacer)",
+    n: "move point",
+  };
+  const editor = {
+    fontController: {
+      getUndoRedoInfo: (glyphName) => ({ label: labels[glyphName] }),
+      undoRedoGlyph: async (glyphName, isRedo) => undone.push([glyphName, isRedo]),
+    },
+  };
+  assert.deepEqual(await revertRun(editor, ["H", "n"]), {
+    reverted: ["H"],
+    skipped: ["n"],
+  });
+  assert.deepEqual(undone, [["H", false]]);
+});
+
+test("changedGlyphs leaves out the glyphs a run did not touch", () => {
+  assert.deepEqual(
+    changedGlyphs([
+      { glyphName: "a", status: "ok", applied: true },
+      { glyphName: "b", status: "ok", applied: true, skippedNoOp: true },
+      { glyphName: "c", status: "locked" },
+    ]),
+    ["a"]
+  );
+});
+
+test("waitForUndoSteps waits for steps that arrive late", async () => {
+  let label;
+  const editor = { fontController: { getUndoRedoInfo: () => ({ label }) } };
+  setTimeout(() => (label = "Auto-space H (Cadence Spacer)"), 40);
+  await waitForUndoSteps(editor, ["H"]);
+  assert.ok(label);
 });

@@ -223,12 +223,18 @@ settings.addKeyListener("matches", () => {
   state.matchesByGlyph = index;
 });
 
-/**
- * Forget the last search.
- *
- * Called when the selection changes, so that a stale result is never shown
- * next to a different query.
- */
+/** Is this kind of match switched on in the panel? */
+export function tierEnabled(match) {
+  if (match.tier.startsWith("identical")) {
+    return state.showIdentical;
+  }
+  if (match.tier.startsWith("same")) {
+    return state.showSame;
+  }
+  return state.showNear;
+}
+
+/** Forget the last search. */
 export function clearSearch() {
   state.matches = [];
   state.summary = null;

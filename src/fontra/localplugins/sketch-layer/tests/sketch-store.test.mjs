@@ -23,6 +23,12 @@ import {
   parseSketches,
   schedulePersist,
   persist,
+  getPersistError,
+  undoRedo,
+  canUndo,
+  beginErase,
+  importSketches,
+  simplifyPoints,
 } from "../sketch-store.js";
 
 installLocalStorageStub();
@@ -207,4 +213,75 @@ test("persist writes to localStorage and schedulePersist debounces", async () =>
   assert.equal(data.glyphs.A.length, 1);
   assert.equal(data.glyphs.A[0].p[0], 3);
   assert.equal(state.projectId, "proj-save");
+});
+
+const pen = { color: "#FF5470", width: 10 };
+
+test("undo and redo cover drawing, clearing and clearing the project", () => {
+  setProject("undo");
+  addStroke("undo", "A", { ...pen, points: [[0, 0], [10, 0]] });
+  addStroke("undo", "B", { ...pen, points: [[0, 0], [10, 0]] });
+  clearProject("undo");
+  assert.equal(strokeCount("undo", "A"), 0);
+  assert.equal(undoRedo("undo"), true);
+  assert.equal(strokeCount("undo", "A") + strokeCount("undo", "B"), 2);
+  undoRedo("undo");
+  assert.equal(strokeCount("undo", "B"), 0);
+  undoRedo("undo", true);
+  assert.equal(strokeCount("undo", "B"), 1);
+  // A new change makes the redo list invalid.
+  clearGlyph("undo", "A");
+  assert.equal(canUndo("undo", true), false);
+});
+
+test("an eraser drag removes the strokes it touches, as one undo step", () => {
+  setProject("erase");
+  addStroke("erase", "A", { ...pen, points: [[0, 0], [100, 0]] });
+  addStroke("erase", "A", { ...pen, points: [[0, 50], [100, 50]] });
+  addStroke("erase", "A", { ...pen, points: [[0, 100], [100, 100]] });
+  const erase = beginErase("erase");
+  // Between the points of a stroke, not on one of them.
+  assert.equal(erase.at("A", [50, 6], 2), true);
+  assert.equal(erase.at("A", [50, 25], 2), false);
+  assert.equal(erase.at("A", [50, 55], 2), true);
+  erase.end();
+  assert.equal(strokeCount("erase", "A"), 1);
+  undoRedo("erase");
+  assert.equal(strokeCount("erase", "A"), 3);
+});
+
+test("a project over the size limit keeps its last saved copy and reports it", () => {
+  setProject("big");
+  addStroke("big", "A", { ...pen, points: [[1, 1], [2, 2]] });
+  assert.equal(persist("big"), true);
+  const saved = localStorage.getItem(STORAGE_KEY_PREFIX + "big");
+  const points = Array.from({ length: 4000 }, (_, i) => [i + 0.25, i + 0.75]);
+  for (let index = 0; index < 60; index++) {
+    addStroke("big", "B", { ...pen, points });
+  }
+  assert.ok(serializeProject(new Map([["B", strokesFor("big", "B")]])).length > MAX_STORE_BYTES);
+  assert.equal(persist("big"), false);
+  assert.match(getPersistError(), /too big/);
+  assert.equal(localStorage.getItem(STORAGE_KEY_PREFIX + "big"), saved);
+  assert.equal(strokeCount("big", "B"), 60);
+  undoRedo("big");
+  clearGlyph("big", "B");
+  assert.equal(persist("big"), true);
+  assert.equal(getPersistError(), null);
+});
+
+test("importSketches adds to what is there and can be undone", () => {
+  setProject("import");
+  addStroke("import", "A", { ...pen, points: [[0, 0], [1, 1]] });
+  const file = serializeProject(new Map([["A", [{ ...pen, points: [[5, 5], [6, 6]] }]]]));
+  assert.equal(importSketches("import", file), 1);
+  assert.equal(strokeCount("import", "A"), 2);
+  undoRedo("import");
+  assert.equal(strokeCount("import", "A"), 1);
+  assert.equal(importSketches("import", "not json"), 0);
+});
+
+test("simplifyPoints drops points on a line and keeps corners", () => {
+  const points = [[0, 0], [5, 0.1], [10, 0], [10, 5], [10, 10]];
+  assert.deepEqual(simplifyPoints(points, 0.5), [[0, 0], [10, 0], [10, 10]]);
 });

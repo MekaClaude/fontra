@@ -57,12 +57,21 @@ switched on automatically.
 4. The results table lists the matches, best first. Click a glyph name to
    jump to that glyph with the matching contour selected.
 
+The results stay while you go through them: you can open a copy, correct it,
+and go on to the next. The summary names the glyphs that were edited since the
+search. **Show on canvas** adds the glyphs of the results to the text, on a line
+of their own, so that you can compare the copies side by side.
+
+A second search is faster than the first: a glyph that did not change is not
+measured again. A search can be cancelled.
+
 The glyph the shape was taken from is **not** in the list: a shape is not a
 copy of itself. That is why the table and the summary always agree on the
 number of copies.
 
 The canvas overlay highlights the matches that are on screen, in a colour that
-says how well they matched.
+says how well they matched. You can switch it off in the glyph-editor
+appearance settings; it stays off after a reload.
 
 ## The three tiers
 

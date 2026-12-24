@@ -306,3 +306,22 @@ test("checkProgress counts the ticked checklist items", () => {
   assert.equal(checkProgress(progress, lesson).done, 1);
   assert.equal(checkProgress(progress, lesson).total, lesson.checklist.length);
 });
+
+test("searchLessons finds every word, titles first", async () => {
+  const { searchLessons } = await import("../course.js");
+  const lesson = (id, title, objective) => ({ id, title, objective });
+  const small = {
+    phases: [
+      {
+        lessons: [
+          lesson("a", "Curves", "about spacing the stems"),
+          lesson("b", "Spacing stems", "rhythm"),
+          lesson("c", "Serifs", "about stems"),
+        ],
+      },
+    ],
+  };
+  const ids = (query) => searchLessons(small, query).map(({ lesson }) => lesson.id);
+  assert.deepEqual(ids("Stems spacing"), ["b", "a"]);
+  assert.deepEqual(ids("  "), []);
+});

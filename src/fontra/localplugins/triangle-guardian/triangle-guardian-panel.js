@@ -1,58 +1,14 @@
-import { state } from "./triangle-guardian-state.js";
 import { el } from "../_shared/dom.js";
-
-// Plugins load via a native dynamic import, so `@fontra/...` specifiers cannot
-// be resolved. `Panel` (a thin `SimpleElement` subclass) and the tiny DOM
-// helpers are inlined here instead.
-class SimpleElement extends HTMLElement {
-  constructor() {
-    super();
-    this.attachShadow({ mode: "open" });
-    this._appendStyleLink("/css/shared.css");
-    if (this.constructor.styles) {
-      this._appendStyle(this.constructor.styles);
-    }
-  }
-
-  _appendStyle(cssText) {
-    const style = document.createElement("style");
-    style.textContent = cssText;
-    this.shadowRoot.appendChild(style);
-  }
-
-  _appendStyleLink(href) {
-    const link = document.createElement("link");
-    link.rel = "stylesheet";
-    link.href = href;
-    this.shadowRoot.appendChild(link);
-  }
-
-  appendStyle(cssText) {
-    this._appendStyle(cssText);
-  }
-}
-
-class Panel extends SimpleElement {
-  constructor(editorController) {
-    super();
-    this.editorController = editorController;
-    this.fontController = editorController.fontController;
-    this.contentElement = this.getContentElement();
-    this.shadowRoot.appendChild(this.contentElement);
-  }
-
-  getContentElement() {}
-
-  async toggle(on, focus) {}
-}
-
-// `el` is imported from ../_shared/dom.js (single source of truth).
-
+import { isPanelShown, Panel } from "../_shared/panel.js";
+import { openGlyph, visitGlyphs } from "../_shared/scene.js";
+import { findIssues, fixPath } from "./triangle-guardian-geometry.js";
+import { state } from "./triangle-guardian-state.js";
 
 const div = (attrs, ...children) => el("div", attrs, children);
 const span = (attrs, ...children) => el("span", attrs, children);
 const label = (attrs, ...children) => el("label", attrs, children);
 const input = (attrs) => el("input", attrs);
+const button = (attrs, ...children) => el("button", attrs, children);
 
 class ObservableController {
   constructor(model) {
@@ -124,13 +80,20 @@ export default class TriangleGuardianPanel extends Panel {
     }
     .tg-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
     .tg-label { font-size: 12px; color: var(--ui-element-foreground-color); }
-    .tg-violation-list { min-height: 80px; }
+    .tg-violation-list { min-height: 80px; max-height: 320px; overflow: auto; }
+    .tg-item {
+      display: flex; gap: 8px; width: 100%; text-align: left; padding: 3px 4px;
+      background: none; border: none; border-radius: 4px; cursor: pointer;
+      font: inherit; font-size: 12px; color: var(--ui-element-foreground-color);
+    }
+    .tg-item:hover, .tg-item:focus-visible { background: var(--ui-element-background-color); }
+    .tg-item > :last-child { margin-left: auto; }
+    .tg-issue { color: var(--fontra-red, #E24B4A); }
+    .tg-info { opacity: .7; }
+    .tg-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+    .tg-hint { font-size: 11px; opacity: .6; line-height: 1.4; }
     .tg-empty { font-size: 11px; opacity: .5; padding: 8px 0; text-align: center; }
   `;
-
-  constructor(editorController) {
-    super(editorController);
-  }
 
   getContentElement() {
     this._controller = new ObservableController({
@@ -170,13 +133,21 @@ export default class TriangleGuardianPanel extends Panel {
     this._violationList = document.createElement("div");
     this._violationList.className = "tg-violation-list";
 
-    this._scheduleViolationScan();
+    // The editor calls toggle() when the panel is shown.
+    this._scanNeeded = true;
 
     return div({ id: "tg-panel" }, [
+      this._buildViolationsSection(),
+      this._buildFontSection(),
       this._buildModeSection(),
       this._buildAppearanceSection(),
-      this._buildViolationsSection(),
     ]);
+  }
+
+  async toggle(on, focus) {
+    if (on && this._scanNeeded) {
+      this._scheduleViolationScan();
+    }
   }
 
   _buildModeSection() {
@@ -237,20 +208,43 @@ export default class TriangleGuardianPanel extends Panel {
   }
 
   _buildViolationsSection() {
-    const title = div({ class: "tg-section-title" }, "Violations");
-    return div({ class: "tg-section" }, [title, this._violationList]);
+    this._fixButton = button({ type: "button" }, "Fix all handles");
+    this._fixButton.disabled = true;
+    this._fixButton.title =
+      "Shorten every handle that reaches past its triangle. One undo step.";
+    this._fixButton.addEventListener("click", () => this._fix());
+    return div({ class: "tg-section" }, [
+      div({ class: "tg-section-title" }, "This glyph"),
+      this._violationList,
+      div({ class: "tg-actions" }, [this._fixButton]),
+      div(
+        { class: "tg-hint" },
+        "Click a row to select the curve. S-curves are for your information: they need an extra point, not a shorter handle."
+      ),
+    ]);
   }
 
   async _scheduleViolationScan() {
+    if (!isPanelShown(this)) {
+      // Nobody is looking: scan when the panel opens.
+      this._scanNeeded = true;
+      return;
+    }
     if (this._pending) {
       // Don't drop the trigger: remember that a re-scan is owed once the
       // in-flight scan finishes, so edits made mid-scan aren't lost.
       this._rescanPending = true;
       return;
     }
+    this._scanNeeded = false;
     this._pending = this._runViolationScan();
-    await this._pending;
-    delete this._pending;
+    try {
+      await this._pending;
+    } catch (e) {
+      console.error("[Triangle Guardian] could not check the glyph", e);
+    } finally {
+      delete this._pending;
+    }
     if (this._rescanPending) {
       this._rescanPending = false;
       this._scheduleViolationScan();
@@ -258,105 +252,148 @@ export default class TriangleGuardianPanel extends Panel {
   }
 
   async _runViolationScan() {
-    const sceneController = this.editorController.sceneController;
-    const sceneModel = sceneController.sceneModel;
-    const glyphName = sceneController.sceneSettings.selectedGlyphName;
-    if (!glyphName) {
-      this._violationList.innerHTML = '<div class="tg-empty">No glyph selected</div>';
-      return;
-    }
-
-    // Use sceneModel.getGlyphInstance which automatically applies the current source location
-    const instance = await sceneModel.getGlyphInstance(glyphName);
-    if (!instance || !instance.path) {
-      this._violationList.innerHTML = '<div class="tg-empty">No path data</div>';
-      return;
-    }
-
-    const path = instance.path;
-    const violations = [];
-
-    for (let ci = 0; ci < path.numContours; ci++) {
-      for (const segment of path.iterContourDecomposedSegments(ci)) {
-        if (segment.type !== "cubic" || segment.points.length !== 4) continue;
-
-        const [P0, P1, P2, P3] = segment.points;
-        if (isDegenerate(P0, P1, P2, P3)) continue;
-
-        const { apex, isSCurve } = computeApex(P0, P1, P2, P3);
-        if (isSCurve) {
-          violations.push({ contour: ci, segment: segment.segmentIndex ?? ci, issue: "S-curve" });
-          continue;
-        }
-        if (!apex) continue;
-
-        const p1Out = !pointInTriangle(P1, P0, P3, apex);
-        const p2Out = !pointInTriangle(P2, P0, P3, apex);
-        if (p1Out || p2Out) {
-          const parts = [];
-          if (p1Out) parts.push("handle A");
-          if (p2Out) parts.push("handle B");
-          violations.push({ contour: ci, segment: segment.segmentIndex ?? ci, issue: parts.join(", ") });
-        }
-      }
-    }
-
-    if (violations.length === 0) {
-      this._violationList.innerHTML = '<div class="tg-empty">No violations</div>';
-    } else {
-      const items = violations.map(
-        (v) =>
-          div(
-            {
-              class: "tg-row",
-              style: "cursor: pointer; padding: 2px 0;",
-            },
-            [
-              span({ class: "tg-label", style: "width: 48px;" }, `c${v.contour}`),
-              span({ class: "tg-label", style: "width: 36px;" }, `s${v.segment}`),
-              span({ class: "tg-label", style: "color: var(--fontra-red);" }, v.issue),
-            ]
-          )
+    const { sceneModel, sceneSettings } = this.editorController.sceneController;
+    const glyphName = sceneSettings.selectedGlyphName;
+    // getGlyphInstance applies the current source location.
+    const instance = glyphName && (await sceneModel.getGlyphInstance(glyphName));
+    const issues = instance?.path ? findIssues(instance.path) : [];
+    this._fixButton.disabled = !issues.some((issue) => !issue.isSCurve);
+    if (!issues.length) {
+      this._violationList.replaceChildren(
+        div(
+          { class: "tg-empty" },
+          !glyphName
+            ? "No glyph selected"
+            : instance?.path
+              ? "No violations"
+              : "No path data"
+        )
       );
-      this._violationList.replaceChildren(...items);
+      return;
+    }
+    this._violationList.replaceChildren(
+      ...issues.map((issue) => {
+        const row = button({ class: "tg-item", type: "button" }, [
+          span({}, `Contour ${issue.contour + 1}, curve ${issue.segment + 1}`),
+          span({ class: issue.isSCurve ? "tg-info" : "tg-issue" }, describe(issue)),
+        ]);
+        row.addEventListener("click", () => this._select(issue));
+        return row;
+      })
+    );
+  }
+
+  _select(issue) {
+    const { sceneController } = this.editorController;
+    const { selectedGlyph } = sceneController.sceneSettings;
+    if (selectedGlyph && !selectedGlyph.isEditing) {
+      sceneController.sceneSettings.selectedGlyph = {
+        ...selectedGlyph,
+        isEditing: true,
+      };
+    }
+    sceneController.selection = new Set(
+      issue.pointIndices.map((index) => `point/${index}`)
+    );
+  }
+
+  // Goes through the editor's own edit call: it respects locks and read-only
+  // fonts, edits every layer being edited, and makes one undo step.
+  async _fix() {
+    this._fixButton.disabled = true;
+    try {
+      await this.editorController.sceneController.editLayersAndRecordChanges(
+        (layerGlyphs) => {
+          for (const layerGlyph of Object.values(layerGlyphs)) {
+            fixPath(layerGlyph.path);
+          }
+          return "Fix handles (Triangle Guardian)";
+        },
+        this
+      );
+    } catch (e) {
+      console.error("[Triangle Guardian] could not fix the handles", e);
+    }
+    this._scheduleViolationScan();
+  }
+
+  _buildFontSection() {
+    this._fontButton = button({ type: "button" }, "Check all glyphs");
+    this._fontButton.addEventListener("click", () => this._checkFont());
+    this._fontStatus = div({ class: "tg-hint" });
+    this._fontList = div({ class: "tg-violation-list", style: "min-height: 0;" });
+    return div({ class: "tg-section" }, [
+      div({ class: "tg-section-title" }, "Whole font"),
+      div({ class: "tg-actions" }, [this._fontButton]),
+      this._fontStatus,
+      this._fontList,
+    ]);
+  }
+
+  async _checkFont() {
+    if (this._checking) {
+      this._checking.cancelled = true;
+      return;
+    }
+    const run = (this._checking = { cancelled: false });
+    this._fontButton.textContent = "Cancel";
+    const found = [];
+    try {
+      const glyphNames = Object.keys(this.fontController.glyphMap || {});
+      const finished = await visitGlyphs(
+        this.editorController,
+        glyphNames,
+        (glyphName, instance) => {
+          const count = instance?.path
+            ? findIssues(instance.path).filter((issue) => !issue.isSCurve).length
+            : 0;
+          if (count) {
+            found.push({ glyphName, count });
+          }
+        },
+        {
+          isCancelled: () => run.cancelled,
+          onProgress: (done, total) => {
+            if (done % 20 === 0) {
+              this._fontStatus.textContent = `Checked ${done} of ${total} glyphs…`;
+            }
+          },
+        }
+      );
+      found.sort((a, b) => b.count - a.count);
+      this._fontStatus.textContent =
+        (finished ? "" : "Cancelled. ") +
+        `${found.length} of ${glyphNames.length} glyphs have handles past the triangle.`;
+      this._fontList.replaceChildren(
+        ...found.map(({ glyphName, count }) => {
+          const row = button({ class: "tg-item", type: "button" }, [
+            span({}, glyphName),
+            span({ class: "tg-issue" }, String(count)),
+          ]);
+          row.addEventListener("click", () =>
+            openGlyph(this.editorController, glyphName)
+          );
+          return row;
+        })
+      );
+    } catch (e) {
+      this._fontStatus.textContent = `Could not check the font: ${e.message}`;
+    } finally {
+      this._checking = null;
+      this._fontButton.textContent = "Check all glyphs";
     }
   }
 }
 
-// Inline imports to avoid circular deps in panel
-function isDegenerate(P0, P1, P2, P3) {
-  if (P0.x === P3.x && P0.y === P3.y) return true;
-  if (P0.x === P1.x && P0.y === P1.y) return true;
-  if (P3.x === P2.x && P3.y === P2.y) return true;
-  return false;
-}
-
-function computeApex(P0, P1, P2, P3) {
-  const d1x = P1.x - P0.x;
-  const d1y = P1.y - P0.y;
-  const d2x = P2.x - P3.x;
-  const d2y = P2.y - P3.y;
-  const denom = d1x * d2y - d1y * d2x;
-  if (Math.abs(denom) < 1e-6) return { apex: null, isSCurve: false };
-  const dx = P3.x - P0.x;
-  const dy = P3.y - P0.y;
-  const t = (dx * d2y - dy * d2x) / denom;
-  const s = (dx * d1y - dy * d1x) / denom;
-  const isSCurve = t < 0 || s < 0;
-  const apex = { x: P0.x + t * d1x, y: P0.y + t * d1y };
-  return { apex, isSCurve };
-}
-
-function pointInTriangle(pt, A, B, C, eps = 0.5) {
-  function sign(ax, ay, bx, by, cx, cy) {
-    return (ax - cx) * (by - cy) - (bx - cx) * (ay - cy);
+function describe({ isSCurve, p1Outside, p2Outside }) {
+  if (isSCurve) {
+    return "S-curve";
   }
-  const d1 = sign(pt.x, pt.y, A.x, A.y, B.x, B.y);
-  const d2 = sign(pt.x, pt.y, B.x, B.y, C.x, C.y);
-  const d3 = sign(pt.x, pt.y, C.x, C.y, A.x, A.y);
-  const hasNeg = d1 < -eps || d2 < -eps || d3 < -eps;
-  const hasPos = d1 > eps || d2 > eps || d3 > eps;
-  return !(hasNeg && hasPos);
+  return p1Outside && p2Outside
+    ? "both handles"
+    : p1Outside
+      ? "first handle"
+      : "second handle";
 }
 
 if (!customElements.get("panel-triangle-guardian-plugin")) {
