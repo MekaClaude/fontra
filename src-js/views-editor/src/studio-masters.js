@@ -1,7 +1,7 @@
 import * as html from "@fontra/core/html-utils.js";
 import { translate } from "@fontra/core/localization.js";
 import { scheduleCalls } from "@fontra/core/utils.ts";
-import { addThemeListener, fillCanvas } from "./studio-preview.js";
+import { addThemeListener, fillCanvas } from "./studio-canvas.js";
 
 const MAX_BUTTONS = 6;
 const SAMPLE_GLYPHS = ["n", "a", "H", "o"];

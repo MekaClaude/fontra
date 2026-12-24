@@ -21,7 +21,6 @@ import {
   STUDIO_STORAGE_KEY,
 } from "./studio-layout.js";
 import { StudioMasters } from "./studio-masters.js";
-import { StudioPreview } from "./studio-preview.js";
 
 const DRAG_THRESHOLD = 5; // pixels
 
@@ -73,34 +72,70 @@ export class Studio {
     this.toolsOverlay = document.querySelector("#tools-draggable");
     this.toolsOverlayHome = this.toolsOverlay.parentElement;
 
-    this.workspaceButton = html.button({
-      type: "button",
-      class: "studio-workspace-button",
-      title: translate("studio.workspace"),
-      onclick: () => {
-        const { left, bottom } = this.workspaceButton.getBoundingClientRect();
-        showMenu(this.getMenuItems(), { x: left, y: bottom + 2 });
-      },
+    this.workspaceBar = html.div({
+      class: "studio-workspaces",
+      role: "group",
+      ariaLabel: translate("studio.workspace"),
     });
-    this.toolsSlot = html.div({ class: "studio-tools-slot" });
+    this.topToolsSlot = html.div({ class: "studio-tools-slot" });
+    this.sideToolsSlot = document.querySelector("#studio-tools");
+    this.sideToolsSlot.classList.add("studio-tools-slot");
     this.masters = new StudioMasters(this.editorController);
-    toolbar.append(this.workspaceButton, this.toolsSlot, this.masters.element);
+    toolbar.append(this.workspaceBar, this.topToolsSlot, this.masters.element);
 
-    this.preview = new StudioPreview(this.editorController);
-    document.querySelector("#studio-preview").append(this.preview.element);
     this.infoBox = new StudioInfoBox(this.editorController);
 
     applicationSettingsController.addKeyListener("toolsMenuPosition", () =>
       this.placeTools()
     );
-    this.placeTools();
     this.isStarted = true;
     this.update();
   }
 
   placeTools() {
-    const atTop = applicationSettingsController.model.toolsMenuPosition !== "bottom";
-    (atTop ? this.toolsSlot : this.toolsOverlayHome).append(this.toolsOverlay);
+    const atBottom = applicationSettingsController.model.toolsMenuPosition === "bottom";
+    const slot = atBottom
+      ? this.toolsOverlayHome
+      : this.layout.toolsOnTop
+        ? this.topToolsSlot
+        : this.sideToolsSlot;
+    if (this.toolsOverlay.parentElement !== slot) {
+      slot.append(this.toolsOverlay);
+    }
+    this.sideToolsSlot.hidden = slot !== this.sideToolsSlot;
+  }
+
+  updateWorkspaceBar() {
+    const workspaces = [
+      ...Object.keys(BUILTIN_WORKSPACES),
+      ...Object.keys(this.state.custom).map(customWorkspaceKey),
+    ];
+    const label = translate("studio.workspace-options");
+    this.workspaceBar.replaceChildren(
+      ...workspaces.map((workspace) =>
+        html.button(
+          {
+            type: "button",
+            ariaPressed: `${workspace === this.state.workspace}`,
+            onclick: () => this.setState(applyWorkspace(this.state, workspace)),
+          },
+          [this.getWorkspaceTitle(workspace)]
+        )
+      ),
+      html.button(
+        {
+          type: "button",
+          title: label,
+          ariaLabel: label,
+          ariaHasPopup: "menu",
+          onclick: (event) => {
+            const { left, bottom } = event.currentTarget.getBoundingClientRect();
+            showMenu(this.getMenuItems(), { x: left, y: bottom + 2 });
+          },
+        },
+        ["⋯"]
+      )
+    );
   }
 
   addPanel(panel, side) {
@@ -248,8 +283,8 @@ export class Studio {
       panel.toggle?.(isOpen, focus);
     }
 
-    this.workspaceButton.textContent = `${this.getWorkspaceTitle()} ▾`;
-    this.preview.visible = this.layout.preview;
+    this.placeTools();
+    this.updateWorkspaceBar();
     this.infoBox.visible = this.layout.infoBox;
   }
 
@@ -335,10 +370,10 @@ export class Studio {
           }),
       },
       {
-        title: translate("studio.preview"),
-        checked: this.layout.preview,
+        title: translate("studio.tools-on-top"),
+        checked: this.layout.toolsOnTop,
         callback: () =>
-          this.setLayout({ ...this.layout, preview: !this.layout.preview }),
+          this.setLayout({ ...this.layout, toolsOnTop: !this.layout.toolsOnTop }),
       },
       {
         title: translate("studio.info-box"),

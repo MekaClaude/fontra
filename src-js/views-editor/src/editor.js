@@ -138,6 +138,7 @@ import BrushPanel from "./panel-brush.js";
 import DesignspaceNavigationPanel from "./panel-designspace-navigation.js";
 import GlyphNotePanel from "./panel-glyph-note.js";
 import KerningManagerPanel from "./panel-kerning-manager.js";
+import PreviewPanel from "./panel-preview.js";
 import GlyphCategoriesPanel from "./panel-glyph-categories.js";
 import GlyphSearchPanel from "./panel-glyph-search.js";
 import ReferenceFontPanel from "./panel-reference-font.js";
@@ -1619,6 +1620,9 @@ export class EditorController extends ViewController {
     this.addSidebarPanel(new GlyphSearchPanel(this), "left");
     this.addSidebarPanel(new DesignspaceNavigationPanel(this), "left");
     this.addSidebarPanel(new ReferenceFontPanel(this), "left");
+    if (this.studio) {
+      this.addSidebarPanel(new PreviewPanel(this), "right");
+    }
     this.addSidebarPanel(new SelectionInfoPanel(this), "right");
     this.addSidebarPanel(new TransformationPanel(this), "right");
     this.addSidebarPanel(new GlyphNotePanel(this), "right");

@@ -7,6 +7,7 @@ import {
 } from "@fontra/core/utils.ts";
 
 const GAP = 14;
+const TABS_WIDTH = 48; // the panel tabs at both sides
 
 // A small box below the selected glyph with its name and metrics. The metrics
 // can be edited in the Selection info panel, which opens with a click.
@@ -73,9 +74,14 @@ export class StudioInfoBox {
     // Stay in view when the glyph is larger than the canvas
     const { canvasWidth, canvasHeight } = this.canvasController;
     const { offsetWidth, offsetHeight } = this.element;
-    const clamp = (value, max) => Math.max(GAP, Math.min(value, max - GAP));
-    const left = clamp(point.x - offsetWidth / 2, canvasWidth - offsetWidth);
-    const top = clamp(point.y + GAP, canvasHeight - offsetHeight);
+    const clamp = (value, max, margin) =>
+      Math.max(margin, Math.min(value, max - margin));
+    const left = clamp(
+      point.x - offsetWidth / 2,
+      canvasWidth - offsetWidth,
+      TABS_WIDTH
+    );
+    const top = clamp(point.y + GAP, canvasHeight - offsetHeight, GAP);
     this.element.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
   }
 }

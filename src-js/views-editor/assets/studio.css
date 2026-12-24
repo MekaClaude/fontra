@@ -3,7 +3,7 @@
    stays as it is. See src/studio.js. */
 
 #studio-toolbar,
-#studio-preview {
+#studio-tools {
   display: none;
 }
 
@@ -14,30 +14,36 @@
 }
 
 .studio-layout .editor-container {
-  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  grid-template-rows: auto auto minmax(0, 1fr);
+}
+
+.studio-layout .top-bar-container {
+  grid-column: 1 / -1;
 }
 
 .studio-layout .main-container {
+  grid-column: 3;
   grid-row: 3;
 }
 
 .studio-layout .sidebar-container {
-  grid-row: 3 / span 2;
+  grid-row: 3;
   min-height: 0;
 }
 
 .studio-layout .sidebar-container.left {
-  grid-column: 1;
+  grid-column: 2;
 }
 
 .studio-layout .sidebar-container.right {
-  grid-column: 3;
+  grid-column: 4;
 }
 
 /* Toolbar */
 
 .studio-layout #studio-toolbar:not(.overlay-layer-hidden) {
-  grid-column: 1 / 4;
+  grid-column: 1 / -1;
   grid-row: 2;
   z-index: 110; /* the sub tools drop down over the panels and the canvas */
   display: grid;
@@ -70,11 +76,80 @@
   box-shadow: none;
 }
 
-.studio-workspace-button {
-  justify-self: start;
+/* Tools in a column of their own */
+
+.studio-layout #studio-tools:not([hidden], .overlay-layer-hidden) {
+  grid-column: 1;
+  grid-row: 3;
+  z-index: 105; /* the sub tools open over the panels */
+  display: block;
+  min-height: 0;
+  padding: 0.5rem 0.3rem;
+  background-color: var(--ui-element-background-color);
+  border-right: 1px solid var(--studio-border-color);
 }
 
-.studio-workspace-button,
+#studio-tools > .tools-overlay {
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  width: auto;
+  height: 100%;
+  justify-content: start;
+}
+
+#studio-tools .tools-item {
+  flex-direction: column;
+}
+
+#studio-tools #zoom-tools {
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--studio-border-color);
+  border-radius: 0;
+}
+
+#studio-tools .tool-button,
+#studio-tools .subtool-button {
+  border-radius: 0.4em !important;
+}
+
+#studio-tools #edit-tools:not(.tools-item--show-all) {
+  overflow: visible;
+}
+
+#studio-tools #edit-tools:not(.tools-item--show-all) .multi-tool {
+  grid-auto-flow: column;
+  justify-content: start;
+}
+
+#studio-tools #edit-tools:not(.tools-item--show-all) .subtool-button {
+  margin-top: 0;
+}
+
+#studio-tools #edit-tools.tools-item--show-all {
+  min-height: 0;
+  max-width: none;
+  overflow: hidden auto;
+}
+
+@media (max-height: 640px) {
+  #studio-tools .tool-button,
+  #studio-tools .subtool-button {
+    height: 1.5rem;
+  }
+
+  #studio-tools .tool-icon {
+    height: 1.4rem;
+  }
+}
+
+.studio-workspaces {
+  display: flex;
+  justify-self: start;
+  gap: 0.2em;
+}
+
+.studio-workspaces > button,
 .studio-masters > button,
 .studio-panel-header > button {
   font: inherit;
@@ -85,13 +160,18 @@
   cursor: pointer;
 }
 
-.studio-workspace-button {
-  padding: 0.35em 0.7em;
-  border: 1px solid var(--studio-border-color);
+.studio-workspaces > button {
+  padding: 0.35em 0.8em;
+  white-space: nowrap;
 }
 
-.studio-workspace-button:hover,
-.studio-masters > button:hover,
+.studio-workspaces > button[aria-pressed="true"] {
+  color: var(--background-color);
+  background-color: var(--editor-tool-button-selected-background-color);
+}
+
+.studio-workspaces > button:not([aria-pressed="true"]):hover,
+.studio-masters > button:not([aria-pressed="true"]):hover,
 .studio-panel-header > button:hover {
   background-color: var(--studio-hover-color);
 }
@@ -153,6 +233,38 @@
 
 .studio-layout .sidebar-resize-gutter {
   z-index: 2;
+}
+
+/* The tabs get less tall rather than end up out of sight when there are many of them */
+.studio-layout .tab-overlay-container {
+  display: flex;
+  flex-direction: column;
+  justify-content: start;
+  gap: 0.3em;
+  height: 100%;
+  padding: 0.8em 0;
+}
+
+.studio-layout .tab-overlay-container.left {
+  align-items: start;
+}
+
+.studio-layout .tab-overlay-container.right {
+  align-items: end;
+}
+
+.studio-layout .tab-overlay-container > .sidebar-tab {
+  flex: 0 1 2.5em;
+  min-height: 1.5em;
+}
+
+.studio-layout .sidebar-tab > inline-svg {
+  height: min(2.2em, 100%);
+}
+
+.studio-layout .sidebar-tab > inline-svg > svg {
+  width: 100%;
+  height: 100%;
 }
 
 .studio-layout .sidebar-tab-group-separator {
@@ -239,6 +351,13 @@
   height: 30rem;
 }
 
+.studio-panel > .sidebar-content[data-sidebar-name="preview"] {
+  height: 7rem;
+  min-height: 3rem;
+  overflow: hidden;
+  resize: vertical;
+}
+
 /* Moving panels */
 
 .studio-layout .sidebar-tab {
@@ -298,36 +417,6 @@
 
 .studio-info-box > :empty {
   display: none;
-}
-
-/* Preview strip */
-
-.studio-layout #studio-preview:not(.overlay-layer-hidden) {
-  display: block;
-  grid-column: 2;
-  grid-row: 4;
-  min-width: 0;
-}
-
-.studio-preview {
-  height: 5.5rem;
-  overflow: hidden;
-  background-color: var(--ui-element-background-color);
-  border-top: 1px solid var(--studio-border-color);
-  color: var(--ui-element-foreground-color);
-}
-
-.sidebar-container.left.visible ~ #studio-preview > .studio-preview {
-  border-left: 1px solid var(--studio-border-color);
-}
-
-.sidebar-container.right.visible ~ #studio-preview > .studio-preview {
-  border-right: 1px solid var(--studio-border-color);
-}
-
-.studio-preview > canvas {
-  display: block;
-  cursor: pointer;
 }
 
 /* On a narrow window the tools get the room */

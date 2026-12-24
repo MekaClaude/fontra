@@ -470,7 +470,7 @@ export default class KerningManagerPanel extends Panel {
     const groupElement = html.div(
       {
         "class": "kerning-group",
-        "data-groupName": groupName,
+        "data-group-name": groupName,
         "data-side": side,
         // Allow dropping onto empty groups, too.
         "ondragover": (event) => {

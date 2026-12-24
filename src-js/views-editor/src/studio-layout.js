@@ -8,12 +8,17 @@
 
 export const STUDIO_STORAGE_KEY = "fontra-studio-layout";
 
+// Raise this when the built-in workspaces change in a way everyone should see.
+// The workspaces that people saved are kept.
+const STATE_VERSION = 2;
+
 export const SIDES = ["left", "right"];
 
 export const BUILTIN_WORKSPACES = {
   draw: {
     left: ["glyph-categories", "glyph-search", "text-entry"],
     right: [
+      "preview",
       "selection-info",
       "selection-transformation",
       "designspace-navigation",
@@ -29,17 +34,18 @@ export const BUILTIN_WORKSPACES = {
     ],
     hidden: [],
     open: [
+      "preview",
       "glyph-categories",
       "glyph-search",
       "selection-info",
       "selection-transformation",
     ],
-    preview: true,
     infoBox: true,
   },
   space: {
     left: ["text-entry", "glyph-categories", "glyph-search"],
     right: [
+      "preview",
       "selection-info",
       "kerning-manager",
       "cadence-spacer-panel-plugin",
@@ -49,8 +55,13 @@ export const BUILTIN_WORKSPACES = {
       "settings",
     ],
     hidden: ["brush-settings", "speedpunk-panel", "selection-transformation"],
-    open: ["text-entry", "glyph-search", "selection-info", "kerning-manager"],
-    preview: true,
+    open: [
+      "preview",
+      "text-entry",
+      "glyph-search",
+      "selection-info",
+      "kerning-manager",
+    ],
     infoBox: true,
   },
   learn: {
@@ -61,6 +72,7 @@ export const BUILTIN_WORKSPACES = {
       "glyph-categories",
     ],
     right: [
+      "preview",
       "pro-advice",
       "selection-info",
       "selection-transformation",
@@ -74,8 +86,13 @@ export const BUILTIN_WORKSPACES = {
       "speedpunk-panel",
       "related-glyphs",
     ],
-    open: ["type-design-course", "glyph-search", "pro-advice", "selection-info"],
-    preview: true,
+    open: [
+      "preview",
+      "type-design-course",
+      "glyph-search",
+      "pro-advice",
+      "selection-info",
+    ],
     infoBox: true,
   },
   focus: {
@@ -83,7 +100,6 @@ export const BUILTIN_WORKSPACES = {
     right: ["selection-info", "selection-transformation"],
     hidden: [],
     open: ["selection-info", "selection-transformation"],
-    preview: false,
     infoBox: true,
     hideOthers: true,
   },
@@ -108,7 +124,7 @@ export function normalizeLayout(value) {
     right: unique(source.right),
     hidden: unique(source.hidden),
     open: [...new Set(identifierList(source.open))],
-    preview: source.preview !== false,
+    toolsOnTop: source.toolsOnTop === true,
     infoBox: source.infoBox !== false,
     hideOthers: source.hideOthers === true,
   };
@@ -189,6 +205,7 @@ export function defaultStudioState() {
     current: normalizeLayout(BUILTIN_WORKSPACES.draw),
     workspace: "draw",
     custom: {},
+    version: STATE_VERSION,
   };
 }
 
@@ -208,7 +225,11 @@ export function parseStudioState(string) {
   )) {
     custom[name] = normalizeLayout(layout);
   }
+  if (value.version !== STATE_VERSION) {
+    return { ...defaultStudioState(), custom };
+  }
   return {
+    ...defaultStudioState(),
     current: normalizeLayout(value.current),
     workspace: typeof value.workspace === "string" ? value.workspace : null,
     custom,

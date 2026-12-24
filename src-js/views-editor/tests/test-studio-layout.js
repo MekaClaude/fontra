@@ -15,7 +15,7 @@ describe("studio-layout tests", () => {
       const result = studio.normalizeLayout(value);
       expect(result.left).to.deep.equal([]);
       expect(result.right).to.deep.equal([]);
-      expect(result.preview).to.equal(true);
+      expect(result.toolsOnTop).to.equal(false);
     }
     expect(studio.normalizeLayout({ left: ["a", "a"], right: ["a"] })).to.deep.include({
       left: ["a"],
@@ -34,6 +34,14 @@ describe("studio-layout tests", () => {
   it("round-trips the state through JSON", () => {
     const state = studio.saveWorkspace(studio.defaultStudioState(), "Mine");
     expect(studio.parseStudioState(JSON.stringify(state))).to.deep.equal(state);
+  });
+
+  it("shows new built-in workspaces once, and keeps the saved ones", () => {
+    const state = studio.saveWorkspace(studio.defaultStudioState(), "Mine");
+    const { version, ...oldState } = { ...state, current: layout };
+    const result = studio.parseStudioState(JSON.stringify(oldState));
+    expect(result.current).to.deep.equal(studio.defaultStudioState().current);
+    expect(result.custom).to.deep.equal(state.custom);
   });
 
   it("lists every panel of a built-in workspace once", () => {
