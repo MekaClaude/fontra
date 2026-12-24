@@ -132,6 +132,9 @@ const CHECKS = {
   },
 
   kerning(check, font) {
+    if (font.kerningPairs === null) {
+      return look("The kerning of this file could not be read here.");
+    }
     return font.kerningPairs >= check.min
       ? pass(`${plural(font.kerningPairs, "kerning pair")}.`)
       : todo("No kerning yet.");

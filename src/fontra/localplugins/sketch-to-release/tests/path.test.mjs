@@ -78,7 +78,10 @@ test("every School lesson the path names exists, under the same title", () => {
 test("every step action is one the panel knows", () => {
   for (const step of path.stages.flatMap((stage) => stage.steps)) {
     if (step.action)
-      assert.match(step.action, /^(text:.+|fontinfo:[\w-]+-panel|export|sheet)$/s);
+      assert.match(
+        step.action,
+        /^(text:.+|fontinfo:[\w-]+-panel|export|sheet|parts)$/s
+      );
   }
 });
 
@@ -151,6 +154,10 @@ test("sources, compatibility, kerning and info", () => {
     "todo"
   );
   assert.equal(check({ type: "kerning", min: 1 }, { kerningPairs: 3 }).status, "pass");
+  assert.equal(
+    check({ type: "kerning", min: 1 }, { kerningPairs: null }).status,
+    "look"
+  );
   const info = { type: "info", fields: { familyName: "family name" } };
   assert.equal(check(info).status, "todo");
   assert.equal(check(info, { info: { familyName: "A" } }).status, "pass");
@@ -259,6 +266,11 @@ test("takeSnapshot reads the default source and skips absent letters", async () 
   assert.equal(snapshot.metrics.xHeight, 480);
   assert.equal(snapshot.sourceCount, 1);
   assert.equal(snapshot.kerningPairs, 1);
+
+  controller.getKerning = async () => {
+    throw new Error("no tool");
+  };
+  assert.equal((await takeSnapshot(controller, ["n"])).kerningPairs, null);
 });
 
 test("charsForStage lists every character the checks read", () => {

@@ -200,6 +200,7 @@
       "ideas": [
         "Use as few points as you can. Put one at the top, bottom, left and right of each curve, with its handles straight along the horizontal or the vertical. Fewer points give smoother curves and are easier to change.",
         "Round shapes look smaller than flat ones of the same height. Let the o go slightly past the x-height and below the baseline. This is called overshoot, and one or two percent of the letter's height is a common starting point.",
+        "Look for the key parts. The stem and arch of the n, the round stroke of the o and the white inside both will come back in almost every letter. Decide them here and the rest of the alphabet has something to agree with.",
         "Copy before you draw. The h is an n with a taller stem. The bowl of the d can start from the o. Shared parts keep the letters related, and then you adjust each one by eye.",
         "Horizontal strokes look thicker than vertical ones. Make them a little thinner, even in a design that should look the same all round."
       ],
@@ -219,6 +220,10 @@
         {
           "text": "Set the whole word and look at it small.",
           "action": "text:adhesion"
+        },
+        {
+          "text": "Look at the key parts of your eight letters. Fix any part that drifts by accident.",
+          "action": "parts"
         },
         {
           "text": "Export it now, although it has only eight letters. Install it and type with it.",
@@ -348,6 +353,7 @@
       "result": "A full lowercase that sets real sentences.",
       "ideas": [
         "Work in families. The n leads to m, u and r. The o and d lead to b, p, q and c. The diagonals v, w, x and y go together, with k and z close by. That leaves f, t, j, l and g.",
+        "Harmony comes from sharing, not from sameness. Letters that share a stem, an arch or a bowl should agree on it. Then each may move a little, for a reason you can name.",
         "A part that is copied exactly usually needs a small correction. Two arches make the m dark, so its white spaces are often a little narrower than the n's and its stems a touch thinner. A b is rarely a perfect mirror of a d.",
         "Space each letter as soon as you draw it. A letter you have not spaced is not finished."
       ],
@@ -371,6 +377,10 @@
         {
           "text": "Read a sentence with every letter in it.",
           "action": "text:the quick brown fox jumps over a lazy dog"
+        },
+        {
+          "text": "See which letters share each key part, and which drift.",
+          "action": "parts"
         }
       ],
       "drill": {
@@ -401,7 +411,8 @@
       ],
       "selfChecks": [
         "The idea from my brief shows in at least half of the letters.",
-        "The m and the w are not darker than the n."
+        "The m and the w are not darker than the n.",
+        "For every letter that drifts from its key part, I know why."
       ],
       "mistakes": [
         "Giving one letter a flourish because it was fun. In a paragraph it becomes a spot.",
@@ -442,6 +453,10 @@
         {
           "text": "The diagonals: A, V, W, X, Y, K, M, N, Z.",
           "action": "text:HAHVHWHXH HYHKHMHNHZH"
+        },
+        {
+          "text": "Compare the key parts of the capitals with those of the lowercase.",
+          "action": "parts"
         },
         {
           "text": "Figures and punctuation.",
@@ -625,7 +640,8 @@
       "ideas": [
         "Skip this for a first release if you like. One finished weight is a real font.",
         "A bold is not a regular with a thicker outline. The strokes grow, the white spaces shrink, and the letters get a little wider to keep breathing.",
-        "For the weights in between to work, both drawings need the same contours, with the same points in the same order. Copy the regular and move its points. Do not redraw."
+        "For the weights in between to work, both drawings need the same contours, with the same points in the same order. Copy the regular and move its points. Do not redraw.",
+        "The same key parts lead every weight. The stem and the round stroke grow together, the white shrinks with them, and the x-height stays or rises slightly. That shared logic is what people see as a family."
       ],
       "steps": [
         {
@@ -639,6 +655,10 @@
         {
           "text": "Draw the bold n and o, then the rest of the eight. Move the weight slider as you go.",
           "action": "text:nonadhesion"
+        },
+        {
+          "text": "Compare the key parts across the weights.",
+          "action": "parts"
         }
       ],
       "drill": {

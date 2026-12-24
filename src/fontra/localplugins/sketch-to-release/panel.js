@@ -3,6 +3,8 @@
 
 import { el as domEl } from "../_shared/dom.js";
 import { charsForStage, runChecks } from "./checks.js";
+import { renderParts } from "./parts-view.js";
+import { PART_CHARS, analyseParts } from "./parts.js";
 import {
   BRIEF_FIELDS,
   filterResources,
@@ -13,7 +15,7 @@ import {
   validatePath,
 } from "./path.js";
 import { sketchSheetSVG } from "./sheet.js";
-import { takeSnapshot } from "./snapshot.js";
+import { readOutlines, takeSnapshot } from "./snapshot.js";
 
 export const PANEL_ID = "sketch-to-release";
 const SCHOOL_PANEL_ID = "type-design-course";
@@ -59,6 +61,7 @@ li .row { margin: .3em 0 0; }
 .check .m { flex: 0 0 4.2em; font-weight: 600; }
 .check .m::before { content: ""; display: inline-block; width: .6em; height: .6em;
   margin-right: .4em; border-radius: 50%; border: 1.5px solid #f11759; box-sizing: border-box; }
+.check.alone .m::before { border-color: currentColor; }
 .check.pass .m::before { background: #2fae66; border-color: #2fae66; }
 .check.look .m::before { background: #e09a20; border-color: #e09a20; }
 .check small, .field span { display: block; opacity: .75; }
@@ -70,6 +73,17 @@ textarea { width: 100%; box-sizing: border-box; resize: vertical; }
 .item { margin-bottom: .9em; font-size: .92em; }
 .item a { color: inherit; font-weight: 600; }
 .item small { opacity: .75; }
+.part { display: flex; gap: .8em; margin-bottom: 1.2em; font-size: .92em; }
+.part .t { flex: 1; min-width: 0; }
+.part p { margin: 0 0 .4em; }
+.picture { flex: 0 0 4.5em; }
+.picture svg { width: 100%; max-height: 6em; }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; font-size: .85em; }
+th, td { text-align: right; padding: .25em .5em; font-variant-numeric: tabular-nums;
+  border-bottom: 1px solid var(--horizontal-rule-color, #aaa4); }
+th { font-weight: 600; }
+tr > :first-child { text-align: left; }
 .notice { position: sticky; top: .5em; background: var(--ui-element-background-color, #fff);
   border: 1px solid #f11759; border-radius: 5px; padding: .5em .7em; font-size: .9em; }
 `;
@@ -172,6 +186,7 @@ export class SketchToReleasePanel extends HTMLElement {
   async refresh() {
     if (!this.path) return;
     const run = (this._run = (this._run || 0) + 1);
+    if (this.view === "parts") return this._refreshParts(run);
     const stages = this.view === "stage" ? [this.stage] : this.path.stages;
     const characters = [...new Set(stages.flatMap(charsForStage))];
     try {
@@ -198,6 +213,26 @@ export class SketchToReleasePanel extends HTMLElement {
     } else {
       this._drawChecks();
     }
+  }
+
+  async _refreshParts(run) {
+    try {
+      const sources = await readOutlines(
+        this.editorController.fontController,
+        PART_CHARS
+      );
+      if (run !== this._run) return;
+      this.analyses = sources.map((source) => ({
+        source,
+        parts: analyseParts(source),
+      }));
+      this.checkError = null;
+    } catch (error) {
+      if (run !== this._run) return;
+      console.error("Sketch to Release: could not measure the font.", error);
+      this.checkError = error.message || String(error);
+    }
+    this.render();
   }
 
   _save() {
@@ -228,6 +263,7 @@ export class SketchToReleasePanel extends HTMLElement {
       fontinfo: "Open font info",
       export: "Export",
       sheet: "Print a sketch sheet",
+      parts: "Find the key parts",
     }[kind];
   }
 
@@ -247,6 +283,8 @@ export class SketchToReleasePanel extends HTMLElement {
       this._export();
     } else if (kind === "sheet") {
       this._openSheet();
+    } else if (kind === "parts") {
+      this.open("parts");
     }
     if (this.notice) this.render();
   }
@@ -348,9 +386,16 @@ export class SketchToReleasePanel extends HTMLElement {
       path: () => this._renderPath(),
       stage: () => this._renderStage(this.stage),
       library: () => this._renderLibrary(),
+      parts: () => this._renderParts(),
     }[this.view]();
     this.wrap.replaceChildren(
-      el("div", { class: "tabs" }, tab("path", "Path"), tab("library", "Library")),
+      el(
+        "div",
+        { class: "tabs" },
+        tab("path", "Path"),
+        tab("parts", "Key parts"),
+        tab("library", "Library")
+      ),
       ...(this.notice
         ? [el("p", { class: "notice", role: "status" }, this.notice)]
         : []),
@@ -515,6 +560,28 @@ export class SketchToReleasePanel extends HTMLElement {
           : null
       ),
     ];
+  }
+
+  _renderParts() {
+    if (this.checkError) {
+      return [
+        el("p", { class: "notice" }, `The font could not be read: ${this.checkError}`),
+      ];
+    }
+    if (!this.analyses) return [el("p", { class: "soft" }, "Measuring the font…")];
+    const current =
+      this.analyses.find(({ source }) => source.id === this.partsSourceId) ||
+      this.analyses.find(({ source }) => source.isDefault) ||
+      this.analyses[0];
+    return renderParts(this.analyses, current, {
+      el,
+      btn,
+      showText: (text) => this.perform(`text:${text}`),
+      choose: (index) => {
+        this.partsSourceId = this.analyses[index].source.id;
+        this.render();
+      },
+    });
   }
 
   _renderBrief() {

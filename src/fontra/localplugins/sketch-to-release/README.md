@@ -39,6 +39,19 @@ The checks read the open font and never change it.
 They read the default source. Overshoot and spacing advice suits upright Latin
 designs with ordinary proportions; a deliberate exception is fine.
 
+## Key parts
+
+The Key parts tab finds the parts a typeface is built from: the stem, the round
+stroke, the arch, the white inside, the bars, the heights and the side spaces.
+It measures the outlines, so it works on any Latin font, however its points or
+components are organised. For each part it shows the letter that leads, the
+letters that share it and the letters that drift from it. It then shows how the
+parts relate to each other, and how they change across the sources of a family.
+
+The limits in `parts.js` were set by measuring 23 installed text fonts, from
+Garamond to Impact, so that finished designs give few remarks. Single-width
+fonts and strong italics give more, because they bend these rules on purpose.
+
 ## Progress
 
 Ticks and the brief are kept for each font, in the browser's local storage under
@@ -64,6 +77,8 @@ plug-ins, so add `/localplugins/sketch-to-release/` in the plug-in manager.
 | `data/library.json` | the books, courses, tutorials and tools |
 | `path.js` | validation, progress, library filters |
 | `checks.js` | the checks, on a plain snapshot of the font |
+| `parts.js` | finds and compares the key parts |
+| `parts-view.js` | draws the Key parts tab |
 | `snapshot.js` | reads that snapshot from the open font |
 | `sheet.js` | the printable sketch sheet |
 | `panel.js` | the panel |

@@ -100,7 +100,12 @@ export async function takeSnapshot(fontController, characters) {
   );
   const [info, kerning] = await Promise.all([
     fontController.getFontInfo(),
-    fontController.getKerning(),
+    // Kerning in a finished .ttf or .otf needs an extra tool to read. Without it,
+    // everything else can still be checked.
+    fontController.getKerning().catch((error) => {
+      console.warn("Sketch to Release: could not read the kerning.", error);
+      return null;
+    }),
   ]);
 
   const sources = fontController.sources || {};
@@ -117,8 +122,96 @@ export async function takeSnapshot(fontController, characters) {
     upm: fontController.unitsPerEm || 1000,
     metrics,
     info: info || {},
-    kerningPairs: countKerningPairs(kerning),
+    kerningPairs: kerning ? countKerningPairs(kerning) : null,
     sourceCount: Object.values(sources).filter((source) => !source.isSparse).length,
     chars: Object.fromEntries(glyphs),
   };
+}
+
+// --- outlines, for the key parts -------------------------------------------
+
+const CURVE_STEPS = 12;
+
+function curvePoint(points, t) {
+  // De Casteljau: works for lines, quadratic and cubic segments alike.
+  let current = points.map(({ x, y }) => [x, y]);
+  while (current.length > 1) {
+    current = current
+      .slice(1)
+      .map(([x, y], i) => [
+        current[i][0] + t * (x - current[i][0]),
+        current[i][1] + t * (y - current[i][1]),
+      ]);
+  }
+  return current[0];
+}
+
+/** The closed contours of a path, as lists of [x, y] along the curves. */
+export function flattenPath(path) {
+  const contours = [];
+  for (let index = 0; index < path.numContours; index++) {
+    if (!path.contourInfo[index].isClosed) continue; // no ink until it is closed
+    const contour = [];
+    for (const { points } of path.iterContourDecomposedSegments(index)) {
+      const count = points.length > 2 ? CURVE_STEPS : 1;
+      for (let step = 0; step < count; step++) {
+        contour.push(curvePoint(points, step / count));
+      }
+    }
+    if (contour.length > 2) contours.push(contour);
+  }
+  return contours;
+}
+
+/** The outlines of some characters, in every full source of the font. */
+export async function readOutlines(fontController, characters) {
+  const names = characterToGlyphName(fontController.glyphMap);
+  const nameOf = (char) => names.get(char.codePointAt(0));
+  // In an all-capitals font n and N are one drawing. That is a capital, and must
+  // not be measured as a lowercase letter.
+  const wanted = characters
+    .map((char) => [char, nameOf(char)])
+    .filter(
+      ([char, name]) =>
+        name && (char === char.toUpperCase() || nameOf(char.toUpperCase()) !== name)
+    );
+  await fontController.loadGlyphs?.(wanted.map(([, name]) => name));
+
+  const sources = Object.keys(fontController.sources || {}).length
+    ? fontController.getSortedSourceIdentifiers(true).map((id) => ({
+        id,
+        ...fontController.sources[id],
+      }))
+    : [{ id: null, name: "Default", location: {} }];
+
+  return Promise.all(
+    sources.map(async (source) => {
+      const chars = {};
+      await Promise.all(
+        wanted.map(async ([char, name]) => {
+          const glyph = await fontController.getGlyphInstance(
+            name,
+            source.location || {}
+          );
+          if (glyph?.flattenedPath) {
+            chars[char] = {
+              contours: flattenPath(glyph.flattenedPath),
+              xAdvance: glyph.xAdvance,
+            };
+          }
+        })
+      );
+      const line = (name) => source.lineMetricsHorizontalLayout?.[name]?.value;
+      return {
+        id: source.id,
+        name: source.name || source.id,
+        isDefault: source.id === fontController.defaultSourceIdentifier,
+        upm: fontController.unitsPerEm || 1000,
+        xHeight: line("xHeight"),
+        capHeight: line("capHeight"),
+        italicAngle: source.italicAngle || 0,
+        chars,
+      };
+    })
+  );
 }
