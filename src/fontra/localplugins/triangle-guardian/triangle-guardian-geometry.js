@@ -77,3 +77,99 @@ export function drawLine(ctx, a, b) {
   ctx.moveTo(a.x, a.y);
   ctx.lineTo(b.x, b.y);
 }
+
+// How far (in font units) a handle may reach past the apex before it counts.
+// Handles are stored on whole units, so a perfect one can be off by a fraction.
+const TOLERANCE = 0.75;
+
+/**
+ * Analyze one cubic segment. This is the only definition of "violation": the
+ * canvas, the list, the font check and the fix all use it.
+ *
+ * Each handle lies on the ray from its on-curve point to the apex, so it is
+ * outside the triangle exactly when it is longer than that ray.
+ *
+ * Returns null for a segment without a triangle, or
+ * { apex, isSCurve, p1Outside, p2Outside }.
+ */
+export function analyzeSegment([P0, P1, P2, P3]) {
+  if (isDegenerate(P0, P1, P2, P3)) {
+    return null;
+  }
+  const { apex, isSCurve } = computeApex(P0, P1, P2, P3);
+  if (!apex && !isSCurve) {
+    return null;
+  }
+  const isOutside = (onCurve, handle) =>
+    !isSCurve &&
+    Math.hypot(handle.x - onCurve.x, handle.y - onCurve.y) >
+      Math.hypot(apex.x - onCurve.x, apex.y - onCurve.y) + TOLERANCE;
+  return {
+    apex,
+    isSCurve,
+    p1Outside: isOutside(P0, P1),
+    p2Outside: isOutside(P3, P2),
+  };
+}
+
+/** All cubic segments of a path that break the guideline, or are S-curves. */
+export function findIssues(path) {
+  const issues = [];
+  for (let contour = 0; contour < path.numContours; contour++) {
+    let segmentIndex = -1;
+    for (const segment of path.iterContourDecomposedSegments(contour)) {
+      segmentIndex++;
+      if (segment.type !== "cubic" || segment.points.length !== 4) {
+        continue;
+      }
+      const result = analyzeSegment(segment.points);
+      if (result && (result.isSCurve || result.p1Outside || result.p2Outside)) {
+        issues.push({
+          ...result,
+          contour,
+          segment: segmentIndex,
+          pointIndices: [...segment.parentPointIndices],
+        });
+      }
+    }
+  }
+  return issues;
+}
+
+/**
+ * Shorten the handles that reach past the apex. Each keeps its direction, so
+ * smooth points stay smooth. S-curves are left alone: they need a new
+ * on-curve point, which is a design decision.
+ *
+ * `pointIndices` limits the fix to the segment with those points.
+ * Returns the number of handles that were moved.
+ */
+export function fixPath(path, pointIndices = null) {
+  const wanted = pointIndices?.join();
+  let count = 0;
+  for (const issue of findIssues(path)) {
+    if (
+      issue.isSCurve ||
+      issue.pointIndices.length !== 4 ||
+      (wanted && issue.pointIndices.join() !== wanted)
+    ) {
+      continue;
+    }
+    const [, i1, i2] = issue.pointIndices;
+    for (const [outside, index] of [
+      [issue.p1Outside, i1],
+      [issue.p2Outside, i2],
+    ]) {
+      if (outside) {
+        // The apex is on the handle's own line, so its direction stays.
+        path.setPointPosition(
+          index,
+          Math.round(issue.apex.x),
+          Math.round(issue.apex.y)
+        );
+        count++;
+      }
+    }
+  }
+  return count;
+}

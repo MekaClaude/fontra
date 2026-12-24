@@ -40,3 +40,68 @@ test("isDegenerate: zero-length handle is degenerate", () => {
     true
   );
 });
+
+const { analyzeSegment, findIssues, fixPath } = await import(
+  "../triangle-guardian-geometry.js"
+);
+
+function makePath(...segments) {
+  const coordinates = segments.flat();
+  return {
+    coordinates,
+    numContours: 1,
+    *iterContourDecomposedSegments() {
+      yield { type: "line", points: [], parentPointIndices: [] };
+      for (let i = 0; i < segments.length; i++) {
+        const indices = [0, 1, 2, 3].map((n) => i * 4 + n);
+        yield {
+          type: "cubic",
+          points: indices.map((n) => coordinates[n]),
+          parentPointIndices: indices,
+        };
+      }
+    },
+    setPointPosition(index, x, y) {
+      coordinates[index] = { x, y };
+    },
+  };
+}
+const pt = (x, y) => ({ x, y });
+const TOO_LONG = [pt(0, 0), pt(0, 150), pt(40, 100), pt(100, 100)];
+const GOOD = [pt(0, 0), pt(0, 55), pt(45, 100), pt(100, 100)];
+const S_CURVE = [pt(0, 0), pt(20, 50), pt(80, -50), pt(100, 0)];
+
+test("analyzeSegment flags only the handle past the apex", () => {
+  const result = analyzeSegment(TOO_LONG);
+  assert.deepEqual(
+    [result.p1Outside, result.p2Outside, result.isSCurve],
+    [true, false, false]
+  );
+  const good = analyzeSegment(GOOD);
+  assert.deepEqual([good.p1Outside, good.p2Outside], [false, false]);
+});
+
+test("the tolerance is a distance, whatever the size of the curve", () => {
+  const long = (over) => [pt(0, 0), pt(0, 1000 + over), pt(400, 1000), pt(1000, 1000)];
+  assert.equal(analyzeSegment(long(0.5)).p1Outside, false);
+  assert.equal(analyzeSegment(long(2)).p1Outside, true);
+});
+
+test("findIssues lists S-curves with parallel handles and real curve numbers", () => {
+  const issues = findIssues(makePath(GOOD, S_CURVE, TOO_LONG));
+  assert.deepEqual(
+    issues.map(({ segment, isSCurve }) => [segment, isSCurve]),
+    [
+      [2, true],
+      [3, false],
+    ]
+  );
+});
+
+test("fixPath shortens long handles along their direction, once", () => {
+  const path = makePath([...TOO_LONG], [...S_CURVE]);
+  assert.equal(fixPath(path), 1);
+  assert.deepEqual(path.coordinates[1], pt(0, 100));
+  assert.deepEqual(path.coordinates.slice(4), S_CURVE);
+  assert.equal(fixPath(path), 0);
+});

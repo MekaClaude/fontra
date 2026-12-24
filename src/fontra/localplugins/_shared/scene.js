@@ -55,3 +55,45 @@ export async function openGlyph(editor, glyphName) {
   };
   return true;
 }
+
+const LOAD_BATCH = 200;
+
+/**
+ * Call `visit(glyphName, instance)` for every glyph, at the location the user
+ * is looking at. Glyphs are loaded in parallel batches ahead of the loop.
+ * `isCancelled()` is asked before every glyph; the function returns false when
+ * it was cancelled. A glyph that cannot be loaded is visited with `null`.
+ */
+export async function visitGlyphs(
+  editor,
+  glyphNames,
+  visit,
+  { isCancelled = () => false, onProgress } = {}
+) {
+  const { fontController } = editor;
+  const sceneModel = editor.sceneController.sceneModel;
+  let lastPause = Date.now();
+  for (let i = 0; i < glyphNames.length; i++) {
+    if (isCancelled()) {
+      return false;
+    }
+    if (i % LOAD_BATCH === 0) {
+      await fontController.loadGlyphs?.(glyphNames.slice(i, i + LOAD_BATCH));
+    }
+    let instance = null;
+    try {
+      instance = await sceneModel.getGlyphInstance(glyphNames[i]);
+    } catch (e) {
+      console.warn(`Could not load the glyph "${glyphNames[i]}"`, e);
+    }
+    visit(glyphNames[i], instance);
+    onProgress?.(i + 1, glyphNames.length);
+    // Awaiting cached glyphs never leaves the microtask queue. Let the
+    // browser paint and handle clicks (such as Cancel) now and then.
+    if (Date.now() - lastPause > 30) {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      lastPause = Date.now();
+    }
+  }
+  return !isCancelled();
+}

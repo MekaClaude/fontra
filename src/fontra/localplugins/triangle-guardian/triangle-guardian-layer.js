@@ -1,5 +1,6 @@
 import { state } from "./triangle-guardian-state.js";
-import { computeApex, pointInTriangle, isDegenerate, drawLine } from "./triangle-guardian-geometry.js";
+import { installLayer } from "../_shared/layer.js";
+import { analyzeSegment, drawLine } from "./triangle-guardian-geometry.js";
 
 export const LAYER_IDENTIFIER = "com.fontra.plugins.triangle-guardian.overlay";
 
@@ -17,11 +18,8 @@ const layerDef = {
   zIndex: 200,
   screenParameters: {
     strokeWidth: 1,
-    triangleOpacity: 0.18,
-    violationColor: "#E24B4A",
-    okColor: "#1D9E75",
-    sCurveColor: "#185FA5",
     apexRadius: 3,
+    fontSize: 11,
     dashLength: 5,
     dashGap: 4,
   },
@@ -37,6 +35,9 @@ const layerDef = {
   },
   draw({ context, positionedGlyph, parameters, model, controller }) {
     if (!state.enabled) return;
+    // The editor has a built-in Triangle Guardian too. While its layer is on
+    // it does the drawing, so segments are never drawn twice.
+    if (visibilitySettings?.["fontra.triangle.guardian"]) return;
 
     const glyph = positionedGlyph.glyph;
     if (!glyph || !glyph.path) return;
@@ -45,7 +46,7 @@ const layerDef = {
     const educMode = state.educationalMode;
     const showAll = state.showAllSegments;
     // Honor the user's opacity setting instead of the layer's static default.
-    const params = { ...parameters, triangleOpacity: state.triangleOpacity ?? parameters?.triangleOpacity ?? 0.18 };
+    const params = { ...parameters, triangleOpacity: state.triangleOpacity };
 
     // Parse selection to get point indices
     const { point: selectedPointIndices } = parseSelection(model.selection);
@@ -53,41 +54,39 @@ const layerDef = {
     const selectedSet = new Set(selectedPointIndices);
     const hoveredSet = new Set(hoveredPointIndices);
 
+    if (!educMode && !showAll && !selectedSet.size && !hoveredSet.size) {
+      return;
+    }
+
     for (let ci = 0; ci < path.numContours; ci++) {
       for (const segment of path.iterContourDecomposedSegments(ci)) {
         if (segment.type !== "cubic" || segment.points.length !== 4) continue;
+        if (
+          !educMode &&
+          !showAll &&
+          !isSegmentSelected(segment.parentPointIndices, selectedSet, hoveredSet)
+        ) {
+          continue;
+        }
+
+        const result = analyzeSegment(segment.points);
+        if (!result) continue;
 
         const [P0, P1, P2, P3] = segment.points;
-        const indices = segment.parentPointIndices;
-
-        // Determine visibility
-        const isSelected = educMode || showAll || isSegmentSelected(indices, selectedSet, hoveredSet);
-        if (!isSelected) continue;
-
-        // Skip degenerate
-        if (isDegenerate(P0, P1, P2, P3)) continue;
-
-        // Compute apex
-        const { apex, isSCurve } = computeApex(P0, P1, P2, P3);
-        if (!apex && !isSCurve) continue;
-
-        // Check violations
-        const p1Outside = apex && !pointInTriangle(P1, P0, P3, apex);
-        const p2Outside = apex && !pointInTriangle(P2, P0, P3, apex);
-
+        const { apex, p1Outside, p2Outside } = result;
         context.save();
-
-        if (isSCurve) {
+        if (result.isSCurve) {
           drawSCurveTriangles(context, P0, P1, P2, P3, params);
         } else {
           drawSimpleTriangle(context, P0, P1, P2, P3, apex, p1Outside, p2Outside, params);
         }
-
         context.restore();
       }
     }
   },
 };
+
+let visibilitySettings = null;
 
 // `glyphSelector` selects the glyphs that are in a given selection mode. It is
 // tiny, so it is inlined rather than imported from the editor bundle.
@@ -115,70 +114,9 @@ function parseSelection(selection) {
   return result;
 }
 
-/**
- * Register the overlay layer with the running editor.
- *
- * `editor.visualizationLayers.definitions` is the live layer-definition array
- * owned by the editor module, so pushing into it registers the layer. The
- * visibility settings object must be updated too, because the editor takes its
- * snapshot of `defaultOn` layers in its constructor — long before plugins load.
- */
 export function registerLayer(editor) {
-  const visualizationLayers = editor.visualizationLayers;
-  if (!visualizationLayers) {
-    console.warn("[Triangle Guardian] editor.visualizationLayers not available");
-    return;
-  }
-
-  const definitions = visualizationLayers.definitions;
-  const existing = definitions.findIndex((def) => def.identifier === LAYER_IDENTIFIER);
-  if (existing >= 0) {
-    definitions.splice(existing, 1, layerDef);
-  } else {
-    let index = definitions.length;
-    for (let i = 0; i < definitions.length; i++) {
-      if (definitions[i].zIndex > layerDef.zIndex) {
-        index = i;
-        break;
-      }
-    }
-    definitions.splice(index, 0, layerDef);
-  }
-
-  const settings = editor.visualizationLayersSettings;
-  if (settings && settings.model[LAYER_IDENTIFIER] === undefined) {
-    settings.model[LAYER_IDENTIFIER] = true;
-  }
-  const enabled = settings?.model?.[LAYER_IDENTIFIER] !== false;
-  visualizationLayers.toggle(LAYER_IDENTIFIER, enabled);
-
-  // Duplication mitigation: the editor already ships a built-in Triangle
-  // Guardian viz layer ("fontra.triangle.guardian"). When it is on (e.g. the
-  // TG tool is active) let it own drawing (tool mode, show-all) and have this
-  // plugin layer stand down, so segments are never drawn twice.
-  const builtInId = "fontra.triangle.guardian";
-  const originalDraw = layerDef.draw;
-  const guardedDraw = (args) => {
-    try {
-      if (settings?.model?.[builtInId]) return;
-    } catch (e) {
-      // ignore and fall through to drawing
-    }
-    return originalDraw(args);
-  };
-  layerDef.draw = guardedDraw;
-  // Patch any already-built layer objects too (layers are built lazily but
-  // may already exist by the time plugins load).
-  try {
-    const layers = visualizationLayers.layers || [];
-    for (const l of layers) {
-      if (l && l.draw === originalDraw) l.draw = guardedDraw;
-    }
-  } catch (e) {
-    // best-effort
-  }
-
-  editor.canvasController?.requestUpdate();
+  visibilitySettings = editor.visualizationLayersSettings?.model || null;
+  installLayer(editor, layerDef, "Triangle Guardian");
 }
 
 function isSegmentSelected(indices, selectedSet, hoveredSet) {
@@ -218,7 +156,7 @@ function drawSimpleTriangle(ctx, P0, P1, P2, P3, apex, p1Outside, p2Outside, p) 
   ctx.fill();
 
   // Handle extension lines (dotted)
-  ctx.setLineDash([2, 3]);
+  ctx.setLineDash([p.dashGap / 2, p.dashGap]);
   ctx.strokeStyle = fillColor;
   ctx.globalAlpha = 0.5;
   ctx.lineWidth = p.strokeWidth * 0.7;
@@ -266,13 +204,16 @@ function drawSCurveTriangles(ctx, P0, P1, P2, P3, p) {
 
   // S-curve label
   if (state.showSCurveLabels) {
-    const screenPx = Math.round(9 / ctx.getTransform().a);
-    ctx.font = `${screenPx}px sans-serif`;
+    ctx.save();
+    ctx.translate(M.x, M.y);
+    // The glyph space has y pointing up: flip it, or the text is mirrored.
+    ctx.scale(1, -1);
+    ctx.font = `${p.fontSize}px sans-serif`;
     ctx.fillStyle = p.sCurveColor;
     ctx.globalAlpha = 0.7;
     ctx.textAlign = "center";
-    ctx.fillText("S", M.x, M.y - 6);
-    ctx.globalAlpha = 1;
+    ctx.fillText("S", 0, -p.fontSize / 2);
+    ctx.restore();
   }
 }
 
