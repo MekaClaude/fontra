@@ -4,6 +4,7 @@ import pytest
 
 from fontra.core.security import (
     ensurePathContained,
+    hostIsAllowed,
     validateImageIdentifier,
     validateProjectIdentifier,
     websocketOriginIsAllowed,
@@ -67,3 +68,34 @@ def test_ensure_path_contained_accepts_normalized_path(tmp_path):
     target = sub / "Font.ufo"
     assert ensurePathContained(root, target) == target.resolve()
     assert isinstance(pathlib.Path(target), pathlib.Path)
+
+
+@pytest.mark.parametrize(
+    "hostHeader, expectedResult",
+    [
+        (None, True),
+        ("localhost", True),
+        ("LOCALHOST:8000", True),
+        ("localhost.:8000", True),
+        ("app.localhost:8000", True),
+        ("127.0.0.1:8000", True),
+        ("192.168.1.20:8000", True),
+        ("[::1]:8000", True),
+        ("my-machine:8000", True),
+        ("evil.example", False),
+        ("evil.example:8000", False),
+        ("localhost.evil.example", False),
+        ("127.0.0.1.evil.example", False),
+        ("notlocalhost", False),
+        ("evil.example@localhost", False),
+        ("localhost/evil.example", False),
+        ("[::1", False),
+        ("", False),
+    ],
+)
+def test_host_is_allowed(hostHeader, expectedResult):
+    assert hostIsAllowed(hostHeader, {"My-Machine"}) is expectedResult
+
+
+def test_host_is_allowed_wildcard():
+    assert hostIsAllowed("fonts.example", {"*"})
