@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>A. Canvas first, editing a letter</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Literata:opsz,wght@7..72,300;7..72,400;7..72,700&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#0b6fc2}a:hover{color:#1e1e1e}
+button{font:inherit;color:inherit;cursor:pointer}
+</style>
+</helmet>
+<div style="width:1440px;height:900px;box-sizing:border-box;overflow:hidden;position:relative;display:flex;flex-direction:column;background:#ececec;color:#1e1e1e;font:13px/1.4 Inter,system-ui,sans-serif">
+<dc-import name="Main" start="edit" hint-size="1440px,900px"></dc-import>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview": {"width": 1440, "height": 900}}'>
+class Component extends DCLogic { renderVals() { return {}; } }
+</script>
+</body>
+</html>
