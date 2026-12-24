@@ -42,6 +42,7 @@ from fontra.core.classes import (
     SubstitutionRule,
     unstructure,
 )
+from fontra.core.path import PackedPath
 
 dataDir = pathlib.Path(__file__).resolve().parent / "data"
 
@@ -1814,3 +1815,42 @@ def unpackSources(sources):
         {k: getattr(s, k) for k in ["location", "styleName", "filename", "layerName"]}
         for s in sources
     ]
+
+
+async def test_contourStrokes_roundTrip(writableTestFont):
+    stroke = {"weight": 72, "cap": "round", "join": "miter"}
+    glyphMap = await writableTestFont.getGlyphMap()
+    glyph = await writableTestFont.getGlyph("A")
+    originalData = readGLIFData("A", writableTestFont.ufoLayers)
+
+    paths = [layer.glyph.path for layer in glyph.layers.values()]
+    for path in paths:
+        line = PackedPath.fromUnpackedContours(
+            [
+                # Only a handle: this contour does not get written
+                {"points": [{"x": 5, "y": 5, "type": "cubic"}], "isClosed": False},
+                {
+                    "points": [
+                        {"x": 0, "y": 0, "attrs": {"fontra.stroke": stroke}},
+                        {"x": 0, "y": 700, "attrs": {"fontra.stroke": stroke}},
+                    ],
+                    "isClosed": False,
+                },
+            ]
+        )
+        path.appendPath(line)
+    await writableTestFont.putGlyph("A", glyph, glyphMap["A"])
+
+    reopened = getFileSystemBackend(writableTestFont.dsDoc.path)
+    glyph2 = await reopened.getGlyph("A")
+    for layerName, layer in glyph.layers.items():
+        before = layer.glyph.path.unpackedContours()
+        after = glyph2.layers[layerName].glyph.path.unpackedContours()
+        assert after == before[:-2] + before[-1:]
+
+    # Without the lines, the files are what they were
+    for path in paths:
+        path.deleteContour(-1)
+        path.deleteContour(-1)
+    await writableTestFont.putGlyph("A", glyph, glyphMap["A"])
+    assert readGLIFData("A", writableTestFont.ufoLayers) == originalData

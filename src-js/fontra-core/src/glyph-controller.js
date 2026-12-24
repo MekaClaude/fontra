@@ -23,6 +23,7 @@ import {
   registerRepresentationFactory,
 } from "./representation-cache.js";
 import { setPopFirst } from "./set-ops.js";
+import { getStrokedContourIndices, strokeOutlinePath } from "./stroke-expand.js";
 import {
   Transform,
   decomposedToTransform,
@@ -746,6 +747,10 @@ export class StaticGlyphController {
     return getRepresentation(this, "flattenedPath2d");
   }
 
+  get filledPath2d() {
+    return getRepresentation(this, "filledPath2d");
+  }
+
   get closedContoursPath2d() {
     return getRepresentation(this, "closedContoursPath2d");
   }
@@ -864,6 +869,24 @@ registerRepresentationFactory(StaticGlyphController, "flattenedPath2d", (glyph) 
   const flattenedPath2d = new Path2D();
   glyph.flattenedPath.drawToPath2d(flattenedPath2d);
   return flattenedPath2d;
+});
+
+// The glyph as it looks filled in: lines with a stroke weight show as their outline
+registerRepresentationFactory(StaticGlyphController, "filledPath2d", (glyph) => {
+  const path = glyph.flattenedPath;
+  const strokedContours = new Set(getStrokedContourIndices(path));
+  if (!strokedContours.size) {
+    return glyph.flattenedPath2d;
+  }
+  const filledPath2d = new Path2D();
+  for (let i = 0; i < path.numContours; i++) {
+    if (strokedContours.has(i)) {
+      strokeOutlinePath(path, i).drawToPath2d(filledPath2d);
+    } else {
+      path.drawContourToPath2d(filledPath2d, i);
+    }
+  }
+  return filledPath2d;
 });
 
 registerRepresentationFactory(

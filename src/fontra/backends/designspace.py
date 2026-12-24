@@ -70,7 +70,7 @@ from ..core.classes import (
     VariableGlyph,
 )
 from ..core.glyphdependencies import GlyphDependencies
-from ..core.path import PackedPathPointPen
+from ..core.path import PackedPath, PackedPathPointPen, PointType
 from ..core.protocols import WritableFontBackend
 from ..core.security import validateImageIdentifier
 from ..core.workers import runInWorker
@@ -91,6 +91,8 @@ LAYER_NAME_MAPPING_LIB_KEY = "xyz.fontra.layer-names"
 GLYPH_INFOS_LIB_KEY = "xyz.fontra.glyph-infos"
 GLYPH_CUSTOM_DATA_LIB_KEY = "xyz.fontra.customData"
 GLYPH_SOURCE_CUSTOM_DATA_LIB_KEY = "xyz.fontra.glyph.source.customData"
+CONTOUR_STROKES_LIB_KEY = "xyz.fontra.contour-strokes"
+STROKE_POINT_ATTR = "fontra.stroke"  # see stroke-expand.js
 LINE_METRICS_HOR_ZONES_KEY = "xyz.fontra.lineMetricsHorizontalLayout.zones"
 GLYPH_NOTE_LIB_KEY = "fontra.glyph.note"
 RF_GUIDELINE_LOCK_LIB_PREFIX = "com.typemytype.robofont.guideline.locked."
@@ -2352,8 +2354,10 @@ def ufoLayerToStaticGlyph(glyphSet, glyphName, penClass=PackedPathPointPen):
     glyphSet.readGlyph(glyphName, glyph, pen, validate=False)
     components = [*pen.components] + unpackVariableComponents(glyph.lib)
     verticalOrigin = glyph.lib.get("public.verticalOrigin")
+    path = pen.getPath()
+    unpackContourStrokes(path, glyph.lib.get(CONTOUR_STROKES_LIB_KEY))
     staticGlyph = StaticGlyph(
-        path=pen.getPath(),
+        path=path,
         components=components,
         xAdvance=glyph.width,
         yAdvance=(
@@ -2366,6 +2370,50 @@ def ufoLayerToStaticGlyph(glyphSet, glyphName, penClass=PackedPathPointPen):
     )
 
     return staticGlyph, glyph
+
+
+def packContourStrokes(path):
+    # A stroke weight is a point attribute, which .glif has no place for. All
+    # points of a contour have the same one, so store it once per contour.
+    if not isinstance(path, PackedPath) or not path.pointAttributes:
+        return {}
+    strokes = {}
+    contourIndex = 0
+    startPoint = 0
+    for contourInfo in path.contourInfo:
+        endPoint = contourInfo.endPoint + 1
+        points = range(startPoint, endPoint)
+        startPoint = endPoint
+        if not any(
+            contourInfo.isClosed
+            or path.pointTypes[i] in (PointType.ON_CURVE, PointType.ON_CURVE_SMOOTH)
+            for i in points
+        ):
+            continue  # PackedPath.drawPoints() doesn't write this one
+        for i in points:
+            stroke = (path.pointAttributes[i] or {}).get(STROKE_POINT_ATTR)
+            if stroke:
+                strokes[str(contourIndex)] = dict(stroke)
+                break
+        contourIndex += 1
+    return strokes
+
+
+def unpackContourStrokes(path, strokes):
+    if not strokes or not isinstance(path, PackedPath):
+        return
+    attributes = path.pointAttributes or [None] * len(path.pointTypes)
+    startPoint = 0
+    for contourIndex, contourInfo in enumerate(path.contourInfo):
+        endPoint = contourInfo.endPoint + 1
+        stroke = strokes.get(str(contourIndex))
+        if stroke:
+            for i in range(startPoint, endPoint):
+                attributes[i] = (attributes[i] or {}) | {
+                    STROKE_POINT_ATTR: dict(stroke)
+                }
+        startPoint = endPoint
+    path.pointAttributes = attributes if any(attributes) else None
 
 
 def unpackVariableComponents(lib):
@@ -2550,6 +2598,9 @@ def populateUFOLayerGlyph(
             )
 
     storeInLib(layerGlyph, VARIABLE_COMPONENTS_LIB_KEY, variableComponents)
+    storeInLib(
+        layerGlyph, CONTOUR_STROKES_LIB_KEY, packContourStrokes(staticGlyph.path)
+    )
 
     return pen.replay
 

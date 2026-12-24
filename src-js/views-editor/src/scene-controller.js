@@ -1103,6 +1103,7 @@ export class SceneController {
               ),
         actionIdentifier: "action.join-contours",
       },
+      { actionIdentifier: "action.convert-stroke-to-shape" },
       { actionIdentifier: "action.break-contour" },
       { actionIdentifier: "action.reverse-contour" },
       { actionIdentifier: "action.set-contour-start" },
