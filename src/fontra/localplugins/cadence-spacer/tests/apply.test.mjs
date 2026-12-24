@@ -17,6 +17,7 @@ import {
   revertRun,
   runAutoSpacing,
   runTabularPass,
+  waitForUndoSteps,
 } from "../cadence-engine.js";
 
 import { CADENCE_PRESETS, getPresetNames, loadPreset } from "../cadence-presets.js";
@@ -564,4 +565,12 @@ test("changedGlyphs leaves out the glyphs a run did not touch", () => {
     ]),
     ["a"]
   );
+});
+
+test("waitForUndoSteps waits for steps that arrive late", async () => {
+  let label;
+  const editor = { fontController: { getUndoRedoInfo: () => ({ label }) } };
+  setTimeout(() => (label = "Auto-space H (Cadence Spacer)"), 40);
+  await waitForUndoSteps(editor, ["H"]);
+  assert.ok(label);
 });

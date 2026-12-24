@@ -760,6 +760,23 @@ export async function revertRun(editor, glyphNames) {
   return { reverted, skipped };
 }
 
+/**
+ * Wait until the edits of a run are in the undo history. The editor adds an
+ * undo step only after the server has confirmed the edit, which is later than
+ * the moment the edit function returns.
+ */
+export async function waitForUndoSteps(editor, glyphNames, timeout = 5000) {
+  const { fontController } = editor;
+  const deadline = Date.now() + timeout;
+  const isPending = (glyphName) =>
+    fontController.getUndoRedoInfo?.(glyphName, false)?.label !== undoLabel(glyphName);
+  let pending = glyphNames.filter(isPending);
+  while (pending.length && Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    pending = pending.filter(isPending);
+  }
+}
+
 /** The glyphs of a run whose outlines or widths were really changed. */
 export function changedGlyphs(results) {
   return results

@@ -16,6 +16,7 @@ import {
   serializeCust,
   setCustEntry,
   suggestBeamY,
+  waitForUndoSteps,
   getLayerGlyphController,
 } from "./cadence-engine.js";
 import { getPresetNames, loadPreset } from "./cadence-presets.js";
@@ -712,10 +713,11 @@ export default class CadenceSpacerPanel extends Panel {
   }
 
   // Remember what a run changed. A cancelled run counts too.
-  _rememberRun(results) {
+  async _rememberRun(results) {
     const names = changedGlyphs(results);
     if (names.length) {
       this._runs.push(names);
+      await waitForUndoSteps(this.editorController, names);
     }
   }
 
@@ -807,7 +809,7 @@ export default class CadenceSpacerPanel extends Panel {
         isCancelled: () => this._cancelled,
         onProgress: (i, total) => this._setProgress(i, total),
       });
-      this._rememberRun(result.results);
+      await this._rememberRun(result.results);
       this._results = result.results;
       this._updatePreviewTable(result);
       this._storePlans(result.results);
@@ -871,7 +873,7 @@ export default class CadenceSpacerPanel extends Panel {
       this._updatePreviewTable(result);
       this._summary.textContent = formatSummary(result);
       if (!dryRun) {
-        this._rememberRun(result.results);
+        await this._rememberRun(result.results);
         // The previewed spacing was measured on the old widths.
         this._plan = null;
         this._storePlans([]);
