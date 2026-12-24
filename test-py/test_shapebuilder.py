@@ -97,6 +97,14 @@ def test_merge_fills_hole():
     assert pointSets(result) == [[(0, 0), (0, 100), (100, 0), (100, 100)]]
 
 
+def test_no_duplicate_leftovers():
+    # Select all but the middle, which is part of both shapes. It must stay only once:
+    # expect that piece, plus the counter it sits in.
+    result = apply(cross, [(10, 50), (190, 50), (100, 10), (100, 90)], "merge")
+    square = [(90, 40), (90, 60), (110, 40), (110, 60)]
+    assert pointSets(result).count(square) == 2
+
+
 def test_noops_return_path_unchanged():
     assert apply(donut, [(5, 5)], "merge") == donut
     assert apply(donut, [(50, 50)], "erase") == donut

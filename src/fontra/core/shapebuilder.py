@@ -317,6 +317,7 @@ def _apply(path, shapes, regions, selected, operation):
 
     contours = path.unpackedContours()
     replacements = {}  # contour index -> list of contours
+    leftovers = []  # pairs of (contour index, path)
     for shapeIndex in affected:
         shape = shapes[shapeIndex]
         first, *rest = shape.contourIndices
@@ -332,7 +333,13 @@ def _apply(path, shapes, regions, selected, operation):
         remaining = _op(
             shape.path, selection, pathops.PathOp.DIFFERENCE, clockwise=shape.sign < 0
         )
-        replacements[first] = _cleanContours(remaining)
+        leftovers.extend((first, part) for part in _splitComponents(remaining))
+
+    if len({shape.sign for shape in shapes}) == 1:
+        untouched = [shapes[i].path for i in range(len(shapes)) if i not in affected]
+        leftovers = _dropCovered(leftovers, untouched)
+    for i, part in leftovers:
+        replacements[i].extend(_cleanContours(part))
 
     if operation == MERGE:
         if wholeShape is not None:
@@ -366,6 +373,21 @@ def _apply(path, shapes, regions, selected, operation):
         raise ShapeBuilderError("the shapes could not be combined accurately")
 
     return newPath
+
+
+def _dropCovered(leftovers, untouched):
+    """Drop the leftovers that are hidden behind something else
+
+    Where two shapes overlap, both can leave the same piece behind. Two identical
+    contours on top of each other would be hard to notice, and harder to get rid of.
+    """
+    # Go from small to large, so of two equal pieces the last one stays
+    kept = sorted(leftovers, key=lambda item: abs(_signedArea(item[1])))
+    for item in list(kept):
+        others = [path for other in kept if other is not item for path in other[1:]]
+        if any(_contains(path, item[1]) for path in [*others, *untouched]):
+            kept.remove(item)
+    return [item for item in leftovers if any(item is other for other in kept)]
 
 
 def _selectionPath(shapes, regions, selected):
