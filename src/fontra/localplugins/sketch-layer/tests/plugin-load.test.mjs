@@ -625,3 +625,43 @@ test("clearGlyph and clearAll remove strokes and refresh the canvas", () => {
   // Flush the debounce timer so no persistence work dangles after the tests.
   store.persist("test-project");
 });
+
+test("in drawing mode, Ctrl+Z undoes the last stroke and E picks the eraser", () => {
+  const { plugin } = freshPlugin();
+  const press = (event) => {
+    let stopped = false;
+    globalThis.window._listeners.get("keydown").at(-1)({
+      preventDefault() {},
+      stopPropagation() {
+        stopped = true;
+      },
+      ...event,
+    });
+    return stopped;
+  };
+  plugin.clearAll();
+  assert.equal(press({ key: "z", ctrlKey: true }), false); // not drawing: the editor's
+  plugin.setMode(true);
+  const overlay = plugin.overlay.element;
+  overlay.dispatchEvent(pointerEvent("pointerdown", 700, 100));
+  overlay.dispatchEvent(pointerEvent("pointermove", 760, 60));
+  overlay.dispatchEvent(pointerEvent("pointerup", 760, 60));
+  assert.equal(plugin.strokeCount("test-project", "A"), 1);
+  assert.equal(press({ key: "z", ctrlKey: true }), true);
+  assert.equal(plugin.strokeCount("test-project", "A"), 0);
+  press({ key: "Z", ctrlKey: true, shiftKey: true });
+  assert.equal(plugin.strokeCount("test-project", "A"), 1);
+
+  press({ key: "e" });
+  assert.equal(plugin.state.tool, "eraser");
+  overlay.dispatchEvent(pointerEvent("pointerdown", 730, 80));
+  overlay.dispatchEvent(pointerEvent("pointerup", 730, 80));
+  assert.equal(plugin.strokeCount("test-project", "A"), 0);
+  press({ key: "e" });
+  assert.equal(plugin.state.tool, "pen");
+
+  // Typing in a text field is left alone.
+  assert.equal(press({ key: "e", target: { tagName: "INPUT", type: "text" } }), false);
+  plugin.setMode(false);
+  store.persist("test-project");
+});

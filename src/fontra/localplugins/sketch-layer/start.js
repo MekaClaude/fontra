@@ -2,9 +2,20 @@
 // overlay, the sidebar panel, and the editor actions.
 
 import * as store from "./sketch-store.js";
-import { registerLayer } from "./sketch-layer.js";
+import { LAYER_IDENTIFIER, registerLayer } from "./sketch-layer.js";
 import { SketchOverlay } from "./sketch-overlay.js";
 import SketchLayerPanel from "./sketch-panel.js";
+
+// Is the user typing text? Then the drawing-mode keys must stay out of it.
+function isTyping(event) {
+  const target = event.composedPath?.()[0] ?? event.target;
+  const tagName = target?.tagName?.toLowerCase();
+  return (
+    tagName === "textarea" ||
+    (tagName === "input" && !["range", "checkbox", "button"].includes(target.type)) ||
+    !!target?.isContentEditable
+  );
+}
 
 export function registerPlugin(editor, pluginPath) {
   // Guard against double registration (e.g. a plugin listed twice).
@@ -13,6 +24,7 @@ export function registerPlugin(editor, pluginPath) {
   }
 
   store.setProject(editor.projectIdentifier || "default");
+  store.loadPenSettings();
   registerLayer(editor);
 
   const overlay = new SketchOverlay(editor);
@@ -25,12 +37,65 @@ export function registerPlugin(editor, pluginPath) {
 
     setMode(onOff) {
       store.state.mode = !!onOff;
+      const layers = editor.visualizationLayersSettings?.model;
+      if (store.state.mode && layers?.[LAYER_IDENTIFIER] === false) {
+        // Drawing on a hidden layer would show nothing.
+        layers[LAYER_IDENTIFIER] = true;
+      }
       overlay.setMode(store.state.mode);
       panel?.setModeIndicator(store.state.mode);
     },
 
     toggleMode() {
       this.setMode(!store.state.mode);
+    },
+
+    setTool(tool) {
+      store.state.tool = tool;
+      overlay.updateTool();
+      panel?.updateTool();
+    },
+
+    canUndo(isRedo) {
+      return store.canUndo(store.state.projectId, isRedo);
+    },
+
+    undoRedo(isRedo) {
+      if (!overlay.isBusy && store.undoRedo(store.state.projectId, isRedo)) {
+        sketchesChanged();
+      }
+    },
+
+    exportSketches() {
+      const json = store.serializeProject(store.ensureProject(store.state.projectId));
+      const url = URL.createObjectURL(new Blob([json], { type: "application/json" }));
+      const link = document.createElement("a");
+      link.href = url;
+      const name = store.state.projectId.split(/[\\/]/).pop();
+      link.download = `${name}-sketches.json`;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    },
+
+    importSketches() {
+      const picker = document.createElement("input");
+      picker.type = "file";
+      picker.accept = ".json,application/json";
+      picker.addEventListener("change", async () => {
+        const file = picker.files[0];
+        if (!file) {
+          return;
+        }
+        try {
+          if (!store.importSketches(store.state.projectId, await file.text())) {
+            throw new Error("there are no sketches in it");
+          }
+          sketchesChanged();
+        } catch (error) {
+          window.alert(`"${file.name}" was not imported: ${error.message}.`);
+        }
+      });
+      picker.click();
     },
 
     clearGlyph() {
@@ -40,9 +105,7 @@ export function registerPlugin(editor, pluginPath) {
         return;
       }
       store.clearGlyph(store.state.projectId, glyphName);
-      store.schedulePersist(store.state.projectId);
-      editor.canvasController.requestUpdate();
-      panel?.refreshStatus();
+      sketchesChanged();
     },
 
     clearAll() {
@@ -56,7 +119,15 @@ export function registerPlugin(editor, pluginPath) {
     },
   };
 
-  const panel = new SketchLayerPanel(plugin);
+  function sketchesChanged() {
+    store.schedulePersist(store.state.projectId);
+    editor.canvasController.requestUpdate();
+    panel?.refreshStatus();
+  }
+
+  // The panel and the overlay find the plugin here.
+  editor.__sketchLayer = plugin;
+  const panel = new SketchLayerPanel(editor);
   plugin.panel = panel;
   editor.addSidebarPanel(panel, "right");
 
@@ -91,20 +162,39 @@ export function registerPlugin(editor, pluginPath) {
     );
   }
 
-  // Exit drawing mode with Escape (also handled on the overlay itself).
-  window.addEventListener("keydown", (event) => {
-    if (store.state.mode && event.key === "Escape") {
+  // Keys of the drawing mode. They are taken in the capture phase, before the
+  // editor sees them: there, Ctrl+Z would undo the last outline edit.
+  window.addEventListener(
+    "keydown",
+    (event) => {
+      if (!store.state.mode || isTyping(event)) {
+        return;
+      }
+      const key = event.key.toLowerCase();
+      const isCommand = event.ctrlKey || event.metaKey;
+      let run;
+      if (key === "escape") {
+        run = () => plugin.setMode(false);
+      } else if (isCommand && !event.altKey && (key === "z" || key === "y")) {
+        run = () => plugin.undoRedo(key === "y" || event.shiftKey);
+      } else if (key === "e" && !isCommand && !event.altKey && !event.repeat) {
+        run = () =>
+          plugin.setTool(store.state.tool === "eraser" ? "pen" : "eraser");
+      } else {
+        return;
+      }
       event.preventDefault();
       event.stopPropagation();
-      plugin.setMode(false);
-    }
-  });
+      event.stopImmediatePropagation?.();
+      run();
+    },
+    true
+  );
 
   // Make sure pending sketch edits reach localStorage before the page goes.
   window.addEventListener("pagehide", () => {
     store.persist(store.state.projectId);
   });
 
-  editor.__sketchLayer = plugin;
   return plugin;
 }
