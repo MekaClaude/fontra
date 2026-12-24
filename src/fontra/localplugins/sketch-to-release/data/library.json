@@ -1,0 +1,439 @@
+{
+  "version": "1.0",
+  "checked": "2026-12-25",
+  "note": "Links only. Nothing from these works is reproduced here. Courses change their dates and prices, so check the page before you plan around one.",
+  "resources": [
+    {
+      "id": "design-with-fontforge",
+      "title": "Design With FontForge",
+      "by": "FontForge community",
+      "kind": "book",
+      "cost": "free",
+      "url": "http://designwithfontforge.com/en-US/index.html",
+      "why": "A free online book that covers a whole first font, from planning to spacing. Most of it applies to any editor."
+    },
+    {
+      "id": "briem-notes",
+      "title": "Notes on type design",
+      "by": "Gunnlaugur SE Briem",
+      "kind": "tutorial",
+      "cost": "free",
+      "url": "https://www.briem.net/type-design/notes-on-type-design",
+      "why": "Short, plain notes by an experienced designer, first put online in 1998."
+    },
+    {
+      "id": "how-to-create-typefaces",
+      "title": "How to create typefaces: From sketch to screen",
+      "by": "Cristóbal Henestrosa, Laura Meseguer, José Scaglione",
+      "kind": "book",
+      "cost": "paid",
+      "url": "https://www.type-together.com/how-to-create-typefaces",
+      "why": "The closest book to this path: a practical introduction to the whole process, by three working designers."
+    },
+    {
+      "id": "cheng-designing-type",
+      "title": "Designing Type",
+      "by": "Karen Cheng",
+      "kind": "book",
+      "cost": "paid",
+      "url": "https://yalebooks.yale.edu/book/9780300249927/designing-type/",
+      "why": "The standard introduction to designing letters. Keep it open while you draw."
+    },
+    {
+      "id": "smeijers-counterpunch",
+      "title": "Counterpunch",
+      "by": "Fred Smeijers",
+      "kind": "book",
+      "cost": "paid",
+      "url": "https://hyphenpress.co.uk/tag/smeijers/",
+      "why": "How metal type was made by hand, and what that still teaches about the white inside letters."
+    },
+    {
+      "id": "noordzij-stroke",
+      "title": "The stroke: theory of writing",
+      "by": "Gerrit Noordzij",
+      "kind": "book",
+      "cost": "paid",
+      "url": "https://hyphenpress.co.uk/products/books/978-0-907259-30-5",
+      "why": "A short theory of how pens make contrast. It explains where the thick and thin parts of a letter come from."
+    },
+    {
+      "id": "tracy-letters-of-credit",
+      "title": "Letters of Credit",
+      "by": "Walter Tracy",
+      "kind": "book",
+      "cost": "paid",
+      "url": "https://openlibrary.org/search?q=%22letters+of+credit%22+walter+tracy",
+      "why": "Known for its clear chapter on spacing letters by starting from a few control characters. Look for it in a library."
+    },
+    {
+      "id": "beier-reading-letters",
+      "title": "Reading Letters: Designing for Legibility",
+      "by": "Sofie Beier",
+      "kind": "book",
+      "cost": "paid",
+      "url": "https://issuu.com/bis_publishers/docs/readingletters",
+      "why": "Brings together what designers and scientists know about which letter shapes are easy to read."
+    },
+    {
+      "id": "hochuli-detail",
+      "title": "Detail in Typography",
+      "by": "Jost Hochuli",
+      "kind": "book",
+      "cost": "paid",
+      "url": "https://typotheque.com/blog/new-book-detail-in-typography",
+      "why": "A concise book about letters, words and lines, and the space between them."
+    },
+    {
+      "id": "ohno-book",
+      "title": "The Ohno Book",
+      "by": "James Edmondson, OH no Type Company",
+      "kind": "book",
+      "cost": "paid",
+      "url": "https://ohnotype.co/info/book/",
+      "why": "Type design made fun, by the founder of an independent foundry who also teaches it."
+    },
+    {
+      "id": "ohno-school",
+      "title": "Ohno Type School",
+      "by": "James Edmondson and guests",
+      "kind": "course",
+      "cost": "mixed",
+      "url": "https://school.ohnotype.co/courses",
+      "why": "Self-paced video courses, including one on spacing and one on turning a logotype into a typeface. Some are free."
+    },
+    {
+      "id": "type-design-class",
+      "title": "Type Design Class",
+      "by": "Type Design Class",
+      "kind": "course",
+      "cost": "mixed",
+      "url": "https://type-design-class.squarespace.com",
+      "why": "A self-paced beginner course on making a full font, with free guides on spacing and drawing."
+    },
+    {
+      "id": "type-electives",
+      "title": "Type Electives",
+      "by": "Type Electives",
+      "kind": "course",
+      "cost": "paid",
+      "url": "https://www.typeelectives.com/",
+      "why": "Live online classes and short workshops with working type designers."
+    },
+    {
+      "id": "dtl-courses",
+      "title": "Online courses in type design",
+      "by": "Dutch Type Library",
+      "kind": "course",
+      "cost": "paid",
+      "url": "https://www.lettermodel.org/courses.html",
+      "why": "Online courses that look at type design from its history, theory and technique."
+    },
+    {
+      "id": "linkedin-type-design",
+      "title": "Learning Type Design",
+      "by": "LinkedIn Learning",
+      "kind": "course",
+      "cost": "paid",
+      "url": "https://www.classcentral.com/course/linkedin-learning-learning-type-design-30574",
+      "why": "A well-rated video introduction, useful if you already have a subscription."
+    },
+    {
+      "id": "type-cooper",
+      "title": "Type@Cooper",
+      "by": "The Cooper Union, New York",
+      "kind": "course",
+      "cost": "paid",
+      "url": "https://coopertype.org/",
+      "why": "A part-time certificate programme, with an online group, plus shorter workshops and talks."
+    },
+    {
+      "id": "type-west",
+      "title": "Type West Online",
+      "by": "Letterform Archive, San Francisco",
+      "kind": "course",
+      "cost": "paid",
+      "url": "https://letterformarchive.org/type-west-online",
+      "why": "A year-long online certificate for people who want structure and feedback."
+    },
+    {
+      "id": "typeparis",
+      "title": "TypeParis",
+      "by": "TypeParis",
+      "kind": "course",
+      "cost": "paid",
+      "url": "https://typeparis.com/",
+      "why": "Intensive type design courses that take you through one typeface in a few weeks."
+    },
+    {
+      "id": "reading-tdi",
+      "title": "TDi, Typeface Design intensive",
+      "by": "University of Reading",
+      "kind": "course",
+      "cost": "paid",
+      "url": "https://www.reading.ac.uk/typography/short-courses/tdi-course",
+      "why": "A short course at a university known for research and for type in many scripts."
+    },
+    {
+      "id": "kabk-typemedia",
+      "title": "Type and Media",
+      "by": "KABK, The Hague",
+      "kind": "course",
+      "cost": "paid",
+      "url": "https://www.kabk.nl/en/programmes/master/type-and-media",
+      "why": "A one-year master's programme, for when type design becomes the plan."
+    },
+    {
+      "id": "type-programmes-list",
+      "title": "Institutions offering type design education",
+      "by": "Wikipedia",
+      "kind": "reference",
+      "cost": "free",
+      "url": "https://en.wikipedia.org/wiki/List_of_institutions_offering_type_design_education",
+      "why": "A list by country, if you want to study near home."
+    },
+    {
+      "id": "glyphs-learn",
+      "title": "Glyphs: Learn",
+      "by": "Glyphs",
+      "kind": "tutorial",
+      "cost": "free",
+      "url": "https://glyphsapp.com/learn",
+      "why": "A very large set of clear tutorials. Written for another editor, but the design advice carries over."
+    },
+    {
+      "id": "glyphs-good-paths",
+      "title": "Drawing good paths",
+      "by": "Glyphs",
+      "kind": "tutorial",
+      "cost": "free",
+      "url": "https://glyphsapp.com/learn/drawing-good-paths",
+      "why": "How to spot a bad outline, and how to repair the most common problems."
+    },
+    {
+      "id": "glyphs-spacing",
+      "title": "Spacing",
+      "by": "Glyphs",
+      "kind": "tutorial",
+      "cost": "free",
+      "url": "https://glyphsapp.com/learn/spacing",
+      "why": "A step-by-step introduction to setting sidebearings."
+    },
+    {
+      "id": "glyphs-kerning",
+      "title": "Kerning",
+      "by": "Glyphs",
+      "kind": "tutorial",
+      "cost": "free",
+      "url": "https://glyphsapp.com/learn/kerning",
+      "why": "What kerning is for, and how to do less of it."
+    },
+    {
+      "id": "glyphs-diacritics",
+      "title": "Diacritics",
+      "by": "Glyphs",
+      "kind": "tutorial",
+      "cost": "free",
+      "url": "https://glyphsapp.com/learn/diacritics",
+      "why": "Building accented letters from parts and anchors."
+    },
+    {
+      "id": "glyphs-vertical-metrics",
+      "title": "Vertical metrics",
+      "by": "Glyphs",
+      "kind": "tutorial",
+      "cost": "free",
+      "url": "https://glyphsapp.com/learn/vertical-metrics",
+      "why": "Why line spacing differs between programs, and how to set the values."
+    },
+    {
+      "id": "glyphs-masters",
+      "title": "Multiple Masters: setting up masters",
+      "by": "Glyphs",
+      "kind": "tutorial",
+      "cost": "free",
+      "url": "https://glyphsapp.com/learn/multiple-masters-part-1-setting-up-masters",
+      "why": "How two drawings become a range of weights."
+    },
+    {
+      "id": "glyphs-variable-font",
+      "title": "Creating a variable font",
+      "by": "Glyphs",
+      "kind": "tutorial",
+      "cost": "free",
+      "url": "https://glyphsapp.com/learn/creating-a-variable-font",
+      "why": "The steps from two matching drawings to one variable font."
+    },
+    {
+      "id": "glyphs-features",
+      "title": "Features: simple substitutions",
+      "by": "Glyphs",
+      "kind": "tutorial",
+      "cost": "free",
+      "url": "https://glyphsapp.com/learn/features-part-1-simple-substitutions",
+      "why": "A gentle start with OpenType features."
+    },
+    {
+      "id": "fontlab-tutorials",
+      "title": "FontLab 8 tutorials",
+      "by": "Dave Lawrence and FontLab",
+      "kind": "tutorial",
+      "cost": "free",
+      "url": "https://help.fontlab.com/fontlab/8/tutorials/calfonts/",
+      "why": "A long series that follows a font through drawing, fitting and spacing."
+    },
+    {
+      "id": "robofont-tutorials",
+      "title": "RoboFont tutorials",
+      "by": "RoboFont",
+      "kind": "tutorial",
+      "cost": "free",
+      "url": "https://robofont.com/documentation/tutorials/",
+      "why": "Good on workflow and on using small scripts to save time."
+    },
+    {
+      "id": "fontra-docs",
+      "title": "Fontra Docs",
+      "by": "Fontra",
+      "kind": "reference",
+      "cost": "free",
+      "url": "https://docs.fontra.xyz/",
+      "why": "The documentation of the editor this app is built on."
+    },
+    {
+      "id": "bezier-game",
+      "title": "The Bézier Game",
+      "by": "Method of Action",
+      "kind": "practice",
+      "cost": "free",
+      "url": "https://bezier.method.ac/",
+      "why": "Learn the pen tool by playing. Do it once before you draw your first letter."
+    },
+    {
+      "id": "shape-type",
+      "title": "Shape Type",
+      "by": "Method of Action",
+      "kind": "practice",
+      "cost": "free",
+      "url": "https://shape.method.ac/",
+      "why": "Repair a letter, then compare your curve with the original."
+    },
+    {
+      "id": "kern-type",
+      "title": "Kern Type",
+      "by": "Method of Action",
+      "kind": "practice",
+      "cost": "free",
+      "url": "https://type.method.ac/",
+      "why": "Space words by eye and get a score."
+    },
+    {
+      "id": "typecooker",
+      "title": "TypeCooker",
+      "by": "Erik van Blokland",
+      "kind": "practice",
+      "cost": "free",
+      "url": "https://typecooker.com/",
+      "why": "Gives you a random recipe to sketch. A good warm-up when you do not know what to draw."
+    },
+    {
+      "id": "superpolator",
+      "title": "Resources on interpolation",
+      "by": "Superpolator",
+      "kind": "reference",
+      "cost": "free",
+      "url": "https://superpolator.com/",
+      "why": "Background on how drawings are blended into families."
+    },
+    {
+      "id": "fonts-and-layout",
+      "title": "Fonts and Layout for Global Scripts",
+      "by": "Simon Cozens",
+      "kind": "book",
+      "cost": "free",
+      "url": "https://simoncozens.github.io/fonts-and-layout/",
+      "why": "A free online book about how fonts work inside, for Latin and for other scripts."
+    },
+    {
+      "id": "google-fonts-knowledge",
+      "title": "Fonts Knowledge",
+      "by": "Google Fonts",
+      "kind": "tutorial",
+      "cost": "free",
+      "url": "https://fonts.google.com/knowledge",
+      "why": "Short lessons and a glossary on how type is used. Useful for writing a brief."
+    },
+    {
+      "id": "google-fonts-guide",
+      "title": "Google Fonts Guide",
+      "by": "Google Fonts",
+      "kind": "reference",
+      "cost": "free",
+      "url": "https://googlefonts.github.io/gf-guide/",
+      "why": "What a font needs before Google Fonts takes it. A useful release checklist for any font."
+    },
+    {
+      "id": "google-fonts-metrics",
+      "title": "Vertical metrics",
+      "by": "Google Fonts",
+      "kind": "reference",
+      "cost": "free",
+      "url": "https://googlefonts.github.io/gf-guide/metrics.html",
+      "why": "Exact rules for line spacing values that behave the same everywhere."
+    },
+    {
+      "id": "font-bakery",
+      "title": "Font Bakery",
+      "by": "Font Bakery project",
+      "kind": "tool",
+      "cost": "free",
+      "url": "https://github.com/fonttools/fontbakery",
+      "why": "Checks a finished font file for technical problems."
+    },
+    {
+      "id": "ofl",
+      "title": "SIL Open Font License",
+      "by": "SIL",
+      "kind": "reference",
+      "cost": "free",
+      "url": "https://openfontlicense.org/",
+      "why": "The usual licence for open fonts, with a plain list of questions and answers."
+    },
+    {
+      "id": "opentype-spec",
+      "title": "OpenType specification",
+      "by": "Microsoft",
+      "kind": "reference",
+      "cost": "free",
+      "url": "https://learn.microsoft.com/en-us/typography/opentype/spec/",
+      "why": "The final word on how a font file works. Look things up in it, do not read it through."
+    },
+    {
+      "id": "typedrawers",
+      "title": "TypeDrawers",
+      "by": "TypeDrawers",
+      "kind": "community",
+      "cost": "free",
+      "url": "https://typedrawers.com/",
+      "why": "A forum where type designers discuss their work and answer technical questions."
+    },
+    {
+      "id": "alphabettes",
+      "title": "Alphabettes",
+      "by": "Alphabettes",
+      "kind": "community",
+      "cost": "free",
+      "url": "https://www.alphabettes.org/",
+      "why": "Commentary and research on lettering and type, from a network that supports women and nonbinary people in the field."
+    },
+    {
+      "id": "typographica",
+      "title": "Typographica",
+      "by": "Typographica",
+      "kind": "community",
+      "cost": "free",
+      "url": "https://typographica.org/",
+      "why": "Reviews of new typefaces. Reading them teaches you how to talk about type."
+    }
+  ]
+}
