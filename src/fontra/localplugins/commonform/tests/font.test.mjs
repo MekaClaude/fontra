@@ -228,7 +228,12 @@ test("selectContour selects every point of the contour", async () => {
   });
   const ok = await selectContour(editor, "d", 1);
   assert.equal(ok, true);
-  assert.equal(editor.sceneController.sceneSettings.selectedGlyphName, "d");
+  // Opened through its place in the text: `selectedGlyphName` is derived.
+  assert.deepEqual(editor.sceneController.sceneSettings.selectedGlyph, {
+    lineIndex: 0,
+    glyphIndex: 0,
+    isEditing: true,
+  });
   assert.deepEqual(
     [...editor.sceneController.selection].sort(),
     ["point/4", "point/5", "point/6", "point/7"]
@@ -301,4 +306,23 @@ test("collectCandidates works outside the editor context", async () => {
   const candidates = await collectCandidates(editor);
   assert.equal(candidates.length, 1);
   assert.equal(candidates[0].glyphName, "b");
+});
+
+test("a second walk reuses the contours of glyphs that did not change", async () => {
+  const contours = [rectContour(0, 0, 10, 10)];
+  const editor = makeFakeEditor({ glyphs: { b: { contours }, d: { contours } } });
+  const first = await collectCandidates(editor);
+  const second = await collectCandidates(editor);
+  assert.equal(second[0].contour, first[0].contour);
+});
+
+test("collectCandidates stops when it is cancelled", async () => {
+  const contours = [rectContour(0, 0, 10, 10)];
+  const editor = makeFakeEditor({ glyphs: { b: { contours }, d: { contours } } });
+  let cancelled = false;
+  const found = await collectCandidates(editor, {
+    isCancelled: () => cancelled,
+    onCandidate: () => (cancelled = true),
+  });
+  assert.equal(found.length, 1);
 });

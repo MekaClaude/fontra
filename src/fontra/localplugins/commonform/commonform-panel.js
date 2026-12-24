@@ -6,19 +6,12 @@
 // one glyph to the next — the bowl of b/d/p/q, the arm of R and k. A typeface
 // built from common forms is a typeface whose parts agree with each other.
 //
-// The panel is a self-contained custom element. `Panel` (a thin `SimpleElement`
-// subclass) and the tiny DOM helpers are inlined here instead — exactly like
-// the reference "triangle-guardian" plugin does — because a plugin cannot
-// import them: plugins are loaded with a native dynamic import and the page's
-// import map only maps "fontra/".
-
 import {
   DEFAULT_SIGNATURE_COUNT,
   DEFAULT_TOLERANCE_FACTOR,
   defaultSearchOptions,
   findMatches,
   prepareContour,
-  segmentsToPolyline,
   summarizeMatches,
   toleranceFor,
 } from "./commonform-engine.js";
@@ -27,52 +20,14 @@ import {
   collectCandidates,
   selectContour,
 } from "./commonform-font.js";
-import { state, clearSearch } from "./commonform-state.js";
+import { state, clearSearch, tierEnabled } from "./commonform-state.js";
 import { el } from "../_shared/dom.js";
+import { Panel } from "../_shared/panel.js";
+import { addGlyphsToText } from "../_shared/scene.js";
 
-class SimpleElement extends HTMLElement {
-  constructor() {
-    super();
-    this.attachShadow({ mode: "open" });
-    this._appendStyleLink("/css/shared.css");
-    if (this.constructor.styles) {
-      this._appendStyle(this.constructor.styles);
-    }
-  }
-
-  _appendStyle(cssText) {
-    const style = document.createElement("style");
-    style.textContent = cssText;
-    this.shadowRoot.appendChild(style);
-  }
-
-  _appendStyleLink(href) {
-    const link = document.createElement("link");
-    link.rel = "stylesheet";
-    link.href = href;
-    this.shadowRoot.appendChild(link);
-  }
-
-  appendStyle(cssText) {
-    this._appendStyle(cssText);
-  }
-}
-
-class Panel extends SimpleElement {
-  constructor(editorController) {
-    super();
-    this.editorController = editorController;
-    this.fontController = editorController.fontController;
-    this.contentElement = this.getContentElement();
-    this.shadowRoot.appendChild(this.contentElement);
-  }
-
-  getContentElement() {}
-
-  async toggle(on, focus) {}
-}
-
-// `el` is imported from ../_shared/dom.js (single source of truth).
+// More rows than this are not read by anyone, and make the panel slow.
+const MAX_ROWS = 300;
+const MAX_GLYPHS_ON_CANVAS = 100;
 
 
 const div = (attrs, ...children) => el("div", attrs, children);
@@ -133,21 +88,31 @@ export default class CommonformPanel extends Panel {
 
     // The query follows what the user has selected. The selection changes
     // while points are being dragged around, so the refresh is debounced.
+    //
+    // The results of the last search stay: going through the copies one by one
+    // changes the selection, and correcting one changes a glyph. The table says
+    // which shape they belong to, and which glyphs were edited since.
     const sceneController = this.editorController.sceneController;
     sceneController?.addCurrentGlyphChangeListener?.(() => {
-      // Drop stale matches/highlights so they aren't shown next to a new glyph.
-      try {
-        clearSearch();
-      } catch (e) {
-        /* ignore */
-      }
-      this._updateResults();
+      this._noteEdit();
       this._scheduleQueryRefresh();
     });
     sceneController?.sceneSettingsController?.addKeyListener?.(
       "selection",
       () => this._scheduleQueryRefresh()
     );
+  }
+
+  _noteEdit() {
+    const glyphName =
+      this.editorController.sceneController.sceneSettings?.selectedGlyphName;
+    const concerned =
+      glyphName === this._resultsFor ||
+      state.matches.some((match) => match.glyphName === glyphName);
+    if (concerned && !this._editedGlyphs.has(glyphName)) {
+      this._editedGlyphs.add(glyphName);
+      this._updateResults();
+    }
   }
 
   _scheduleQueryRefresh() {
@@ -161,6 +126,12 @@ export default class CommonformPanel extends Panel {
   }
 
   getContentElement() {
+    // The glyph the results belong to, and the glyphs edited since the search.
+    this._resultsFor = null;
+    this._editedGlyphs = new Set();
+    // contour -> { key, prepared }
+    this._prepared = new WeakMap();
+
     this._queryLabel = div({ class: "cf-hint" }, "No shape selected yet.");
     // "cf-status" is a stable hook: the colour class is swapped on every
     // update, so the status line cannot be addressed by class alone.
@@ -274,7 +245,13 @@ export default class CommonformPanel extends Panel {
     const title = div({ class: "cf-section-title" }, "Search");
 
     this._searchButton = button({ type: "button" }, "Find in font");
-    this._searchButton.addEventListener("click", () => this._runSearch());
+    this._searchButton.addEventListener("click", () => {
+      if (this._busy) {
+        this._cancelled = true;
+      } else {
+        this._runSearch();
+      }
+    });
 
     this._signatureInput = input({
       type: "number",
@@ -314,15 +291,29 @@ export default class CommonformPanel extends Panel {
       const chk = input({ type: "checkbox", checked: state[key] });
       chk.addEventListener("change", () => {
         state[key] = chk.checked;
+        this._updateResults();
         this.editorController.canvasController?.requestUpdate();
       });
       return div({ class: "cf-row" }, [label({ class: "cf-label" }, text), chk]);
+    });
+
+    this._showButton = button({ type: "button" }, "Show on canvas");
+    this._showButton.title = "Add the glyphs of these results to the text";
+    this._showButton.addEventListener("click", () => this._showOnCanvas());
+    this._clearButton = button({ type: "button" }, "Clear results");
+    this._clearButton.addEventListener("click", () => {
+      clearSearch();
+      this._resultsFor = null;
+      this._updateResults();
+      this._setStatus("");
+      this.editorController.canvasController?.requestUpdate();
     });
 
     return div({ class: "cf-section" }, [
       title,
       this._summary,
       this._resultsWrap,
+      div({ class: "cf-actions" }, [this._showButton, this._clearButton]),
       ...tierToggles,
     ]);
   }
@@ -352,19 +343,18 @@ export default class CommonformPanel extends Panel {
 
   /**
    * Turn one of the query's contours into the thing the engine compares:
-   * a flattened polyline plus its radial signature.
+   * a flattened polyline plus its radial signature. The contours of a glyph
+   * that did not change are the same objects in the next search, so this is
+   * only done once for them.
    */
   _prepare(contour, options) {
-    return prepareContour(
-      {
-        ...contour,
-        polyline:
-          contour.polyline?.length
-            ? contour.polyline
-            : segmentsToPolyline(contour.segments || [], options.stepsPerCurve),
-      },
-      options
-    );
+    const key = `${options.signatureCount}/${options.stepsPerCurve}`;
+    let entry = this._prepared.get(contour);
+    if (entry?.key !== key) {
+      entry = { key, prepared: prepareContour(contour, options) };
+      this._prepared.set(contour, entry);
+    }
+    return entry.prepared;
   }
 
   async _refreshQuery() {
@@ -379,12 +369,6 @@ export default class CommonformPanel extends Panel {
     }
     state.query = query;
     state.queryError = null;
-    // The results of the last search describe the *previous* shape. Drop
-    // them, so the results table and the canvas highlights cannot disagree
-    // with the query the label now names.
-    clearSearch();
-    this._updateResults();
-    this._setStatus("", "hint");
 
     const options = this._searchOptions();
     const prepared = query.contours.map((contour) => this._prepare(contour, options));
@@ -444,33 +428,39 @@ export default class CommonformPanel extends Panel {
       this._setStatus(state.queryError || "Select a shape first.", "error");
       return;
     }
+    // The selection can change while the search runs.
+    const shape = state.query;
+    const options = this._searchOptions();
     this._busy = true;
-    this._searchButton.disabled = true;
+    this._cancelled = false;
+    this._searchButton.textContent = "Cancel";
     this._progressFill.style.width = "0%";
     this._setStatus("Searching…", "hint");
 
     try {
-      const options = this._searchOptions();
-
       // --- the query ---------------------------------------------------
-      const queryItems = state.query.contours.map((contour) =>
+      const queryItems = shape.contours.map((contour) =>
         this._prepare(contour, options)
       );
 
       // --- the candidates ----------------------------------------------
-      const raw = await collectCandidates(this.editorController, {
+      const candidates = [];
+      await collectCandidates(this.editorController, {
+        isCancelled: () => this._cancelled,
+        onCandidate: ({ glyphName, contourIndex, contour }) =>
+          candidates.push({
+            prepared: this._prepare(contour, options),
+            meta: { glyphName, contourIndex },
+          }),
         onProgress: (done, total) => {
           this._progressFill.style.width = `${Math.round((done / total) * 100)}%`;
         },
       });
 
-      const candidates = [];
-      for (const item of raw) {
-        const prepared = this._prepare(item.contour, options);
-        candidates.push({
-          prepared,
-          meta: { glyphName: item.glyphName, contourIndex: item.contourIndex },
-        });
+      if (this._cancelled) {
+        this._progressFill.style.width = "0%";
+        this._setStatus("Search cancelled.", "hint");
+        return;
       }
 
       // --- the matches --------------------------------------------------
@@ -480,11 +470,13 @@ export default class CommonformPanel extends Panel {
         matches = matches.concat(found);
       }
       matches.sort((a, b) => a.distance - b.distance);
+      this._resultsFor = shape.glyphName;
+      this._editedGlyphs.clear();
       state.matches = matches;
       state.summary = summarizeMatches(matches, options);
       this._updateResults();
       this._setStatus(
-        `Found ${matches.length} common form(s) in ${raw.length} contour(s).`,
+        `Found ${matches.length} common form(s) in ${candidates.length} contour(s).`,
         matches.length ? "ok" : "hint"
       );
     } catch (e) {
@@ -492,7 +484,7 @@ export default class CommonformPanel extends Panel {
     } finally {
       this._busy = false;
       state.isSearching = false;
-      this._searchButton.disabled = false;
+      this._searchButton.textContent = "Find in font";
       this.editorController.canvasController?.requestUpdate();
     }
   }
@@ -506,8 +498,11 @@ export default class CommonformPanel extends Panel {
     const matches = state.matches || [];
     const summary = state.summary;
 
+    this._showButton.disabled = this._clearButton.disabled = !matches.length;
     if (!matches.length) {
-      this._summary.textContent = "No common forms found.";
+      this._summary.textContent = this._resultsFor
+        ? `No common forms found for the shape in "${this._resultsFor}".`
+        : "";
       this._resultsTable.replaceChildren(
         thead({}),
         tbody({}, [tr({}, [td({ colspan: "4" }, "No results yet.")])])
@@ -518,6 +513,7 @@ export default class CommonformPanel extends Panel {
     const worst = summary.worst;
     const recurrences = summary.identical + summary.same;
     const parts = [
+      `The shape in "${this._resultsFor}": `,
       `${summary.count} other shape(s) in the font: `,
       `${summary.identical} identical, ${summary.same} the same, `,
       `${summary.near} near.`,
@@ -537,6 +533,11 @@ export default class CommonformPanel extends Panel {
         `${formatNumber(summary.closest?.distance ?? worst.distance)} units ` +
         `away ("${summary.closest?.glyphName ?? worst.glyphName}").`;
     }
+    if (this._editedGlyphs.size) {
+      text +=
+        `\nEdited since this search: ${[...this._editedGlyphs].join(", ")}. ` +
+        `Search again to measure them.`;
+    }
     this._summary.textContent = text;
 
     const head = tr({}, [
@@ -545,7 +546,8 @@ export default class CommonformPanel extends Panel {
       th({}, ""),
       th({}, "Nodes"),
     ]);
-    const rows = matches.map((match) => {
+    const visible = matches.filter(tierEnabled);
+    const rows = visible.slice(0, MAX_ROWS).map((match) => {
       const glyphButton = button(
         { type: "button", class: "cf-glyph-button" },
         match.glyphName
@@ -568,7 +570,31 @@ export default class CommonformPanel extends Panel {
         ]
       );
     });
+    if (visible.length > MAX_ROWS) {
+      rows.push(
+        tr({}, [td({ colspan: "4" }, `… and ${visible.length - MAX_ROWS} more`)])
+      );
+    }
     this._resultsTable.replaceChildren(thead({}, [head]), tbody({}, rows));
+  }
+
+  async _showOnCanvas() {
+    const names = new Set([this._resultsFor]);
+    for (const match of state.matches.filter(tierEnabled)) {
+      names.add(match.glyphName);
+    }
+    const shown = [...names].slice(0, MAX_GLYPHS_ON_CANVAS);
+    try {
+      await addGlyphsToText(this.editorController, shown);
+      if (shown.length < names.size) {
+        this._setStatus(
+          `Showing the best ${shown.length} of ${names.size} glyphs.`,
+          "hint"
+        );
+      }
+    } catch (e) {
+      this._setStatus(e.message, "error");
+    }
   }
 
   async _goTo(match) {

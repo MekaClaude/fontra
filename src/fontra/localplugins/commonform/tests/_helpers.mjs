@@ -191,6 +191,9 @@ export function makeFakeEditor({
   layerName = null,
 } = {}) {
   const instances = {};
+  const positionedLines = [
+    { glyphs: Object.keys(glyphs).map((glyphName) => ({ glyphName })) },
+  ];
 
   const editor = {
     fontController: {
@@ -236,6 +239,7 @@ export function makeFakeEditor({
       editingLayerNames: layerName ? [layerName] : [],
       sceneSettings: { selectedGlyphName },
       sceneModel: {
+        positionedLines,
         async getGlyphInstance(glyphName, wantedLayerName) {
           const glyph = glyphs[glyphName];
           if (!glyph) {

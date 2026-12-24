@@ -63,15 +63,20 @@ const LOAD_BATCH = 200;
  * is looking at. Glyphs are loaded in parallel batches ahead of the loop.
  * `isCancelled()` is asked before every glyph; the function returns false when
  * it was cancelled. A glyph that cannot be loaded is visited with `null`.
+ * `getInstance(glyphName)` replaces the way an instance is made.
  */
 export async function visitGlyphs(
   editor,
   glyphNames,
   visit,
-  { isCancelled = () => false, onProgress } = {}
+  {
+    isCancelled = () => false,
+    onProgress,
+    getInstance = (name) => editor.sceneController.sceneModel.getGlyphInstance(name),
+  } = {}
 ) {
   const { fontController } = editor;
-  const sceneModel = editor.sceneController.sceneModel;
+  const failed = [];
   let lastPause = Date.now();
   for (let i = 0; i < glyphNames.length; i++) {
     if (isCancelled()) {
@@ -82,9 +87,9 @@ export async function visitGlyphs(
     }
     let instance = null;
     try {
-      instance = await sceneModel.getGlyphInstance(glyphNames[i]);
+      instance = await getInstance(glyphNames[i]);
     } catch (e) {
-      console.warn(`Could not load the glyph "${glyphNames[i]}"`, e);
+      failed.push(glyphNames[i]);
     }
     visit(glyphNames[i], instance);
     onProgress?.(i + 1, glyphNames.length);
@@ -94,6 +99,9 @@ export async function visitGlyphs(
       await new Promise((resolve) => setTimeout(resolve, 0));
       lastPause = Date.now();
     }
+  }
+  if (failed.length) {
+    console.warn(`${failed.length} glyphs could not be loaded`, failed.slice(0, 5));
   }
   return !isCancelled();
 }

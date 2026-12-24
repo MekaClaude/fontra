@@ -16,7 +16,8 @@
 // either inlined below or reached through the editor instance handed to
 // `registerPlugin()`.
 
-import { state } from "./commonform-state.js";
+import { installLayer } from "../_shared/layer.js";
+import { state, tierEnabled } from "./commonform-state.js";
 
 export const LAYER_IDENTIFIER = "com.fontra.plugins.commonform.highlight";
 
@@ -76,48 +77,13 @@ const layerDef = {
       );
 
       // The matched contour, drawn in the glyph's own space.
-      const segments = segmentsOfContour(path, match.contourIndex);
-      if (!segments.length) {
-        continue;
-      }
-      context.beginPath();
-      for (const segment of segments) {
-        const points = segment.points;
-        if (segment.type === "line" && points.length >= 2) {
-          context.moveTo(points[0].x, points[0].y);
-          context.lineTo(points[1].x, points[1].y);
-        } else if (segment.type === "quad" && points.length >= 3) {
-          context.moveTo(points[0].x, points[0].y);
-          context.quadraticCurveTo(points[1].x, points[1].y, points[2].x, points[2].y);
-        } else if (segment.type === "cubic" && points.length >= 4) {
-          context.moveTo(points[0].x, points[0].y);
-          context.bezierCurveTo(
-            points[1].x,
-            points[1].y,
-            points[2].x,
-            points[2].y,
-            points[3].x,
-            points[3].y
-          );
-        }
-      }
-      context.stroke();
+      strokeContour(context, glyph, match.contourIndex);
     }
 
     context.setLineDash([]);
     context.restore();
   },
 };
-
-function tierEnabled(match) {
-  if (match.tier.startsWith("identical")) {
-    return state.showIdentical;
-  }
-  if (match.tier.startsWith("same")) {
-    return state.showSame;
-  }
-  return state.showNear;
-}
 
 function colorFor(match, parameters) {
   if (match.mirrored) {
@@ -130,6 +96,47 @@ function colorFor(match, parameters) {
     return parameters.sameColor;
   }
   return parameters.nearColor;
+}
+
+// A glyph instance is replaced when the glyph changes, so the outline of a
+// matched contour is built once instead of on every frame.
+const contourPaths = new WeakMap(); // glyph instance -> Map(contourIndex -> Path2D)
+
+function strokeContour(context, glyph, contourIndex) {
+  if (!globalThis.Path2D) {
+    context.beginPath();
+    traceContour(context, glyph.path, contourIndex);
+    context.stroke();
+    return;
+  }
+  let paths = contourPaths.get(glyph);
+  if (!paths) {
+    paths = new Map();
+    contourPaths.set(glyph, paths);
+  }
+  let path = paths.get(contourIndex);
+  if (!path) {
+    path = new Path2D();
+    traceContour(path, glyph.path, contourIndex);
+    paths.set(contourIndex, path);
+  }
+  context.stroke(path);
+}
+
+function traceContour(target, path, contourIndex) {
+  segmentsOfContour(path, contourIndex).forEach(({ type, points }, index) => {
+    if (!index) {
+      target.moveTo(points[0].x, points[0].y);
+    }
+    const rest = points.slice(1).flatMap((point) => [point.x, point.y]);
+    if (type === "line") {
+      target.lineTo(...rest);
+    } else if (type === "quad") {
+      target.quadraticCurveTo(...rest);
+    } else if (type === "cubic") {
+      target.bezierCurveTo(...rest);
+    }
+  });
 }
 
 function segmentsOfContour(path, contourIndex) {
@@ -165,44 +172,7 @@ function glyphSelector(selectionMode) {
   };
 }
 
-/**
- * Register the highlight layer with the running editor.
- *
- * `editor.visualizationLayers.definitions` is the live layer-definition array
- * owned by the editor module, so pushing into it registers the layer. The
- * visibility settings object must be updated too, because the editor takes its
- * snapshot of `defaultOn` layers in its constructor — long before plugins load.
- *
- * (There is no `addDefinition()` method on VisualizationLayers; the complete
- * public surface is definitions / requestUpdate / darkTheme / scaleFactor /
- * visibleLayerIds / toggle / buildLayers / drawVisualizationLayers.)
- */
+/** Register the highlight layer with the running editor. */
 export function registerLayer(editor) {
-  const visualizationLayers = editor.visualizationLayers;
-  if (!visualizationLayers) {
-    console.warn("[Commonform] editor.visualizationLayers not available");
-    return;
-  }
-
-  const definitions = visualizationLayers.definitions;
-  const existing = definitions.findIndex((def) => def.identifier === LAYER_IDENTIFIER);
-  if (existing >= 0) {
-    definitions.splice(existing, 1, layerDef);
-  } else {
-    let index = definitions.length;
-    for (let i = 0; i < definitions.length; i++) {
-      if (definitions[i].zIndex > layerDef.zIndex) {
-        index = i;
-        break;
-      }
-    }
-    definitions.splice(index, 0, layerDef);
-  }
-
-  const settings = editor.visualizationLayersSettings;
-  if (settings) {
-    settings.model[LAYER_IDENTIFIER] = true;
-  }
-  visualizationLayers.toggle(LAYER_IDENTIFIER, true);
-  editor.canvasController?.requestUpdate();
+  installLayer(editor, layerDef, "Commonform");
 }
