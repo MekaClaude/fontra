@@ -4,6 +4,8 @@
 
 ### New Features
 
+- [editor] Add a Shape Builder tool: drag across the pieces of overlapping shapes to merge them, or alt-drag to erase them.
+
 ### Improvements
 
 ### Fixes

@@ -1,5 +1,5 @@
 import { getRemoteProxy } from "@fontra/core/remote.js";
-import { fetchJSON } from "./utils.ts";
+import { fetchJSON, mapObjectValues } from "./utils.ts";
 import { StaticGlyph } from "./var-glyph.js";
 import { VarPackedPath } from "./var-path.js";
 /** @import { RemoteFont } from "remotefont" */
@@ -64,6 +64,25 @@ class AbstractBackend {
    * @returns {Promise<VarPackedPath>} The exclusion of the two paths.
    */
   static async excludePath(pathA, pathB) {}
+
+  /**
+   * Divide a path into the regions that are formed by its overlapping contours.
+   * @param {VarPackedPath} path
+   * @returns {Promise<{path: VarPackedPath, filled: boolean}[]>} The regions.
+   *   Regions that are not `filled` are enclosed white space, like counters.
+   */
+  static async getShapeBuilderRegions(path) {}
+
+  /**
+   * Merge or erase some of the regions of a path, in one or more layers.
+   * @param {Object<string, VarPackedPath>} paths - The paths, by layer name.
+   * @param {string} referenceLayer - The layer that `regionIndices` refers to.
+   * @param {number[]} regionIndices - Indices into the getShapeBuilderRegions()
+   *   result for the reference layer.
+   * @param {"merge" | "erase"} operation
+   * @returns {Promise<Object<string, VarPackedPath>>} The new paths.
+   */
+  static async applyShapeBuilder(paths, referenceLayer, regionIndices, operation) {}
 }
 
 class PythonBackend extends AbstractBackend {
@@ -107,6 +126,24 @@ class PythonBackend extends AbstractBackend {
   static async excludePath(pathA, pathB) {
     const newPath = await this._callServerAPI("excludePath", { pathA, pathB });
     return VarPackedPath.fromObject(newPath);
+  }
+
+  static async getShapeBuilderRegions(path) {
+    const regions = await this._callServerAPI("getShapeBuilderRegions", { path });
+    return regions.map(({ path, filled }) => ({
+      path: VarPackedPath.fromObject(path),
+      filled,
+    }));
+  }
+
+  static async applyShapeBuilder(paths, referenceLayer, regionIndices, operation) {
+    const newPaths = await this._callServerAPI("applyShapeBuilder", {
+      paths,
+      referenceLayer,
+      regionIndices,
+      operation,
+    });
+    return mapObjectValues(newPaths, (path) => VarPackedPath.fromObject(path));
   }
 
   /**

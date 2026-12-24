@@ -10,7 +10,7 @@
 // exists (intention) and what it is good for (usefulFor), plus where it lives
 // in the UI / CLI / MCP (where) and which entries to read next (related).
 
-export const FEATURE_GUIDE_VERSION = "2026-12-05";
+export const FEATURE_GUIDE_VERSION = "2026-12-25";
 
 export const FEATURE_GUIDE = [
   // ------------------------------------------------------------------
@@ -435,6 +435,31 @@ export const FEATURE_GUIDE = [
     usefulFor: ["Roughing a new letter.", "Sketching calligraphic shapes."],
     where: ["Tools toolbar", "Right sidebar → brush panel"],
     related: ["sketch-layer"],
+  },
+  {
+    id: "shape-builder",
+    title: "Shape Builder Tool",
+    category: "Editor UI",
+    status: "new",
+    since: "2026-12-25",
+    summary:
+      "Merge or cut away the pieces of overlapping shapes by dragging across them, right on the glyph.",
+    howToUse: [
+      "Double-click a glyph to edit it, then pick the Shape Builder tool in the toolbar, or press Shift+M.",
+      "Point at overlapping shapes: the piece under the pointer lights up.",
+      "Drag across pieces to merge them into one shape. Drag across a counter to fill it.",
+      "Hold Alt and click or drag to erase pieces instead. The highlight turns red.",
+      "Press Escape while dragging to cancel. Undo works as usual.",
+    ],
+    intention:
+      "Build letters from simple shapes, without having to think about which path operation to use.",
+    usefulFor: [
+      "Joining a stem and a bowl.",
+      "Trimming the bits that stick out where strokes cross.",
+      "Building geometric letters from circles and rectangles.",
+    ],
+    where: ["Tools toolbar", "Shift+M"],
+    related: ["transformation-panel", "brush-tool"],
   },
   {
     id: "curve-trajectory",
