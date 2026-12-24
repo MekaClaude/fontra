@@ -64,15 +64,15 @@ describe("kerning-utils", () => {
   it("compresses glyph pairs into a group pair", () => {
     const controller = makeController();
     controller.kernData.values = {
-      A: { V: [-10, null] },
-      Aacute: { W: [-10, -20] },
+      A: { V: [-10, -20], W: [-10, -20] },
+      Aacute: { V: [-10, -20], W: [-10, -20] },
     };
     const result = compressKerningData(
       controller.kernData,
       controller.leftPairGroupMapping,
       controller.rightPairGroupMapping
     );
-    assert.equal(result.compressed, 2);
+    assert.equal(result.compressed, 4);
     assert.equal(result.skipped, 0);
     assert.deepEqual(controller.kernData.values, {
       "@A": { "@V": [-10, -20] },
@@ -83,16 +83,67 @@ describe("kerning-utils", () => {
     const controller = makeController();
     controller.kernData.values = {
       "@A": { "@V": [-10, null] },
-      "A": { V: [null, -25] },
+      "A": { V: [null, -25], W: [-10, -25] },
+      "Aacute": { V: [null, -25], W: [null, -25] },
     };
     const result = compressKerningData(
       controller.kernData,
       controller.leftPairGroupMapping,
       controller.rightPairGroupMapping
     );
-    assert.equal(result.compressed, 1);
+    assert.equal(result.compressed, 4);
     assert.deepEqual(controller.kernData.values, {
       "@A": { "@V": [-10, -25] },
+    });
+  });
+
+  const unchangedTestData = [
+    {
+      name: "members without kerning",
+      values: { A: { V: [-80, -80] } },
+    },
+    {
+      name: "members with kerning at some sources only",
+      values: {
+        A: { V: [-80, -80], W: [-80, -80] },
+        Aacute: { V: [-80, null], W: [-80, -80] },
+      },
+    },
+    {
+      name: "members that use a group-glyph pair",
+      values: { "A": { V: [-80, -80] }, "@A": { V: [-20, -20] } },
+    },
+  ];
+  for (const { name, values } of unchangedTestData) {
+    it(`doesn't give a value to ${name}`, () => {
+      const controller = makeController();
+      controller.kernData.values = structuredClone(values);
+      const result = compressKerningData(
+        controller.kernData,
+        controller.leftPairGroupMapping,
+        controller.rightPairGroupMapping
+      );
+      assert.equal(result.compressed, 0);
+      assert.deepEqual(controller.kernData.values, values);
+    });
+  }
+
+  it("keeps an exception while folding the other pairs", () => {
+    const controller = makeController();
+    controller.kernData.values = {
+      A: { V: [-80, -80], W: [-80, -80] },
+      Aacute: { V: [-80, -80], W: [-30, -30] },
+    };
+    const result = compressKerningData(
+      controller.kernData,
+      controller.leftPairGroupMapping,
+      controller.rightPairGroupMapping
+    );
+    assert.equal(result.compressed, 3);
+    assert.equal(result.skipped, 1);
+    assert.deepEqual(controller.kernData.values, {
+      "@A": { "@V": [-80, -80] },
+      "Aacute": { W: [-30, -30] },
     });
   });
 

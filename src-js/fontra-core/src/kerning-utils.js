@@ -62,42 +62,32 @@ export function classifyKerningPair(kerningController, leftName, rightName) {
 
 // Compress glyph-glyph pairs into group pairs where possible.
 //
-// A glyph pair (A, V) can be folded into the pair (@LeftGroup, @RightGroup)
-// when both glyphs belong to groups and its values do not conflict with the
-// existing group pair or with other pairs folded into the same group pair.
-// Conflicting pairs are left untouched. Mutates kernData.values in place and
-// returns { compressed, skipped, groupPairs }.
+// Folding pairs into (@LeftGroup, @RightGroup) must never change the kerning of
+// any glyph pair: a group pair applies to *all* members of both groups, also to
+// the ones that had no kerning. So we only fold when every member pair keeps
+// its effective value, either via the group pair or via an exception that stays
+// in place. Mutates kernData.values in place and returns
+// { compressed, skipped, groupPairs }.
 export function compressKerningData(kernData, leftMapping, rightMapping) {
   const values = kernData.values || {};
+  const leftMembers = collectGroupMembers(leftMapping);
+  const rightMembers = collectGroupMembers(rightMapping);
   const candidates = new Map();
 
   for (const [leftName, rightPairs] of Object.entries(values)) {
-    if (leftName.startsWith("@")) {
-      continue;
-    }
-    const leftGroup = leftMapping[leftName];
+    const leftGroup = !leftName.startsWith("@") && leftMapping[leftName];
     if (!leftGroup) {
       continue;
     }
     for (const [rightName, sourceValues] of Object.entries(rightPairs)) {
-      if (rightName.startsWith("@") || !sourceValues) {
+      const rightGroup = !rightName.startsWith("@") && rightMapping[rightName];
+      if (!rightGroup || !sourceValues) {
         continue;
       }
-      const rightGroup = rightMapping[rightName];
-      if (!rightGroup) {
-        continue;
-      }
-      const groupLeftName = "@" + leftGroup;
-      const groupRightName = "@" + rightGroup;
-      const key = groupLeftName + "\u0000" + groupRightName;
+      const key = JSON.stringify([leftGroup, rightGroup]);
       if (!candidates.has(key)) {
-        candidates.set(key, {
-          groupLeftName,
-          groupRightName,
-          pairs: [],
-        });
+        candidates.set(key, { leftGroup, rightGroup });
       }
-      candidates.get(key).pairs.push({ leftName, rightName, sourceValues });
     }
   }
 
@@ -105,50 +95,48 @@ export function compressKerningData(kernData, leftMapping, rightMapping) {
   let skipped = 0;
   const groupPairs = [];
 
-  for (const { groupLeftName, groupRightName, pairs } of candidates.values()) {
+  for (const { leftGroup, rightGroup } of candidates.values()) {
+    const groupLeftName = "@" + leftGroup;
+    const groupRightName = "@" + rightGroup;
     const existing = values[groupLeftName]?.[groupRightName];
+
     let length = kernData.sourceIdentifiers?.length || 0;
-    for (const sourceValues of [existing, ...pairs.map((p) => p.sourceValues)]) {
-      if (sourceValues && sourceValues.length > length) {
-        length = sourceValues.length;
+    const memberPairs = [];
+    for (const leftName of leftMembers.get(leftGroup)) {
+      for (const rightName of rightMembers.get(rightGroup)) {
+        const explicit = values[leftName]?.[rightName];
+        const fallbacks = [
+          values[leftName]?.[groupRightName],
+          values[groupLeftName]?.[rightName],
+        ];
+        for (const sourceValues of [explicit, ...fallbacks, existing]) {
+          length = Math.max(length, sourceValues?.length || 0);
+        }
+        memberPairs.push({ leftName, rightName, explicit, fallbacks });
       }
     }
-    const merged = Array(length).fill(null);
-    if (existing) {
-      for (let i = 0; i < existing.length; i++) {
-        if (existing[i] != null) {
-          merged[i] = existing[i];
-        }
+    for (const pair of memberPairs) {
+      const { explicit, fallbacks } = pair;
+      pair.effective = resolveSourceValues([explicit, ...fallbacks, existing], length);
+    }
+    const explicitPairs = memberPairs.filter((pair) => pair.explicit);
+
+    // Keep the existing group pair if that folds just as many pairs
+    let best = { groupValues: existing, foldable: [] };
+    for (const groupValues of [existing, mostCommonEffectiveValues(explicitPairs)]) {
+      const foldable =
+        groupValues && findFoldablePairs(memberPairs, groupValues, length);
+      if (foldable?.length > best.foldable.length) {
+        best = { groupValues, foldable };
       }
     }
 
-    const accepted = [];
-    for (const pair of pairs) {
-      let conflict = false;
-      for (let i = 0; i < pair.sourceValues.length; i++) {
-        const value = pair.sourceValues[i];
-        if (value != null && merged[i] != null && merged[i] !== value) {
-          conflict = true;
-          break;
-        }
-      }
-      if (conflict) {
-        skipped++;
-        continue;
-      }
-      for (let i = 0; i < pair.sourceValues.length; i++) {
-        if (pair.sourceValues[i] != null) {
-          merged[i] = pair.sourceValues[i];
-        }
-      }
-      accepted.push(pair);
-    }
-
-    if (!accepted.length) {
+    skipped += explicitPairs.length - best.foldable.length;
+    if (!best.foldable.length) {
       continue;
     }
 
-    for (const { leftName, rightName } of accepted) {
+    for (const { leftName, rightName } of best.foldable) {
       delete values[leftName][rightName];
       if (!Object.keys(values[leftName]).length) {
         delete values[leftName];
@@ -158,12 +146,68 @@ export function compressKerningData(kernData, leftMapping, rightMapping) {
     if (!values[groupLeftName]) {
       values[groupLeftName] = {};
     }
-    values[groupLeftName][groupRightName] = merged;
-    compressed += accepted.length;
+    values[groupLeftName][groupRightName] = best.groupValues;
+    compressed += best.foldable.length;
     groupPairs.push([groupLeftName, groupRightName]);
   }
 
   return { compressed, skipped, groupPairs };
+}
+
+function collectGroupMembers(mapping) {
+  const members = new Map();
+  for (const [glyphName, groupName] of Object.entries(mapping)) {
+    if (!members.has(groupName)) {
+      members.set(groupName, []);
+    }
+    members.get(groupName).push(glyphName);
+  }
+  return members;
+}
+
+// For each source, take the first value that is set, like the kerning lookup.
+function resolveSourceValues(sourceValuesList, length) {
+  return Array.from({ length }, (_, i) => {
+    for (const sourceValues of sourceValuesList) {
+      if (sourceValues?.[i] != null) {
+        return sourceValues[i];
+      }
+    }
+    return null;
+  });
+}
+
+function mostCommonEffectiveValues(pairs) {
+  const counts = new Map();
+  let best;
+  for (const { effective } of pairs) {
+    const key = JSON.stringify(effective);
+    const count = (counts.get(key)?.count || 0) + 1;
+    counts.set(key, { count, effective });
+    if (!best || count > best.count) {
+      best = { count, effective };
+    }
+  }
+  return best?.effective;
+}
+
+// Return the explicit glyph pairs that are redundant when the group pair has
+// the given values, or null if these values would change any member pair.
+function findFoldablePairs(memberPairs, groupValues, length) {
+  const foldable = [];
+  for (const pair of memberPairs) {
+    const { explicit, fallbacks, effective } = pair;
+    const keepsValue = (sourceValuesList) =>
+      resolveSourceValues(sourceValuesList, length).every(
+        (value, i) => value === effective[i]
+      );
+    if (explicit && keepsValue([...fallbacks, groupValues])) {
+      foldable.push(pair);
+    } else if (!keepsValue([explicit, ...fallbacks, groupValues])) {
+      return null;
+    }
+  }
+  return foldable;
 }
 
 // List the pairs that involve the given glyph and override a more general
