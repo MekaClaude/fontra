@@ -1,6 +1,7 @@
 import * as html from "@fontra/core/html-utils.js";
 import { translate } from "@fontra/core/localization.js";
 import { clamp, hyphenatedToLabel } from "@fontra/core/utils.ts";
+import { isStudioEnabled } from "./studio.js";
 
 export const MIN_SIDEBAR_WIDTH = 200;
 export const MAX_SIDEBAR_WIDTH = 500;
@@ -128,6 +129,10 @@ export class Sidebar {
   attach(element) {
     this.container = element;
     this.initResizeGutter();
+
+    if (isStudioEnabled()) {
+      return; // The studio decides which panels are open
+    }
 
     if (localStorage.getItem(`fontra-selected-sidebar-${this.identifier}`)) {
       const container = document.querySelector(`.sidebar-container.${this.identifier}`);

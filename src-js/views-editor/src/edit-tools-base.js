@@ -31,6 +31,24 @@ export class BaseTool {
   }
 }
 
+// The keys that step through the points of a glyph, or the metrics of a line:
+// "." for the next item, "," or shift-tab for the previous one. The tab key by
+// itself hides the user interface. Returns 1, -1, or 0 for any other key.
+export function getStepDirection(event) {
+  if (event.ctrlKey || event.metaKey) {
+    return 0;
+  }
+  switch (event.key) {
+    case ".":
+      return 1;
+    case ",":
+      return -1;
+    case "Tab":
+      return event.shiftKey ? -1 : 0;
+  }
+  return 0;
+}
+
 const MINIMUM_DRAG_DISTANCE = 2;
 
 export async function shouldInitiateDrag(eventStream, initialEvent) {

@@ -3,6 +3,7 @@ import { themeController } from "@fontra/core/theme-settings.js";
 import * as html from "@fontra/core/html-utils.js";
 import { translate } from "@fontra/core/localization.js";
 import Panel from "./panel.js";
+import { isStudioEnabled, setStudioEnabled } from "./studio.js";
 
 export default class SettingsPanel extends Panel {
   identifier = "settings";
@@ -44,6 +45,19 @@ export default class SettingsPanel extends Panel {
         "setting-theme",
         t("sidebar.settings.theme.select", "Theme"),
         themeController.model.theme
+      )
+    );
+
+    // ── Section: Layout ─────────────────────────────────────────────────
+    this._container.appendChild(
+      this._makeHeader(t("sidebar.settings.layout", "Layout"))
+    );
+    this._container.appendChild(
+      this._makeCheckbox(
+        "setting-classic-layout",
+        t("sidebar.settings.classic-layout", "Classic Fontra Layout"),
+        !isStudioEnabled(),
+        (checked) => setStudioEnabled(!checked)
       )
     );
 

@@ -15,7 +15,7 @@ import {
 } from "@fontra/core/utils.ts";
 import { MenuItemDivider } from "@fontra/web-components/menu-panel.js";
 import { dialog, message } from "@fontra/web-components/modal-dialog.js";
-import { BaseTool, shouldInitiateDrag } from "./edit-tools-base.js";
+import { BaseTool, getStepDirection, shouldInitiateDrag } from "./edit-tools-base.js";
 import { equalGlyphSelection } from "./scene-controller.js";
 import {
   glyphSelector,
@@ -324,7 +324,8 @@ class MetricsBaseTool extends BaseTool {
   }
 
   handleKeyDown(event) {
-    if (event.key !== "Tab") {
+    const direction = getStepDirection(event);
+    if (!direction) {
       return;
     }
     event.preventDefault();
@@ -335,7 +336,7 @@ class MetricsBaseTool extends BaseTool {
       return;
     }
 
-    const nextSelector = this.nextSelector(currentSelector, event.shiftKey ? -1 : 1);
+    const nextSelector = this.nextSelector(currentSelector, direction);
     if (nextSelector) {
       this.metricSelection = [nextSelector];
       this._prevousMetricCenter = this.getPositionedMetricCenter(nextSelector);

@@ -115,6 +115,7 @@ import {
   persistentSceneSettingsKeysSet,
 } from "./scene-controller.js";
 import { MIN_SIDEBAR_WIDTH, Sidebar } from "./sidebar.js";
+import { isStudioEnabled, setStudioEnabled, Studio } from "./studio.js";
 import {
   getSelectionTransformationMenuItems,
   registerSelectionTransformationActions,
@@ -137,6 +138,7 @@ import BrushPanel from "./panel-brush.js";
 import DesignspaceNavigationPanel from "./panel-designspace-navigation.js";
 import GlyphNotePanel from "./panel-glyph-note.js";
 import KerningManagerPanel from "./panel-kerning-manager.js";
+import GlyphCategoriesPanel from "./panel-glyph-categories.js";
 import GlyphSearchPanel from "./panel-glyph-search.js";
 import ReferenceFontPanel from "./panel-reference-font.js";
 import RelatedGlyphsPanel from "./panel-related-glyphs.js";
@@ -315,6 +317,7 @@ export class EditorController extends ViewController {
     this.initTopBar();
     this.initContextMenuItems();
     this.initMiniConsole();
+    this.studio?.start();
 
     // If a stored active panel is not a plug-in, we can restore it before the plug-ins
     // are loaded. Else, it has to wait until after.
@@ -359,6 +362,21 @@ export class EditorController extends ViewController {
       this.pointerMoveHandler(event)
     );
     window.addEventListener("keydown", (event) => this.keyDownHandler(event));
+
+    // Keep track of how the focus got where it is
+    let usingPointer = false;
+    window.addEventListener(
+      "pointerdown",
+      () => (this._focusedWithPointer = usingPointer = true),
+      true
+    );
+    window.addEventListener("keydown", () => (usingPointer = false), true);
+    window.addEventListener(
+      "focusin",
+      () => (this._focusedWithPointer = usingPointer),
+      true
+    );
+
     window.addEventListener("keyup", (event) => this.keyUpHandler(event));
 
     this.canvasController.canvas.addEventListener("pointerdown", (event) =>
@@ -769,6 +787,16 @@ export class EditorController extends ViewController {
       (event) => this.enterCleanViewAndHandTool(event)
     );
 
+    registerAction(
+      "action.view.toggle-user-interface",
+      {
+        topic: "0020-action-topics.menu.view",
+        titleKey: "canvas.toggle-user-interface",
+        defaultShortCuts: [{ baseKey: "Tab" }],
+      },
+      () => this.setUserInterfaceHidden(!this.isUserInterfaceHidden)
+    );
+
     for (const layerDef of this.visualizationLayers.definitions) {
       this._registerActionForVisualizationLayer(layerDef);
     }
@@ -851,6 +879,7 @@ export class EditorController extends ViewController {
       { actionIdentifier: "action.zoom-in" },
       { actionIdentifier: "action.zoom-out" },
       { actionIdentifier: "action.zoom-fit-selection" },
+      { actionIdentifier: "action.view.toggle-user-interface" },
     ];
 
     if (typeof this.sceneModel.selectedGlyph !== "undefined") {
@@ -876,6 +905,19 @@ export class EditorController extends ViewController {
       },
     });
 
+    items.push(MenuItemDivider);
+    items.push(
+      this.studio
+        ? {
+            title: translate("studio.workspace"),
+            getItems: () => this.studio.getMenuItems(),
+          }
+        : {
+            title: translate("studio.use-studio-layout"),
+            callback: () => setStudioEnabled(true),
+          }
+    );
+
     return items;
   }
 
@@ -891,6 +933,9 @@ export class EditorController extends ViewController {
   }
 
   restoreOpenTabs(sidebarName) {
+    if (this.studio) {
+      return; // The studio restores its own layout
+    }
     // Restore the sidebar selection/visible state from localStorage.
     const panelName = localStorage.getItem(`fontra-selected-sidebar-${sidebarName}`);
     if (panelName) {
@@ -1562,9 +1607,15 @@ export class EditorController extends ViewController {
   initSidebars() {
     this.addSidebar(new Sidebar("left"));
     this.addSidebar(new Sidebar("right"));
+    if (isStudioEnabled()) {
+      this.studio = new Studio(this);
+    }
     this._addingCorePanels = true;
     this.addSidebarPanel(new SettingsPanel(this), "left");
     this.addSidebarPanel(new TextEntryPanel(this), "left");
+    if (this.studio) {
+      this.addSidebarPanel(new GlyphCategoriesPanel(this), "left");
+    }
     this.addSidebarPanel(new GlyphSearchPanel(this), "left");
     this.addSidebarPanel(new DesignspaceNavigationPanel(this), "left");
     this.addSidebarPanel(new ReferenceFontPanel(this), "left");
@@ -1648,6 +1699,7 @@ export class EditorController extends ViewController {
       panelElement,
       this._addingCorePanels ? "core" : "plugin"
     );
+    this.studio?.addPanel(panelElement, sidebarName);
 
     const tabElement = document.querySelector(
       `.sidebar-tab[data-sidebar-name="${panelElement.identifier}"]`
@@ -1687,6 +1739,15 @@ export class EditorController extends ViewController {
     );
     if (!sidebar) {
       return;
+    }
+    if (this.isUserInterfaceHidden) {
+      this.setUserInterfaceHidden(false);
+      if (this.getSidebarPanel(panelName).parentElement.classList.contains("selected")) {
+        return true; // It was open already, just not visible
+      }
+    }
+    if (this.studio) {
+      return this.studio.toggle(panelName, doFocus);
     }
     const onOff = sidebar.toggle(panelName);
     localStorage.setItem(
@@ -2043,7 +2104,25 @@ export class EditorController extends ViewController {
     });
   }
 
+  // True if the focus is on a control that the user reached with the keyboard,
+  // or that is not part of the regular interface, such as a dialog. In the
+  // interface, a control that was clicked keeps the focus: that doesn't count.
+  _isNavigatingWithKeyboard() {
+    const element = document.activeElement;
+    if (
+      !element ||
+      element === document.body ||
+      element === this.canvasController.canvas
+    ) {
+      return false;
+    }
+    return !this._focusedWithPointer || !element.closest(".cleanable-overlay");
+  }
+
   async keyDownHandler(event) {
+    if (event.key === "Tab" && this._isNavigatingWithKeyboard()) {
+      return; // Let the tab key do what it does best
+    }
     const actionIdentifier = getActionIdentifierFromKeyEvent(event);
     if (actionIdentifier) {
       this.sceneController.updateContextMenuState(null);
@@ -3964,6 +4043,36 @@ export class EditorController extends ViewController {
     }
     this.setSelectedTool(this.savedSelectedToolIdentifier);
     delete this.savedSelectedToolIdentifier;
+  }
+
+  get isUserInterfaceHidden() {
+    return document.documentElement.classList.contains("user-interface-hidden");
+  }
+
+  // Hide everything but the canvas, until further notice
+  setUserInterfaceHidden(onOff) {
+    if (onOff === this.isUserInterfaceHidden) {
+      return;
+    }
+    // The canvas controller compensates for the canvas getting larger
+    document.documentElement.classList.toggle("user-interface-hidden", onOff);
+
+    clearTimeout(this._userInterfaceHintTimer);
+    this._userInterfaceHint?.remove();
+    if (onOff) {
+      const shortCut = getShortCutRepresentationFromActionIdentifier(
+        "action.view.toggle-user-interface"
+      ).replace("⇥", "Tab");
+      this._userInterfaceHint = html.div({ class: "user-interface-hint", role: "status" }, [
+        translate("canvas.toggle-user-interface.hint", shortCut),
+      ]);
+      document.querySelector(".main-container").append(this._userInterfaceHint);
+      this._userInterfaceHintTimer = setTimeout(
+        () => this._userInterfaceHint.remove(),
+        2500
+      );
+    }
+    this.canvasController.canvas.focus();
   }
 
   buildContextMenuItems(event) {

@@ -1,6 +1,9 @@
 import { enumerate, withSavedState } from "@fontra/core/utils.ts";
 import { mulScalar } from "@fontra/core/var-funcs.js";
+import { isGlyphInView } from "./scene-culling.js";
 import { equalGlyphSelection } from "./scene-controller.js";
+
+const TINY_GLYPH_SIZE = 40; // pixels per em
 
 export class VisualizationLayers {
   constructor(definitions, darkTheme) {
@@ -75,6 +78,7 @@ export class VisualizationLayers {
         selectionFilter: layerDef.selectionFilter,
         parameters: parameters,
         draw: layerDef.draw,
+        drawWhenTiny: layerDef.drawWhenTiny,
       };
       layers.push(layer);
     }
@@ -88,14 +92,19 @@ export class VisualizationLayers {
 
     const { model, controller } = visContext;
     const context = controller.context;
+    const { hovered, selected, editing } = visContext.glyphsBySelectionMode;
+    const focusGlyphs = new Set([...hovered, ...selected, ...editing]);
 
     for (const layer of this.layers) {
       if (this._failedLayerIds.has(layer.identifier)) {
         continue;
       }
-      const items = this._selectItems(layer, visContext);
+      let items = this._selectItems(layer, visContext);
       if (items === null) {
         continue;
+      }
+      if (visContext.isTiny && !layer.drawWhenTiny) {
+        items = items.filter((item) => focusGlyphs.has(item));
       }
       for (const item of items) {
         withSavedState(context, () => {
@@ -143,13 +152,25 @@ export class VisualizationContext {
   constructor(model, controller) {
     this.model = model;
     this.controller = controller;
-    this.glyphsBySelectionMode = getGlyphsBySelectionMode(model);
+    const viewBox = controller.getViewBox();
+    // As long as there is nothing to draw, the font may not have been loaded
+    const unitsPerEm = model.positionedLines.length
+      ? model.fontController.unitsPerEm
+      : 1000;
+    this.glyphsBySelectionMode = getGlyphsBySelectionMode(model, (glyph) =>
+      isGlyphInView(glyph, viewBox, unitsPerEm)
+    );
+    // The glyphs are so small on screen that details drawn on top of them, such
+    // as measurements, can't be read
+    this.isTiny = controller.magnification * unitsPerEm < TINY_GLYPH_SIZE;
   }
 }
 
-function getGlyphsBySelectionMode(model) {
+function getGlyphsBySelectionMode(model, isInView = () => true) {
   const selectedPositionedGlyph = model.getSelectedPositionedGlyph();
-  const allPositionedGlyphs = model.positionedLines.flatMap((line) => line.glyphs);
+  const allPositionedGlyphs = model.positionedLines.flatMap((line) =>
+    line.glyphs.filter(isInView)
+  );
   return {
     all: allPositionedGlyphs,
     unselected: allPositionedGlyphs.filter(

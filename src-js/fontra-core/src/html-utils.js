@@ -99,7 +99,13 @@ export class UnlitElement extends SimpleElement {
     this.shadowRoot.innerHTML = "";
     this._attachStyles();
 
+    // If we are asked to render again while waiting, for example because the
+    // element moved to another place in the document, the last one wins.
+    const renderID = (this._renderID = (this._renderID ?? 0) + 1);
     let elements = await this.render();
+    if (renderID !== this._renderID) {
+      return;
+    }
     if (!elements) {
       return;
     }

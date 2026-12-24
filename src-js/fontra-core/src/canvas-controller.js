@@ -1,8 +1,10 @@
 import { normalizeRect, rectCenter, validateRect } from "./rectangle.ts";
-import { assert, clamp, consolidateCalls, isNumber, withSavedState } from "./utils.ts";
+import { assert, clamp, isNumber, withSavedState } from "./utils.ts";
 
 const DEFAULT_MIN_MAGNIFICATION = 0.005;
 const DEFAULT_MAX_MAGNIFICATION = 200;
+
+const MAX_IDLE_FRAMES = 5;
 
 export class CanvasController {
   constructor(canvas, magnificationChangedCallback) {
@@ -50,8 +52,33 @@ export class CanvasController {
     // canvas.addEventListener("pointerup", this.onEvent.bind(this), false);
     // canvas.addEventListener("pointercancel", this.onEvent.bind(this), false);
 
-    this.requestUpdate = consolidateCalls(() => this.draw());
+    this._animationFrameID = null;
+    this._needsUpdate = false;
+    this._idleFrames = 0;
     this.updateDevicePixelRatio();
+  }
+
+  requestUpdate() {
+    // Draw at most once per screen refresh, right before it happens
+    this._needsUpdate = true;
+    this._idleFrames = 0;
+    this._animationFrameID ??= requestAnimationFrame(() => this._handleAnimationFrame());
+  }
+
+  _handleAnimationFrame() {
+    if (this._needsUpdate) {
+      this._needsUpdate = false;
+      this.draw();
+    } else {
+      this._idleFrames++;
+    }
+    // Keep going for a little while. If we would request a frame only when there
+    // is something to draw, a request made by an animation, so during a frame,
+    // is drawn in the next one, and we'd skip every other frame.
+    this._animationFrameID =
+      this._idleFrames < MAX_IDLE_FRAMES
+        ? requestAnimationFrame(() => this._handleAnimationFrame())
+        : null;
   }
 
   updateDevicePixelRatio() {
