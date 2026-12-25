@@ -137,7 +137,8 @@ export class DiscreteVariationModel {
           errors = [];
         }
         errors.push({ message: exc.message, type: "interpolation-error" });
-        model = new BrokenVariationModel(this._locations[key]);
+        // `key` may have no sources, in which case `usedKey` is the nearest one
+        model = new BrokenVariationModel(this._locations[usedKey]);
         deltas.deltas[key] = model.getDeltas(deltas.sources[usedKey]);
         const cachedModelInfo = { model, usedKey, errors };
         this._models[key] = cachedModelInfo;
