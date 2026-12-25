@@ -44,7 +44,7 @@ export default class SpeedPunkPanel extends Panel {
   getContentElement() {
     this.controller = new ObservableController({
       enabled: false,
-      combLengthScale: 1.0,
+      combLengthScale: 5.0,
       combDensity: 20,
     });
 
@@ -124,7 +124,7 @@ export default class SpeedPunkPanel extends Panel {
     const title = div({ class: "sp-title" }, "Controls");
 
     const controls = [
-      { key: "combLengthScale", label: "Comb length", min: 0.1, max: 5.0, step: 0.1 },
+      { key: "combLengthScale", label: "Comb length", min: 0.1, max: 20.0, step: 0.1 },
       { key: "combDensity", label: "Comb density", min: 5, max: 50, step: 1 },
     ];
 

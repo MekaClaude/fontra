@@ -708,7 +708,7 @@ registerVisualizationLayerDefinition({
 
 export const speedpunkState = {
   enabled: false,
-  combLengthScale: 1.0,
+  combLengthScale: 5.0,
   combDensity: 20,
 };
 
