@@ -98,6 +98,7 @@ import { dialog, dialogSetup, message, askString } from "@fontra/web-components/
 import { registerQuickMenuAction } from "./quick-menu.js";
 import { normalizeFontraVersion, parsePluginBasePath } from "@fontra/core/plugins.js";
 import { BrushToolAdvanced } from "./edit-tools-brush-advanced.js";
+import { StrokeWeightTool } from "./edit-tools-stroke.js";
 import { CJKDesignFrame } from "./cjk-design-frame.js";
 import { CurveTrajectoryTool } from "./edit-tools-curve-trajectory.js";
 import { HandTool } from "./edit-tools-hand.js";
@@ -136,6 +137,7 @@ import { subVectors } from "@fontra/core/vector.js";
 import { ViewController } from "@fontra/core/view-controller.js";
 import CharactersGlyphsPanel from "./panel-characters-glyphs.js";
 import BrushPanel from "./panel-brush.js";
+import StrokePanel from "./panel-stroke.js";
 import DesignspaceNavigationPanel from "./panel-designspace-navigation.js";
 import GlyphNotePanel from "./panel-glyph-note.js";
 import KerningManagerPanel from "./panel-kerning-manager.js";
@@ -1272,6 +1274,7 @@ export class EditorController extends ViewController {
       TriangleGuardianTool,
       CurveTrajectoryTool,
       BrushToolAdvanced,
+      StrokeWeightTool,
       HandTool,
     ];
 
@@ -1637,6 +1640,7 @@ export class EditorController extends ViewController {
     this.addSidebarPanel(new CharactersGlyphsPanel(this), "right");
     this.addSidebarPanel(new SpeedPunkPanel(this), "right");
     this.addSidebarPanel(new BrushPanel(this), "right");
+    this.addSidebarPanel(new StrokePanel(this), "right");
     this._addingCorePanels = false;
 
     // Upon reload, the "animating" class may still be set (why?), so remove it

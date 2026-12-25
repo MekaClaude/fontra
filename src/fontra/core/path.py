@@ -211,6 +211,7 @@ class PackedPath:
                         del points[index]
                         del pointTypes[index]
                         del pointAttributes[index]
+            startPoint = endIndex
             if not pointTypes:
                 # Don't write empty contours
                 continue
@@ -247,7 +248,6 @@ class PackedPath:
                 )
                 segmentType = _pointToSegmentType.get(pointType, "line")
             pen.endPath()
-            startPoint = endIndex
 
     def getControlBounds(self):
         if not self.coordinates:

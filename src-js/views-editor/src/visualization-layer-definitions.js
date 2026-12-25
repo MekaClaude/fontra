@@ -136,7 +136,7 @@ registerVisualizationLayerDefinition({
     context.fillStyle = positionedGlyph.glyph.errors?.length
       ? parameters.errorColor
       : parameters.fillColor;
-    context.fill(positionedGlyph.glyph.flattenedPath2d);
+    context.fill(positionedGlyph.glyph.filledPath2d);
   },
 });
 
@@ -977,7 +977,7 @@ registerVisualizationLayerDefinition({
 function _drawSelectedGlyphLayer({ context, positionedGlyph, parameters }) {
   drawWithDoubleStroke(
     context,
-    positionedGlyph.glyph.flattenedPath2d,
+    positionedGlyph.glyph.filledPath2d,
     parameters.outerStrokeWidth,
     parameters.innerStrokeWidth,
     parameters.strokeColor,
@@ -1869,7 +1869,7 @@ export const allGlyphsCleanVisualizationLayerDefinition = {
   colorsDarkMode: { fillColor: "#FFF" },
   draw: ({ context, positionedGlyph, parameters, model, controller }) => {
     context.fillStyle = parameters.fillColor;
-    context.fill(positionedGlyph.glyph.flattenedPath2d);
+    context.fill(positionedGlyph.glyph.filledPath2d);
   },
 };
 
