@@ -386,8 +386,7 @@ export const strings = {
   "quickmenu.reverse": "Inverser",
   "quickmenu.ring-inner": "Anneau intérieur",
   "quickmenu.ring-outer": "Anneau extérieur",
-  "quickmenu.settings-message":
-    "Cliquez un segment, puis une action pour l'assigner. Si l'action est déjà utilisée, les deux segments échangent leurs actions.",
+  "quickmenu.settings-message": "Cliquez un segment, puis une action pour l'assigner. Si l'action est déjà utilisée, les deux segments échangent leurs actions.",
   "quickmenu.settings-palette": "Actions disponibles",
   "quickmenu.settings-reset": "Réinitialiser",
   "quickmenu.settings-title": "Menu rapide — personnalisation",
@@ -790,8 +789,7 @@ export const strings = {
   "tool-hints.puppet.move-dot": "déplacer un point",
   "tool-hints.ruler.measure": "mesurer",
   "tool-hints.ruler.remove": "enlever la règle",
-  "tool-hints.scale.drag-handles":
-    "glisser les poignées du cadre pour redimensionner ou pivoter",
+  "tool-hints.scale.drag-handles": "glisser les poignées du cadre pour redimensionner ou pivoter",
   "tool-hints.scale.from-opposite-origin": "à partir du centre",
   "tool-hints.scale.keep-proportions": "garder les proportions, ou pivoter par 45°",
   "tool-hints.sculpt.push": "pousser les points proches",
@@ -810,8 +808,7 @@ export const strings = {
   "tool-hints.stroke-weight.convert": "convertir en forme",
   "tool-hints.stroke-weight.remove": "retirer l’épaisseur",
   "tool-hints.stroke-weight.step": "augmenter ou réduire l’épaisseur",
-  "tool-hints.trajectory.about":
-    "Montre si chaque courbe est proche d’une courbe idéale",
+  "tool-hints.trajectory.about": "Montre si chaque courbe est proche d’une courbe idéale",
   "tool-hints.trajectory.apply": "appliquer la courbe idéale",
   "tool-hints.triangle.about": "Montre où les poignées vont trop loin",
   "tool-hints.triangle.explain": "expliquer sur le canevas",

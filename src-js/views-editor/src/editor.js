@@ -14,6 +14,7 @@ import {
   applicationSettingsController,
 } from "@fontra/core/application-settings.js";
 import { Backend } from "@fontra/core/backend-api.js";
+import { getNewBundledPlugins } from "@fontra/core/bundled-plugins.js";
 import { CanvasController } from "@fontra/core/canvas-controller.js";
 import { recordChanges } from "@fontra/core/change-recorder.js";
 import { applyChange } from "@fontra/core/changes.js";
@@ -165,6 +166,9 @@ const PASTE_BEHAVIOR_ADD = "add";
 // unreachable CDN, a server that never answers) must not hold up the other
 // plugins, nor the deferred restore of the sidebar tabs.
 const PLUGIN_LOAD_TIMEOUT = 10000;
+
+// Marks our own changes to the plug-in list, which do not need a page reload
+const BUNDLED_PLUGINS_SENDER = Symbol("bundled-plugins");
 
 // `AbortSignal.timeout` is not available in every browser Fontra runs in.
 function pluginLoadSignal() {
@@ -428,7 +432,9 @@ export class EditorController extends ViewController {
     });
 
     applicationSettingsController.addKeyListener(["plugins"], (event) => {
-      this.onPluginsUpdated();
+      if (event.senderInfo !== BUNDLED_PLUGINS_SENDER) {
+        this.onPluginsUpdated();
+      }
     });
 
     this.updateWithDelay();
@@ -961,27 +967,33 @@ export class EditorController extends ViewController {
   // browser's local storage), so a fresh installation starts out with none
   // of them — the editor looks like plain Fontra, and the panels that ship
   // with it are nowhere to be seen. The server knows which plug-ins are
-  // bundled, so ask it, once, on the first run. After that the list belongs
-  // to the user: plug-ins they remove stay removed.
+  // bundled, so ask it, and enable the ones that weren't offered before. After
+  // that the list belongs to the user: plug-ins they remove stay removed.
   async _enableBundledPlugins() {
     const seedKey = "fontra.plugins.bundledEnabled";
     try {
-      if (localStorage.getItem(seedKey)) {
-        return;
-      }
       const response = await fetch("/bundledplugins");
       if (!response.ok) {
         return;
       }
       const info = await response.json();
-      const bundled = (info.plugins || []).map((plugin) => ({
-        address: plugin.address,
-        types: ["editor"],
-      }));
-      if (bundled.length && !applicationSettings.plugins.length) {
-        applicationSettings.plugins = bundled;
+      const { newAddresses, seedValue } = getNewBundledPlugins(
+        (info.plugins || []).map((plugin) => plugin.address),
+        applicationSettings.plugins.map((plugin) => plugin.address),
+        localStorage.getItem(seedKey)
+      );
+      if (newAddresses.length) {
+        // They are about to be loaded, so there is no need to reload the page
+        applicationSettingsController.setItem(
+          "plugins",
+          [
+            ...applicationSettings.plugins,
+            ...newAddresses.map((address) => ({ address, types: ["editor"] })),
+          ],
+          BUNDLED_PLUGINS_SENDER
+        );
       }
-      localStorage.setItem(seedKey, "1");
+      localStorage.setItem(seedKey, seedValue);
     } catch (e) {
       console.warn("Could not enable the bundled plug-ins.", e);
     }
