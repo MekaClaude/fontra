@@ -74,14 +74,19 @@ export class StudioInfoBox {
     // Stay in view when the glyph is larger than the canvas
     const { canvasWidth, canvasHeight } = this.canvasController;
     const { offsetWidth, offsetHeight } = this.element;
-    const clamp = (value, max, margin) =>
-      Math.max(margin, Math.min(value, max - margin));
+    const clamp = (value, max, margin, minimum = margin) =>
+      Math.max(minimum, Math.min(value, max - margin));
     const left = clamp(
       point.x - offsetWidth / 2,
       canvasWidth - offsetWidth,
       TABS_WIDTH
     );
-    const top = clamp(point.y + GAP, canvasHeight - offsetHeight, GAP);
+    const toolBar = this.editorController.studio.toolBar.element;
+    const isToolBarFloating = toolBar.parentElement === this.element.parentElement;
+    const belowToolBar = isToolBarFloating
+      ? toolBar.offsetTop + toolBar.offsetHeight + GAP / 2
+      : GAP;
+    const top = clamp(point.y + GAP, canvasHeight - offsetHeight, GAP, belowToolBar);
     this.element.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
   }
 }

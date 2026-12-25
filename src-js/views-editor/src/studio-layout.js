@@ -10,7 +10,10 @@ export const STUDIO_STORAGE_KEY = "fontra-studio-layout";
 
 // Raise this when the built-in workspaces change in a way everyone should see.
 // The workspaces that people saved are kept.
-const STATE_VERSION = 2;
+const STATE_VERSION = 3;
+
+const MIN_FLOATING_WIDTH = 220;
+const MIN_FLOATING_HEIGHT = 80;
 
 export const SIDES = ["left", "right"];
 
@@ -124,9 +127,120 @@ export function normalizeLayout(value) {
     right: unique(source.right),
     hidden: unique(source.hidden),
     open: [...new Set(identifierList(source.open))],
-    toolsOnTop: source.toolsOnTop === true,
+    floating: normalizeFloating(source.floating),
+    toolsOnTop: source.toolsOnTop !== false,
+    toolOptions: source.toolOptions !== false,
+    hints: source.hints !== false,
     infoBox: source.infoBox !== false,
     hideOthers: source.hideOthers === true,
+  };
+}
+
+// Panels that float over the canvas keep their place in `left` or `right`: that
+// is where their tab is, and where they go when they are docked again.
+// `floating` maps their identifiers to { x, y, width, height }, in pixels from
+// the top left of the window. A height of null means: as tall as needed.
+function normalizeFloating(value) {
+  const result = {};
+  for (const [identifier, rect] of Object.entries(isObject(value) ? value : {})) {
+    if (
+      !isObject(rect) ||
+      !["x", "y", "width"].every((k) => Number.isFinite(rect[k]))
+    ) {
+      continue;
+    }
+    result[identifier] = {
+      x: rect.x,
+      y: rect.y,
+      width: Math.max(MIN_FLOATING_WIDTH, rect.width),
+      height: Number.isFinite(rect.height)
+        ? Math.max(MIN_FLOATING_HEIGHT, rect.height)
+        : null,
+    };
+  }
+  return result;
+}
+
+export const isFloating = (layout, identifier) =>
+  Object.hasOwn(layout.floating, identifier);
+
+// Take a panel out of its stack, or move it when it floats already
+export function floatPanel(layout, identifier, rect) {
+  return {
+    ...layout,
+    floating: normalizeFloating({ ...layout.floating, [identifier]: rect }),
+  };
+}
+
+export function dockPanel(layout, identifier) {
+  const { [identifier]: _, ...floating } = layout.floating;
+  return { ...layout, floating };
+}
+
+// Where to put panels to have them all in view, side by side: columns that
+// start at the left or right edge of `area` and grow towards the middle.
+// `panels` is a list of { identifier, side, width, height }.
+export function explodePanels(panels, area, gap = 12) {
+  const result = {};
+  const bottom = area.y + area.height;
+  for (const side of SIDES) {
+    const column = { inset: gap, y: area.y + gap, width: 0 };
+    for (const { identifier, width, height } of panels.filter((p) => p.side === side)) {
+      const fittingHeight = Math.min(height, area.height - 2 * gap);
+      if (column.width && column.y + fittingHeight + gap > bottom) {
+        column.inset += column.width + gap;
+        column.y = area.y + gap;
+        column.width = 0;
+      }
+      result[identifier] = {
+        x:
+          side === "left"
+            ? area.x + column.inset
+            : area.x + area.width - column.inset - width,
+        y: column.y,
+        width,
+        height: fittingHeight,
+      };
+      column.y += fittingHeight + gap;
+      column.width = Math.max(column.width, width);
+    }
+  }
+  return result;
+}
+
+// Keep a floating panel inside `area`, or at least its top left when it is larger
+export function keepInView(rect, area) {
+  const clamp = (value, min, max) => Math.max(min, Math.min(value, max));
+  return {
+    ...rect,
+    x: clamp(rect.x, area.x, area.x + area.width - rect.width),
+    y: clamp(rect.y, area.y, area.y + area.height - (rect.height ?? 0)),
+    height: rect.height && Math.min(rect.height, area.height),
+  };
+}
+
+// Let a moving panel stick to the edges of `others`, and leave a gap next to them
+export function snapRect(rect, others, { distance = 8, gap = 8 } = {}) {
+  const snap = (position, size, start, end) => {
+    let best = null;
+    for (const other of others) {
+      const [from, to] = [other[start], other[start] + other[end]];
+      for (const target of [from, to - size, to + gap, from - gap - size]) {
+        const delta = target - position;
+        if (
+          Math.abs(delta) <= distance &&
+          Math.abs(delta) < Math.abs(best ?? Infinity)
+        ) {
+          best = delta;
+        }
+      }
+    }
+    return position + (best ?? 0);
+  };
+  return {
+    ...rect,
+    x: snap(rect.x, rect.width, "x", "width"),
+    y: snap(rect.y, rect.height ?? 0, "y", "height"),
   };
 }
 

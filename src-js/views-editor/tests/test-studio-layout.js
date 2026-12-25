@@ -15,7 +15,8 @@ describe("studio-layout tests", () => {
       const result = studio.normalizeLayout(value);
       expect(result.left).to.deep.equal([]);
       expect(result.right).to.deep.equal([]);
-      expect(result.toolsOnTop).to.equal(false);
+      expect(result.toolsOnTop).to.equal(true);
+      expect(result.floating).to.deep.equal({});
     }
     expect(studio.normalizeLayout({ left: ["a", "a"], right: ["a"] })).to.deep.include({
       left: ["a"],
@@ -101,6 +102,67 @@ describe("studio-layout tests", () => {
     expect(state.workspace).to.equal(null);
     expect(state.current).to.deep.equal(layout);
     expect(studio.applyWorkspace(state, "custom:gone")).to.equal(state);
+  });
+});
+
+describe("floating panel tests", () => {
+  const rect = { x: 10, y: 20, width: 300, height: null };
+  const area = { x: 40, y: 80, width: 1000, height: 600 };
+
+  it("floats and docks panels, which keep their place on a side", () => {
+    const floating = studio.floatPanel(layout, "b", rect);
+    expect(studio.isFloating(floating, "b")).to.equal(true);
+    expect(floating.left).to.deep.equal(["a", "b", "c"]);
+    expect(studio.dockPanel(floating, "b")).to.deep.equal(layout);
+  });
+
+  it("survives being stored, and drops what is unusable", () => {
+    const { floating } = studio.normalizeLayout({
+      floating: { a: rect, b: { x: 1 }, c: { x: 0, y: 0, width: 5, height: 5 } },
+    });
+    expect(floating.a).to.deep.equal(rect);
+    expect(Object.keys(floating)).to.deep.equal(["a", "c"]);
+    expect(floating.c.width).to.be.above(100);
+  });
+
+  it("explodes panels without overlap, inside the area", () => {
+    const panels = ["left", "left", "left", "right", "right"].map((side, index) => ({
+      identifier: `${index}`,
+      side,
+      width: 200,
+      height: 280,
+    }));
+    const rects = Object.values(studio.explodePanels(panels, area));
+    expect(rects.length).to.equal(5);
+    for (const [i, a] of rects.entries()) {
+      expect(a.x).to.be.at.least(area.x);
+      expect(a.x + a.width).to.be.at.most(area.x + area.width);
+      expect(a.y + a.height).to.be.at.most(area.y + area.height);
+      for (const b of rects.slice(i + 1)) {
+        const overlaps =
+          a.x < b.x + b.width &&
+          b.x < a.x + a.width &&
+          a.y < b.y + b.height &&
+          b.y < a.y + a.height;
+        expect(overlaps).to.equal(false);
+      }
+    }
+  });
+
+  it("keeps panels within reach", () => {
+    const far = studio.keepInView({ ...rect, x: 5000, y: -50 }, area);
+    expect(far.x).to.be.below(area.x + area.width);
+    expect(far.y).to.equal(area.y);
+  });
+
+  it("sticks to other panels when close", () => {
+    const other = { x: 100, y: 100, width: 200, height: 200 };
+    const moving = { x: 305, y: 104, width: 220, height: 90 };
+    expect(studio.snapRect(moving, [other])).to.deep.include({ x: 308, y: 100 });
+    expect(studio.snapRect({ ...moving, x: 400, y: 160 }, [other])).to.deep.include({
+      x: 400,
+      y: 160,
+    });
   });
 });
 
