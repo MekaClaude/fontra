@@ -21,6 +21,7 @@ import {
 } from "./cadence-engine.js";
 import { getPresetNames, loadPreset } from "./cadence-presets.js";
 import { state } from "./cadence-state.js";
+import { controlStyles } from "../_shared/controls.js";
 import { el } from "../_shared/dom.js";
 import { Panel } from "../_shared/panel.js";
 
@@ -46,8 +47,9 @@ export default class CadenceSpacerPanel extends Panel {
   inlineSVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="currentColor"><path d="M237.66,133.66l-32,32a8,8,0,0,1-11.32-11.32L212.69,136H43.31l18.35,18.34a8,8,0,0,1-11.32,11.32l-32-32a8,8,0,0,1,0-11.32l32-32a8,8,0,0,1,11.32,11.32L43.31,120H212.69l-18.35-18.34a8,8,0,0,1,11.32-11.32l32,32A8,8,0,0,1,237.66,133.66Z"/></svg>`;
 
   static styles = `
-    #cs-panel { padding: 12px; display: flex; flex-direction: column; gap: 12px; font-size: 12px; }
-    .cs-section { display: flex; flex-direction: column; gap: 6px; }
+    ${controlStyles}
+    #cs-panel { padding: 4px 12px 12px; display: flex; flex-direction: column; gap: 10px; font-size: 12px; }
+    .cs-section { display: flex; flex-direction: column; gap: 5px; }
     .cs-section-title {
       font-size: 11px; font-weight: 500; text-transform: uppercase;
       letter-spacing: .05em; color: var(--ui-element-foreground-color);
@@ -55,6 +57,10 @@ export default class CadenceSpacerPanel extends Panel {
       border-bottom: 0.5px solid var(--ui-element-background-color);
     }
     .cs-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .cs-row > select, .cs-row > input:is([type="text"], [type="search"]) { flex: 1; min-width: 0; max-width: 70%; }
+    /* Short settings sit side by side when there is room for it */
+    .cs-pairs { display: grid; grid-template-columns: repeat(auto-fit, minmax(115px, 1fr)); gap: 5px 12px; }
+    .cs-toggles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 4px 12px; }
     .cs-label { color: var(--ui-element-foreground-color); }
     .cs-hint { color: var(--ui-element-foreground-color); opacity: .55; font-size: 11px; line-height: 1.35; }
     .cs-error {
@@ -76,9 +82,9 @@ export default class CadenceSpacerPanel extends Panel {
     .cs-editor-row { display: flex; align-items: center; gap: 4px; }
     .cs-editor-row input { min-width: 0; }
     .cs-editor-row .cs-glyph { flex: 1 1 40%; }
-    .cs-editor-row .cs-num { flex: 0 0 46px; }
-    .cs-editor-row .cs-side { flex: 0 0 58px; }
-    .cs-editor-row .cs-del { flex: 0 0 22px; }
+    .cs-editor-row .cs-num { flex: 0 1 46px; padding: 0 2px 0 5px; }
+    .cs-editor-row .cs-side { flex: 0 1 54px; padding: 0 2px; }
+    .cs-editor-row .cs-del { flex: 0 0 22px; padding: 0; }
     .cs-progress { height: 4px; background: var(--ui-element-background-color); border-radius: 2px; overflow: hidden; }
     .cs-progress-bar { height: 100%; width: 0; background: #1D9E75; transition: width .1s linear; }
     .cs-summary { font-size: 11px; line-height: 1.4; white-space: pre-wrap; }
@@ -178,15 +184,25 @@ export default class CadenceSpacerPanel extends Panel {
     const saveButton = button({ type: "button" }, "Save table…");
     saveButton.addEventListener("click", () => this._downloadTable());
 
+    // The browser's own file field is too wide for a sidebar
+    fileInput.hidden = true;
+    const loadButton = button(
+      { type: "button", title: "Load a spacing table from a .txt or .csv file" },
+      "Load table…"
+    );
+    loadButton.addEventListener("click", () => {
+      fileInput.value = ""; // So that the same file can be loaded again
+      fileInput.click();
+    });
+
     return div({ class: "cs-section" }, [
       title,
       div({ class: "cs-row" }, [
         label({ class: "cs-label" }, "Preset"),
         this._presetSelect,
       ]),
-      div({ class: "cs-row" }, [label({ class: "cs-label" }, "Load .txt/.csv"), fileInput]),
+      div({ class: "cs-actions" }, [loadButton, fileInput, saveButton]),
       this._tableSourceLabel,
-      div({ class: "cs-actions" }, [saveButton]),
     ]);
   }
 
@@ -237,7 +253,8 @@ export default class CadenceSpacerPanel extends Panel {
       this._invalidatePreview();
     });
 
-    const suggestButton = button({ type: "button" }, "Beam from glyph");
+    const suggestButton = button({ type: "button" }, "From glyph");
+    suggestButton.title = "Put the beam in the middle of the selected glyph";
     suggestButton.addEventListener("click", () => this._suggestBeam());
 
     this._diagnostics = div({ class: "cs-hint" }, "—");
@@ -263,21 +280,23 @@ export default class CadenceSpacerPanel extends Panel {
 
     return div({ class: "cs-section" }, [
       title,
-      div({ class: "cs-row" }, [
-        label({ class: "cs-label" }, "Grid steps"),
-        this._gridStepsInput,
-      ]),
-      div({ class: "cs-row" }, [
-        label({ class: "cs-label" }, "Reference glyph"),
-        this._refSelect,
-      ]),
-      div({ class: "cs-row" }, [
-        label({ class: "cs-label" }, "Beam Y"),
-        this._beamInput,
+      div({ class: "cs-pairs" }, [
+        div({ class: "cs-row" }, [
+          label({ class: "cs-label" }, "Grid steps"),
+          this._gridStepsInput,
+        ]),
+        div({ class: "cs-row" }, [
+          label({ class: "cs-label" }, "Reference"),
+          this._refSelect,
+        ]),
+        div({ class: "cs-row" }, [
+          label({ class: "cs-label" }, "Beam Y"),
+          this._beamInput,
+        ]),
         suggestButton,
       ]),
       this._diagnostics,
-      ...toggleRows,
+      div({ class: "cs-toggles" }, toggleRows),
     ]);
   }
 
@@ -458,7 +477,7 @@ export default class CadenceSpacerPanel extends Panel {
       title,
       div({ class: "cs-row" }, [label({ class: "cs-label" }, "Filter"), this._editorFilter]),
       this._editorList,
-      div({ class: "cs-row" }, [newName, newSide, newLeft, newRight, addButton]),
+      div({ class: "cs-editor-row" }, [newName, newSide, newLeft, newRight, addButton]),
       div({ class: "cs-section-title" }, "Tabular figures"),
       div({ class: "cs-row" }, [
         label({ class: "cs-label" }, "Width"),

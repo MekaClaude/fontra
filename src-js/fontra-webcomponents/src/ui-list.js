@@ -474,7 +474,7 @@ export class UIList extends UnlitElement {
 
       if (colDesc.minWidth) {
         cell.classList.add("resizable");
-        const resizeHandle = this._setupResizeHandle(colDesc);
+        const resizeHandle = this._setupResizeHandle(colDesc, cellContainer);
         cellContainer.appendChild(resizeHandle);
       }
 
@@ -489,7 +489,7 @@ export class UIList extends UnlitElement {
     return this.headerContainer;
   }
 
-  _setupResizeHandle(colDesc) {
+  _setupResizeHandle(colDesc, cellContainer) {
     const resizeHandle = html.div({ class: "header-resize-handle" });
 
     let initialEvent;
@@ -498,6 +498,11 @@ export class UIList extends UnlitElement {
     resizeHandle.addEventListener("mousedown", (event) => {
       initialEvent = event;
       initialWidth = this.columnWidths[colDesc.key] ?? colDesc.width;
+      if (typeof initialWidth != "number") {
+        // A CSS length: continue from what it amounts to now
+        const cell = this.rowsElement?.querySelector(`.text-cell.${colDesc.key}`);
+        initialWidth = parseFloat(getComputedStyle(cell ?? cellContainer).width);
+      }
       document.addEventListener("mousemove", mouseMoveHandler);
       document.addEventListener("mouseup", mouseUpHandler);
       document.body.style.cursor = "col-resize";

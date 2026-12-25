@@ -425,6 +425,10 @@
 
 .studio-panel.open {
   display: block;
+  /* For the panel styles in src/panel.js */
+  --panel-title-display: none;
+  --panel-section-padding: 0.4em 1em 0.7em;
+  --panel-gap: 0;
 }
 
 .studio-panel-header {
@@ -495,6 +499,37 @@
 
 .studio-panel > .sidebar-content[data-sidebar-name="text-entry"] {
   height: 30rem;
+}
+
+/* They also take the height that the other panels leave, unless they got a height
+   by hand. */
+.studio-panel.open:not(.floating):has(
+    > .sidebar-content:is(
+        [data-sidebar-name="glyph-search"],
+        [data-sidebar-name="designspace-navigation"],
+        [data-sidebar-name="characters-glyphs"],
+        [data-sidebar-name="related-glyphs"],
+        [data-sidebar-name="reference-font"],
+        [data-sidebar-name="text-entry"],
+        [data-sidebar-name="kerning-manager"]
+      ):not([style*="height"])
+  ) {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+}
+
+.studio-panel.open:not(.floating) > .sidebar-content:not([style*="height"]) {
+  flex: 1 0 auto;
+}
+
+.studio-panel.open:not(.floating) > .studio-panel-header {
+  flex: none;
+}
+
+/* A panel that is alone in its stack can use all of it */
+.studio-stack:not(:has(> .open ~ .open)) > .studio-panel > .sidebar-content {
+  max-height: none;
 }
 
 .studio-panel > .sidebar-content[data-sidebar-name="preview"] {

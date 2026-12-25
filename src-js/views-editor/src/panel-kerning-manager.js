@@ -40,6 +40,16 @@ export default class KerningManagerPanel extends Panel {
       flex-wrap: wrap;
     }
 
+    .kerning-manager-actions > button {
+      font: inherit;
+      color: var(--text-input-foreground-color);
+      background-color: var(--text-input-background-color);
+      border: none;
+      border-radius: 0.35em;
+      padding: 0.25em 0.8em;
+      cursor: pointer;
+    }
+
     .kerning-manager-summary {
       font-size: 0.9em;
       opacity: 0.8;
@@ -48,8 +58,8 @@ export default class KerningManagerPanel extends Panel {
 
     .kerning-manager-controls {
       display: grid;
-      grid-template-columns: 1fr auto;
-      gap: 0.4em;
+      grid-template-columns: repeat(auto-fit, minmax(7.5em, 1fr));
+      gap: 0.4em 0.6em;
       align-items: center;
       padding-top: 0;
       padding-bottom: 0;
@@ -81,7 +91,7 @@ export default class KerningManagerPanel extends Panel {
 
     .kerning-side-columns {
       display: grid;
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5em), 1fr));
       gap: 0.5em;
     }
 
@@ -197,11 +207,9 @@ export default class KerningManagerPanel extends Panel {
 
     .kerning-pair-values {
       grid-column: 1 / -1;
-      font-size: 0.8em;
+      font-size: 0.85em;
       opacity: 0.7;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
+      overflow-wrap: anywhere;
     }
 
     .kerning-pair-kind {
@@ -260,7 +268,7 @@ export default class KerningManagerPanel extends Panel {
   getContentElement() {
     return html.div({ class: "panel" }, [
       html.div({ class: "panel-section kerning-manager-header" }, [
-        html.b({}, [translate("sidebar.kerning-manager.title")]),
+        html.b({ class: "panel-title" }, [translate("sidebar.kerning-manager.title")]),
         html.div({ class: "kerning-manager-actions" }, [
           html.button(
             {

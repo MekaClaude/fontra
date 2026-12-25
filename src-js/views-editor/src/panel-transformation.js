@@ -25,8 +25,39 @@ export default class TransformationPanel extends Panel {
   }
 
   .origin-radio-buttons {
-    display: grid;
+    display: inline-grid;
     grid-template-columns: auto auto auto;
+  }
+
+  .ui-form-label:has(> .origin-radio-buttons) {
+    height: auto;
+  }
+
+  .icon-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.3em;
+  }
+
+  .icon-row > icon-button {
+    box-sizing: border-box;
+    flex: 0 1 2.4em;
+    width: 2.4em;
+    height: 2em;
+    margin: 0;
+    padding: 0.25em 0.45em;
+    border-radius: 0.35em;
+  }
+
+  .icon-row > input {
+    width: 4.5em;
+    height: 1.6em;
+    margin-left: 0.4em;
+  }
+
+  .icon-row > icon-button:hover {
+    background-color: var(--text-input-background-color);
   }
 
   .origin-radio-buttons > input[type="radio"] {
@@ -105,7 +136,7 @@ export default class TransformationPanel extends Panel {
     });
 
     let radioButtonOrigin = html.createDomElement("div", {
-      class: "origin-radio-buttons ui-form-center",
+      class: "origin-radio-buttons",
     });
 
     for (const keyY of ["top", "middle", "bottom"]) {
@@ -129,16 +160,11 @@ export default class TransformationPanel extends Panel {
       }
     }
 
-    formContents.push({
-      type: "single-icon",
-      element: radioButtonOrigin,
-    });
-
-    formContents.push({ type: "divider" });
+    radioButtonOrigin.title = translate("sidebar.selection-transformation.origin");
 
     formContents.push({
       type: "edit-number-x-y",
-      label: translate("sidebar.selection-transformation.origin"),
+      label: radioButtonOrigin,
       fieldX: {
         key: "originXButton",
         value: transformationParameters.originXButton,
@@ -367,216 +393,98 @@ export default class TransformationPanel extends Panel {
       },
     });
 
-    formContents.push({ type: "spacer" });
-    formContents.push({
-      type: "header",
-      label: translate("sidebar.selection-transformation.align"),
-    });
+    const key = "sidebar.selection-transformation";
+    const pushIcons = (titleKey, icons, ...extraElements) => {
+      formContents.push({ type: "line-spacer" });
+      formContents.push({ type: "header", label: translate(titleKey) });
+      formContents.push({
+        type: "single-icon",
+        element: html.div({ class: "icon-row" }, [
+          ...icons.map(([iconName, title, onclick, action = ""]) =>
+            html.createDomElement("icon-button", {
+              "src": `/tabler-icons/${iconName}.svg`,
+              title,
+              onclick,
+              "data-action": action,
+            })
+          ),
+          ...extraElements,
+        ]),
+      });
+    };
 
-    formContents.push({
-      type: "universal-row",
-      field1: {
-        type: "auxiliaryElement",
-        key: "AlignLeft",
-        auxiliaryElement: html.createDomElement("icon-button", {
-          src: "/tabler-icons/vertical-align-left.svg",
-          onclick: (event) => this.doMoveObjects("align.left"),
-          class: "ui-form-icon ui-form-icon-button",
-          title: translate("sidebar.selection-transformation.align.left"),
-        }),
-      },
-      field2: {
-        type: "auxiliaryElement",
-        key: "AlignCenter",
-        auxiliaryElement: html.createDomElement("icon-button", {
-          src: "/tabler-icons/vertical-align-center.svg",
-          onclick: (event) => this.doMoveObjects("align.center"),
-          title: translate("sidebar.selection-transformation.align.center"),
-          class: "ui-form-icon",
-        }),
-      },
-      field3: {
-        type: "auxiliaryElement",
-        key: "AlignRight",
-        auxiliaryElement: html.createDomElement("icon-button", {
-          src: "/tabler-icons/vertical-align-right.svg",
-          onclick: (event) => this.doMoveObjects("align.right"),
-          title: translate("sidebar.selection-transformation.align.right"),
-          class: "ui-form-icon",
-        }),
-      },
-    });
+    const alignIcons = [
+      ["align.left", "vertical-align-left"],
+      ["align.center", "vertical-align-center"],
+      ["align.right", "vertical-align-right"],
+      ["align.top", "horizontal-align-top"],
+      ["align.middle", "horizontal-align-center"],
+      ["align.bottom", "horizontal-align-bottom"],
+    ];
 
-    formContents.push({
-      type: "universal-row",
-      field1: {
-        type: "auxiliaryElement",
-        key: "AlignTop",
-        auxiliaryElement: html.createDomElement("icon-button", {
-          src: "/tabler-icons/horizontal-align-top.svg",
-          onclick: (event) => this.doMoveObjects("align.top"),
-          title: translate("sidebar.selection-transformation.align.top"),
-          class: "ui-form-icon ui-form-icon-button",
-        }),
-      },
-      field2: {
-        type: "auxiliaryElement",
-        key: "AlignMiddle",
-        auxiliaryElement: html.createDomElement("icon-button", {
-          src: "/tabler-icons/horizontal-align-center.svg",
-          onclick: (event) => this.doMoveObjects("align.middle"),
-          title: translate("sidebar.selection-transformation.align.middle"),
-          class: "ui-form-icon",
-        }),
-      },
-      field3: {
-        type: "auxiliaryElement",
-        key: "AlignMiddle",
-        auxiliaryElement: html.createDomElement("icon-button", {
-          src: "/tabler-icons/horizontal-align-bottom.svg",
-          onclick: (event) => this.doMoveObjects("align.bottom"),
-          title: translate("sidebar.selection-transformation.align.bottom"),
-          class: "ui-form-icon",
-        }),
-      },
-    });
+    pushIcons(
+      `${key}.align`,
+      alignIcons.map(([action, iconName]) => [
+        iconName,
+        translate(`${key}.${action}`),
+        () => this.doMoveObjects(action),
+        action,
+      ])
+    );
 
     // The same commands as "Align left (points)" etc. in the context menu: they
     // move the selected points themselves, instead of the whole contours.
-    formContents.push({ type: "spacer" });
-    formContents.push({
-      type: "header",
-      label: translate("sidebar.selection-transformation.align-points"),
+    pushIcons(
+      `${key}.align-points`,
+      alignIcons.map(([action, iconName]) => [
+        iconName,
+        getPointsLabel(action),
+        () => this.doMoveObjects(`${action}.points`),
+        `${action}.points`,
+      ])
+    );
+
+    const spacing = html.input({
+      type: "number",
+      step: "any",
+      value: transformationParameters.customDistributionSpacing ?? "",
+      title: translate(`${key}.distribute.distance-in-units`),
+      ariaLabel: translate(`${key}.distribute.distance-in-units`),
+      onchange: (event) => {
+        const value = event.target.valueAsNumber;
+        transformationParameters.customDistributionSpacing = Number.isNaN(value)
+          ? null
+          : value;
+      },
     });
 
-    const alignPointsRows = [
+    pushIcons(
+      `${key}.distribute`,
       [
-        ["align.left", "vertical-align-left"],
-        ["align.center", "vertical-align-center"],
-        ["align.right", "vertical-align-right"],
-      ],
+        ["distribute.horizontally", "layout-distribute-vertical"],
+        ["distribute.vertically", "layout-distribute-horizontal"],
+      ].map(([action, iconName]) => [
+        iconName,
+        translate(`${key}.${action}`),
+        () => this.doMoveObjects(action),
+        action,
+      ]),
+      spacing
+    );
+
+    pushIcons(
+      `${key}.path-operations`,
       [
-        ["align.top", "horizontal-align-top"],
-        ["align.middle", "horizontal-align-center"],
-        ["align.bottom", "horizontal-align-bottom"],
-      ],
-    ];
-
-    for (const buttons of alignPointsRows) {
-      const row = { type: "universal-row" };
-      buttons.forEach(([keyPart, iconName], index) => {
-        row[`field${index + 1}`] = {
-          type: "auxiliaryElement",
-          key: `${keyPart}.points`,
-          auxiliaryElement: html.createDomElement("icon-button", {
-            "src": `/tabler-icons/${iconName}.svg`,
-            "onclick": (event) => this.doMoveObjects(`${keyPart}.points`),
-            "title": getPointsLabel(keyPart),
-            "class": "ui-form-icon",
-            "data-action": `${keyPart}.points`,
-          }),
-        };
-      });
-      formContents.push(row);
-    }
-
-    formContents.push({ type: "spacer" });
-    formContents.push({
-      type: "header",
-      label: translate("sidebar.selection-transformation.distribute"),
-    });
-
-    formContents.push({
-      type: "universal-row",
-      field1: {
-        type: "auxiliaryElement",
-        key: "distributeHorizontally",
-        auxiliaryElement: html.createDomElement("icon-button", {
-          src: "/tabler-icons/layout-distribute-vertical.svg",
-          onclick: (event) => this.doMoveObjects("distribute.horizontally"),
-          title: translate("sidebar.selection-transformation.distribute.horizontally"),
-          class: "ui-form-icon ui-form-icon-button",
-        }),
-      },
-      field2: {
-        type: "auxiliaryElement",
-        key: "distributeVertically",
-        auxiliaryElement: html.createDomElement("icon-button", {
-          src: "/tabler-icons/layout-distribute-horizontal.svg",
-          onclick: (event) => this.doMoveObjects("distribute.vertically"),
-          title: translate("sidebar.selection-transformation.distribute.vertically"),
-          class: "ui-form-icon",
-        }),
-      },
-      field3: {
-        type: "edit-number",
-        key: "customDistributionSpacing",
-        value: transformationParameters.customDistributionSpacing,
-        allowEmptyField: true,
-        tooltip: translate(
-          "sidebar.selection-transformation.distribute.distance-in-units"
-        ),
-      },
-    });
-
-    formContents.push({ type: "spacer" });
-
-    const labelKeyPathOperations = "sidebar.selection-transformation.path-operations";
-
-    formContents.push({
-      type: "header",
-      label: translate(labelKeyPathOperations),
-    });
-
-    formContents.push({
-      type: "universal-row",
-      field1: {
-        type: "auxiliaryElement",
-        key: "removeOverlaps",
-        auxiliaryElement: html.createDomElement("icon-button", {
-          src: "/tabler-icons/layers-union.svg",
-          onclick: (event) => this.doPathOperation("union"),
-          title: translate(`${labelKeyPathOperations}.union`),
-          class: "ui-form-icon ui-form-icon-button",
-        }),
-      },
-      field2: {
-        type: "auxiliaryElement",
-        key: "subtractContours",
-        auxiliaryElement: html.createDomElement("icon-button", {
-          src: "/tabler-icons/layers-subtract.svg",
-          onclick: (event) => this.doPathOperation("subtract"),
-          title: translate(`${labelKeyPathOperations}.subtract`),
-          class: "ui-form-icon",
-        }),
-      },
-      field3: {
-        type: "auxiliaryElement",
-        key: "intersectContours",
-        auxiliaryElement: html.createDomElement("icon-button", {
-          src: "/tabler-icons/layers-intersect-2.svg",
-          onclick: (event) => this.doPathOperation("intersect"),
-          title: translate(`${labelKeyPathOperations}.intersect`),
-          class: "ui-form-icon",
-        }),
-      },
-    });
-
-    formContents.push({
-      type: "universal-row",
-      field1: {
-        type: "auxiliaryElement",
-        key: "excludeContours",
-        auxiliaryElement: html.createDomElement("icon-button", {
-          src: "/tabler-icons/layers-difference.svg",
-          onclick: (event) => this.doPathOperation("exclude"),
-          title: translate(`${labelKeyPathOperations}.exclude`),
-          class: "ui-form-icon ui-form-icon-button",
-        }),
-      },
-      field2: {},
-      field3: {},
-    });
+        ["union", "layers-union"],
+        ["subtract", "layers-subtract"],
+        ["intersect", "layers-intersect-2"],
+        ["exclude", "layers-difference"],
+      ].map(([operation, iconName]) => [
+        iconName,
+        translate(`${key}.path-operations.${operation}`),
+        () => this.doPathOperation(operation),
+      ])
+    );
 
     this.infoForm.setFieldDescriptions(formContents);
 

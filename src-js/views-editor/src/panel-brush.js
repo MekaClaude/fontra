@@ -39,24 +39,84 @@ const FLOAT_KEYS = new Set([
   "contrast", "smoothness", "taper", "simplify", "sculptStrength",
 ]);
 
+function formatValue(key, value) {
+  return FLOAT_KEYS.has(key) ? Number(value).toFixed(2) : String(Math.round(value));
+}
+
+// Color the part of the track at the left of the thumb
+function showFilled(slider) {
+  const [min, max] = [parseFloat(slider.min), parseFloat(slider.max)];
+  const filled = (100 * (slider.valueAsNumber - min)) / (max - min);
+  slider.style.setProperty("--filled", `${filled}%`);
+}
+
 const STYLES = `
-  .brush-panel { display: flex; flex-direction: column; gap: 0.8em; padding: 0.8em; }
-  .brush-panel-header { font-size: 0.9em; font-weight: 600; color: var(--ui-element-foreground-color); margin-bottom: 0.2em; }
-  .brush-panel-section { display: flex; flex-direction: column; gap: 0.5em; }
-  .brush-panel-label { font-size: 0.8em; color: var(--ui-element-foreground-color); opacity: 0.8; min-width: 60px; user-select: none; }
-  .brush-panel-value { font-size: 0.8em; color: var(--ui-element-foreground-color); min-width: 40px; text-align: right; font-feature-settings: "tnum"; }
-  .brush-mode-selector { display: flex; gap: 2px; background: var(--segmented-bg, rgba(255, 255, 255, 0.06)); border: 1px solid var(--segmented-border, rgba(255, 255, 255, 0.1)); border-radius: 6px; padding: 2px; }
-  .brush-mode-btn { flex: 1; padding: 6px 8px; border: none; border-radius: 4px; background: transparent; color: var(--ui-element-foreground-color); font-family: "fontra-ui-regular", sans-serif; font-size: 0.75em; cursor: pointer; transition: background 150ms, box-shadow 150ms; outline: none; }
-  .brush-mode-btn:hover { background: var(--segmented-active-bg, rgba(255, 255, 255, 0.12)); }
-  .brush-mode-btn.is-active { background: var(--segmented-active-bg, rgba(255, 255, 255, 0.12)); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.06); font-weight: 700; }
-  .brush-slider { display: flex; align-items: center; gap: 6px; width: 100%; }
-  .brush-slider input[type="range"] { flex: 1; height: 4px; -webkit-appearance: none; appearance: none; background: var(--slider-track-color, #555); border-radius: 2px; outline: none; }
-  .brush-slider input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 14px; height: 14px; background: var(--foreground-color, #ddd); border: 2px solid var(--fontra-red-color, #f11759); border-radius: 50%; cursor: grab; }
-  .brush-slider input[type="range"]::-webkit-slider-thumb:active { cursor: grabbing; }
-  .brush-preview { width: 100%; height: 60px; background: var(--text-input-background-color, #1a1a1a); border-radius: 4px; border: 1px solid var(--glass-border, rgba(255, 255, 255, 0.08)); overflow: hidden; }
-  .brush-divider { height: 1px; background: var(--glass-border, rgba(255, 255, 255, 0.08)); margin: 0.2em 0; }
-  :host(.light-theme) .brush-mode-selector, .light-theme .brush-mode-selector { background: var(--segmented-bg, rgba(0, 0, 0, 0.04)); border-color: var(--segmented-border, rgba(0, 0, 0, 0.1)); }
-  .brush-panel-hint { font-size: 0.7em; color: var(--ui-element-foreground-color); opacity: 0.6; margin-top: 0.2em; font-style: italic; }
+  .brush-panel { display: flex; flex-direction: column; gap: 0.5rem; }
+  .brush-panel-header { font-weight: 600; }
+  .brush-panel-section { display: grid; gap: 0.15rem; }
+  .brush-panel-section[hidden] { display: none; }
+
+  /* One line for each setting: name, slider, number */
+  .brush-row {
+    display: grid;
+    grid-template-columns: minmax(4.5rem, 32%) minmax(0, 1fr) 3.2rem;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 1.6rem;
+  }
+  .brush-row > :nth-child(2):last-child { grid-column: 2 / -1; }
+  .brush-row--presets { grid-template-columns: max-content minmax(0, 1fr); }
+  .brush-panel-label { line-height: 1.15; user-select: none; }
+
+  .brush-row input[type="range"] {
+    width: 100%; min-width: 0; height: 4px; margin: 0; border-radius: 2px; outline: none;
+    -webkit-appearance: none; appearance: none; cursor: pointer;
+    background: linear-gradient(
+      to right,
+      var(--fontra-red-color, #f11759) var(--filled, 0%),
+      color-mix(in srgb, currentColor 25%, transparent) var(--filled, 0%)
+    );
+  }
+  .brush-row input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none; appearance: none; width: 13px; height: 13px; border-radius: 50%;
+    background: var(--ui-element-background-color); border: 2px solid var(--fontra-red-color, #f11759);
+    cursor: grab;
+  }
+  .brush-row input[type="range"]::-webkit-slider-thumb:active { cursor: grabbing; }
+  .brush-row input[type="range"]:focus-visible { outline: 2px solid var(--fontra-red-color, #f11759); outline-offset: 5px; }
+
+  .brush-panel-value {
+    width: 100%; box-sizing: border-box; padding: 0.15em 0.4em; border: none; border-radius: 0.25em; outline: none;
+    font: inherit; font-feature-settings: "tnum"; text-align: right;
+    color: var(--text-input-foreground-color); background-color: var(--text-input-background-color);
+    appearance: textfield; -moz-appearance: textfield;
+  }
+  .brush-panel-value::-webkit-inner-spin-button { appearance: none; margin: 0; }
+  .brush-panel-value:focus { box-shadow: 0 0 0 1.5px var(--fontra-red-color, #f11759); }
+
+  .brush-mode-selector {
+    display: flex; flex-wrap: wrap; gap: 1px; padding: 2px; border-radius: 0.45em;
+    background-color: var(--text-input-background-color);
+  }
+  .brush-mode-btn {
+    flex: 1 0 auto; padding: 0.25em 0.3em; border: none; border-radius: 0.35em; outline: none;
+    font: inherit; font-size: 0.92em; color: inherit; background: none; cursor: pointer;
+  }
+  .brush-mode-btn:hover { background-color: color-mix(in srgb, currentColor 10%, transparent); }
+  .brush-mode-btn:focus-visible { box-shadow: 0 0 0 1.5px var(--fontra-red-color, #f11759); }
+  .brush-mode-btn.is-active {
+    font-weight: 700; background-color: var(--ui-element-background-color); box-shadow: 0 1px 3px #0004;
+  }
+
+  .brush-toggles { display: flex; flex-wrap: wrap; gap: 0.1rem 1.2rem; padding-top: 0.2rem; }
+  .brush-toggles > label { display: flex; align-items: center; gap: 0.4em; cursor: pointer; }
+  .brush-toggles input { margin: 0; accent-color: var(--fontra-red-color, #f11759); }
+
+  .brush-preview {
+    display: block; width: 100%; height: 44px; border-radius: 0.35em;
+    background-color: var(--text-input-background-color);
+  }
+  .brush-panel-hint { font-size: 0.9em; line-height: 1.35; opacity: 0.65; }
 `;
 
 export default class BrushPanel extends Panel {
@@ -162,22 +222,22 @@ export default class BrushPanel extends Panel {
     return html.div({ class: "panel" }, [
       html.div({ class: "panel-section panel-section--flex" }, [
         html.div({ class: "brush-panel" }, [
-          html.div({ class: "brush-panel-header" }, [translate("sidebar.brush-settings.title")]),
+          html.div({ class: "brush-panel-header panel-title" }, [
+            translate("sidebar.brush-settings.title"),
+          ]),
           this._createModeSelector(),
-          html.div({ class: "brush-divider" }),
-          this._createSizeSection(),
-          html.div({ class: "brush-divider" }),
-          this._createAngleSection(),
-          html.div({ class: "brush-divider" }),
-          this._createAdvancedSection(),
-          html.div({ class: "brush-divider" }),
+          html.createDomElement("canvas", {
+            class: "brush-preview",
+            id: "brush-preview-canvas",
+            width: 200,
+            height: 44,
+            role: "img",
+            ariaLabel: translate("sidebar.brush-settings.preview"),
+          }),
+          this._createDrawSection(),
           this._createEraserSection(),
-          html.div({ class: "brush-divider" }),
           this._createSculptSection(),
-          html.div({ class: "brush-divider" }),
           this._createPuppetSection(),
-          html.div({ class: "brush-panel-label" }, [translate("sidebar.brush-settings.preview")]),
-          html.createDomElement("canvas", { class: "brush-preview", id: "brush-preview-canvas", width: 200, height: 60 }),
         ]),
       ]),
     ]);
@@ -199,17 +259,31 @@ export default class BrushPanel extends Panel {
     return this._modeContainer;
   }
 
-  _createSizeSection() {
-    return html.div({ class: "brush-panel-section", id: "brush-size-section" }, [
-      html.div({ class: "brush-panel-label" }, [translate("sidebar.brush-settings.size")]),
-      this._createSlider("maxWidth", translate("sidebar.brush-settings.max-width"),
-                         BRUSH_BOUNDS.maxWidth[0], BRUSH_BOUNDS.maxWidth[1], this._brushSettings.maxWidth),
-      html.div({ class: "brush-panel-label" }, [translate("sidebar.brush-settings.contrast-range")]),
-      this._createSlider("minWidth", translate("sidebar.brush-settings.min-width"),
-                         BRUSH_BOUNDS.minWidth[0], BRUSH_BOUNDS.minWidth[1], this._brushSettings.minWidth),
-      html.div({ class: "brush-panel-section" }, [
-        html.div({ class: "brush-panel-label" }, [translate("sidebar.brush-settings.presets")]),
+  // Everything for the brushes that draw. Every setting has a line of its own that
+  // says what it is, so there are no headings in between.
+  _createDrawSection() {
+    return html.div({ class: "brush-panel-section", id: "brush-draw-section" }, [
+      this._createSlider("maxWidth", "max-width", BRUSH_BOUNDS.maxWidth),
+      this._createSlider("minWidth", "min-width", BRUSH_BOUNDS.minWidth),
+      html.div({ class: "brush-row brush-row--presets" }, [
+        html.div({ class: "brush-panel-label" }, [
+          translate("sidebar.brush-settings.presets"),
+        ]),
         this._createPresets(),
+      ]),
+      this._createSlider("brushAngle", "brush-angle", BRUSH_BOUNDS.brushAngle),
+      this._createSlider("contrast", "contrast", BRUSH_BOUNDS.contrast),
+      this._createSlider(
+        "smoothness",
+        "smoothness",
+        BRUSH_BOUNDS.smoothness,
+        translate("sidebar.brush-settings.smoothness.hint")
+      ),
+      this._createSlider("taper", "taper", BRUSH_BOUNDS.taper),
+      this._createSlider("simplify", "simplify", BRUSH_TOOL_BOUNDS.simplify),
+      html.div({ class: "brush-toggles" }, [
+        this._createToggle("brush-pressure-toggle", "pressure", "usePressure"),
+        this._createToggle("brush-union-toggle", "union", "autoUnion"),
       ]),
     ]);
   }
@@ -231,50 +305,20 @@ export default class BrushPanel extends Panel {
     return html.div({ class: "brush-mode-selector" }, buttons);
   }
 
-  _createAngleSection() {
-    return html.div({ class: "brush-panel-section", id: "brush-angle-section" }, [
-      html.div({ class: "brush-panel-label" }, [translate("sidebar.brush-settings.angle")]),
-      this._createSlider("brushAngle", translate("sidebar.brush-settings.brush-angle"),
-                         BRUSH_BOUNDS.brushAngle[0], BRUSH_BOUNDS.brushAngle[1], this._brushSettings.brushAngle),
-    ]);
-  }
-
-  _createAdvancedSection() {
-    return html.div({ class: "brush-panel-section", id: "brush-advanced-section" }, [
-      html.div({ class: "brush-panel-label" }, [translate("sidebar.brush-settings.advanced")]),
-      this._createSlider("contrast",   translate("sidebar.brush-settings.contrast"),   BRUSH_BOUNDS.contrast[0],   BRUSH_BOUNDS.contrast[1],   this._brushSettings.contrast),
-      this._createSlider("smoothness", translate("sidebar.brush-settings.smoothness"), BRUSH_BOUNDS.smoothness[0], BRUSH_BOUNDS.smoothness[1], this._brushSettings.smoothness),
-      this._createSlider("taper",      translate("sidebar.brush-settings.taper"),      BRUSH_BOUNDS.taper[0],      BRUSH_BOUNDS.taper[1],      this._brushSettings.taper),
-      this._createSlider("simplify",   translate("sidebar.brush-settings.simplify"),   BRUSH_TOOL_BOUNDS.simplify[0], BRUSH_TOOL_BOUNDS.simplify[1], this._brushSettings.simplify),
-      html.div({ class: "brush-divider" }),
-      this._createPressureToggle(),
-      this._createUnionToggle(),
-    ]);
-  }
-
-  _createPressureToggle() {
-    return this._createToggle("brush-pressure-toggle", "sidebar.brush-settings.pressure", "usePressure", this._brushSettings.usePressure);
-  }
-
-  _createUnionToggle() {
-    return this._createToggle("brush-union-toggle", "sidebar.brush-settings.union", "autoUnion", this._brushSettings.autoUnion);
-  }
-
   _createEraserSection() {
     return html.div({ class: "brush-panel-section", id: "eraser-section" }, [
-      html.div({ class: "brush-panel-label" }, [translate("sidebar.brush-settings.eraser")]),
-      this._createSlider("eraserWidth", translate("sidebar.brush-settings.eraser-width"),
-                         BRUSH_TOOL_BOUNDS.eraserWidth[0], BRUSH_TOOL_BOUNDS.eraserWidth[1], this._brushSettings.eraserWidth),
+      this._createSlider("eraserWidth", "eraser-width", BRUSH_TOOL_BOUNDS.eraserWidth),
     ]);
   }
 
   _createSculptSection() {
     return html.div({ class: "brush-panel-section", id: "sculpt-section" }, [
-      html.div({ class: "brush-panel-label" }, [translate("sidebar.brush-settings.sculpt")]),
-      this._createSlider("sculptRadius",   translate("sidebar.brush-settings.sculpt-radius"),
-                         BRUSH_TOOL_BOUNDS.sculptRadius[0], BRUSH_TOOL_BOUNDS.sculptRadius[1], this._brushSettings.sculptRadius),
-      this._createSlider("sculptStrength", translate("sidebar.brush-settings.sculpt-strength"),
-                         BRUSH_TOOL_BOUNDS.sculptStrength[0], BRUSH_TOOL_BOUNDS.sculptStrength[1], this._brushSettings.sculptStrength),
+      this._createSlider("sculptRadius", "sculpt-radius", BRUSH_TOOL_BOUNDS.sculptRadius),
+      this._createSlider(
+        "sculptStrength",
+        "sculpt-strength",
+        BRUSH_TOOL_BOUNDS.sculptStrength
+      ),
     ]);
   }
 
@@ -292,9 +336,7 @@ export default class BrushPanel extends Panel {
         [translate(key)]
       );
     return html.div({ class: "brush-panel-section", id: "puppet-section" }, [
-      html.div({ class: "brush-panel-label" }, [translate("sidebar.brush-settings.mode.puppet")]),
-      this._createSlider("puppetWidth", translate("sidebar.brush-settings.puppet-width"),
-                         BRUSH_TOOL_BOUNDS.puppetWidth[0], BRUSH_TOOL_BOUNDS.puppetWidth[1], this._brushSettings.puppetWidth ?? 90),
+      this._createSlider("puppetWidth", "puppet-width", BRUSH_TOOL_BOUNDS.puppetWidth),
       html.div({ class: "brush-mode-selector" }, [
         actionButton("sidebar.brush-settings.puppet.skeletonize", "skeletonizeGlyph"),
         actionButton("sidebar.brush-settings.puppet.variants", "generateVariantsAndCalt"),
@@ -305,46 +347,58 @@ export default class BrushPanel extends Panel {
 
   // ── Slider / toggle factory ────────────────────────────────────────────────
 
-  _createSlider(key, label, min, max, value) {
-    const id = `brush-slider-${key}`;
-    const isFloat = FLOAT_KEYS.has(key);
+  _createSlider(key, labelKey, [min, max], hint = "") {
+    const label = translate(`sidebar.brush-settings.${labelKey}`);
+    const value = this._brushSettings[key] ?? DEFAULT_BRUSH_SETTINGS[key] ?? 90;
+    const attributes = {
+      min: String(min),
+      max: String(max),
+      step: FLOAT_KEYS.has(key) ? "0.01" : "1",
+      value: formatValue(key, value),
+      ariaLabel: label,
+    };
     const slider = html.createDomElement("input", {
-      type: "range", id, min: String(min), max: String(max),
-      step: isFloat ? "0.01" : "1", value: String(value),
+      ...attributes,
+      type: "range",
+      id: `brush-slider-${key}`,
     });
-    const valueDisplay = html.div({ class: "brush-panel-value", id: `${id}-value` },
-      [String(isFloat ? value.toFixed(2) : Math.round(value))]);
+    const number = html.createDomElement("input", {
+      ...attributes,
+      type: "number",
+      class: "brush-panel-value",
+      id: `brush-slider-${key}-value`,
+    });
+    showFilled(slider);
     slider.addEventListener("input", () => {
-      const num = parseFloat(slider.value);
-      // Display follows the slider immediately; the canonical value (and the
+      // The number follows the slider immediately; the canonical value (and the
       // rest of the panel) refreshes via the store's change event below.
-      valueDisplay.textContent = isFloat ? num.toFixed(2) : String(Math.round(num));
-      this._applySetting(key, num);
+      number.value = formatValue(key, slider.value);
+      showFilled(slider);
+      this._applySetting(key, slider.valueAsNumber);
     });
-    const elements = [html.div({ class: "brush-panel-label" }, [label]), slider, valueDisplay];
-    if (key === "smoothness") {
-      elements.push(html.div({ class: "brush-panel-hint" }, ["<50 keep corners · ≥50 round curves"]));
-    }
-    return html.div({ class: "brush-slider" }, elements);
+    number.addEventListener("change", () => {
+      if (Number.isFinite(number.valueAsNumber)) {
+        this._applySetting(key, number.valueAsNumber);
+      }
+      // Show what it became: the store keeps the value within its limits
+      this._syncFromTool();
+      number.value = formatValue(key, this._brushSettings[key]);
+    });
+    return html.div({ class: "brush-row", title: hint }, [
+      html.div({ class: "brush-panel-label" }, [label]),
+      slider,
+      number,
+    ]);
   }
 
-  _createToggle(id, labelKey, settingKey, value) {
-    const isOn = value === 1;
-    return html.div({ class: "brush-slider" }, [
-      html.div({ class: "brush-panel-label" }, [translate(labelKey)]),
-      html.button(
-        {
-          id,
-          class: `brush-mode-btn ${isOn ? "is-active" : ""}`,
-          onclick: () => {
-            const newValue = isOn ? 0 : 1;
-            this._applySetting(settingKey, newValue);
-            this._render();
-          },
-        },
-        [translate(isOn ? "sidebar.brush-settings.on" : "sidebar.brush-settings.off")]
-      ),
-    ]);
+  _createToggle(id, labelKey, settingKey) {
+    const checkbox = html.createDomElement("input", { type: "checkbox", id });
+    checkbox.checked = this._brushSettings[settingKey] === 1;
+    checkbox.addEventListener("change", () => {
+      this._applySetting(settingKey, checkbox.checked ? 1 : 0);
+      this._render();
+    });
+    return html.label({}, [checkbox, translate(`sidebar.brush-settings.${labelKey}`)]);
   }
 
   // ── Mode + apply ───────────────────────────────────────────────────────────
@@ -356,7 +410,7 @@ export default class BrushPanel extends Panel {
     }
     const targetId = BRUSH_MODE_TO_TOOL_ID[mode];
     if (targetId) this.editorController.setSelectedTool(targetId);
-    this._updatePreview();
+    this._render(); // Every mode has settings of its own
   }
 
   _applySetting(key, value) {
@@ -384,9 +438,13 @@ export default class BrushPanel extends Panel {
     for (const [key, value] of Object.entries(this._brushSettings)) {
       const slider = this.contentElement.querySelector(`#brush-slider-${key}`);
       const valueDisplay = this.contentElement.querySelector(`#brush-slider-${key}-value`);
-      if (slider) slider.value = String(value);
-      if (valueDisplay) {
-        valueDisplay.textContent = FLOAT_KEYS.has(key) ? Number(value).toFixed(2) : String(Math.round(value));
+      if (slider) {
+        slider.value = String(value);
+        showFilled(slider);
+      }
+      // Don't get in the way of someone who is typing a number
+      if (valueDisplay && valueDisplay !== this.shadowRoot.activeElement) {
+        valueDisplay.value = formatValue(key, value);
       }
     }
     // Toggles
@@ -394,9 +452,7 @@ export default class BrushPanel extends Panel {
     this._syncToggle("brush-union-toggle", "autoUnion");
     // Section visibility
     const isDraw = this._currentMode === BRUSH_MODES.CALLIGRAPHIC || this._currentMode === BRUSH_MODES.STRAIGHT;
-    this._setSectionVisible("brush-size-section", isDraw);
-    this._setSectionVisible("brush-angle-section", isDraw);
-    this._setSectionVisible("brush-advanced-section", isDraw);
+    this._setSectionVisible("brush-draw-section", isDraw);
     this._setSectionVisible("eraser-section", this._currentMode === BRUSH_MODES.ERASER);
     this._setSectionVisible("sculpt-section", this._currentMode === BRUSH_MODES.SCULPT);
     this._setSectionVisible("puppet-section", this._currentMode === BRUSH_MODES.PUPPET);
@@ -404,16 +460,13 @@ export default class BrushPanel extends Panel {
   }
 
   _syncToggle(id, key) {
-    const btn = this.contentElement?.querySelector(`#${id}`);
-    if (!btn) return;
-    const isOn = this._brushSettings[key] === 1;
-    btn.textContent = translate(isOn ? "sidebar.brush-settings.on" : "sidebar.brush-settings.off");
-    btn.classList.toggle("is-active", isOn);
+    const checkbox = this.contentElement?.querySelector(`#${id}`);
+    if (checkbox) checkbox.checked = this._brushSettings[key] === 1;
   }
 
   _setSectionVisible(id, visible) {
     const el = this.contentElement?.querySelector(`#${id}`);
-    if (el) el.style.display = visible ? "block" : "none";
+    if (el) el.hidden = !visible;
   }
 
   _updatePreview() {

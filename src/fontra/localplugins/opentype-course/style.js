@@ -63,7 +63,7 @@ textarea.code { font-size: .82em; line-height: 1.5; padding: .7em; white-space: 
 .notice .row { margin: .4em 0 0; }
 .feature { margin-bottom: 1.1em; font-size: .92em; }
 .feature b code { color: #f11759; }
-.feature pre { margin: .3em 0; padding: .4em .6em; background: #8881; border-radius: 4px;
+.feature pre { white-space: pre-wrap; overflow-wrap: anywhere; margin: .3em 0; padding: .4em .6em; background: #8881; border-radius: 4px;
   overflow-x: auto; font-size: .9em; }
 .feature a { color: inherit; font-weight: 600; }
 `;

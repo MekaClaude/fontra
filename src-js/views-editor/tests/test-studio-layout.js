@@ -214,6 +214,13 @@ describe("floating panel tests", () => {
   });
 });
 
+describe("comfortable width tests", () => {
+  it("knows which panels need more room than a sidebar gives", () => {
+    expect(studio.getComfortableWidth("characters-glyphs")).to.be.above(400);
+    expect(studio.getComfortableWidth("some-plugin")).to.equal(300);
+  });
+});
+
 describe("glyph category tests", () => {
   const testData = [
     [{ category: "Letter", case: "upper" }, "uppercase"],
