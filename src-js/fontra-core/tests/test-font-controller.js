@@ -1,3 +1,4 @@
+import { recordChanges } from "@fontra/core/change-recorder.js";
 import { FontController } from "@fontra/core/font-controller.js";
 import { FontraBackend } from "@fontra/core/fontra-backend.js";
 import { LocalFontEngine } from "@fontra/core/local-font-engine.js";
@@ -107,5 +108,88 @@ describe("FontController tests", async () => {
     const glyphController = await fontController.getGlyphInstance("A", { weight: 500 });
     expect(glyphController.instance.xAdvance).to.equal(568);
     expect(glyphController.instance.path.coordinates.length).to.equal(32);
+  });
+
+  async function editAdvance(fontController, xAdvance) {
+    const varGlyph = await fontController.getGlyph("A");
+    const changes = recordChanges(varGlyph.glyph, (glyph) => {
+      glyph.layers["light-condensed"].glyph.xAdvance = xAdvance;
+    });
+    const editContext = await fontController.getGlyphEditContext("A", ["glyphs", "A"]);
+    return editContext.editFinal(
+      changes.change,
+      changes.rollbackChange,
+      { label: `set ${xAdvance}` },
+      true
+    );
+  }
+
+  async function getAdvance(fontController) {
+    const varGlyph = await fontController.getGlyph("A");
+    return varGlyph.glyph.layers["light-condensed"].glyph.xAdvance;
+  }
+
+  it("undo while an edit is still being saved", async () => {
+    const fontController = await getFontController(mutatorSansPath);
+    fontController.readOnly = false;
+    const originalAdvance = await getAdvance(fontController);
+
+    // Replace the engine method, so nothing gets written, and saving takes "forever"
+    const pendingSaves = [];
+    const savedChanges = [];
+    fontController.font.editFinal = (change) => {
+      savedChanges.push(change);
+      return new Promise((resolve) => pendingSaves.push(resolve));
+    };
+
+    const edits = [editAdvance(fontController, 501)];
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    edits.push(editAdvance(fontController, 502));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(await getAdvance(fontController)).to.equal(502);
+    expect(savedChanges.length).to.equal(2);
+    expect(fontController.getUndoRedoInfo("A", false)?.label).to.equal("set 502");
+
+    for (const [isRedo, expectedAdvance] of [
+      [false, 501],
+      [false, originalAdvance],
+      [true, 501],
+      [true, 502],
+    ]) {
+      edits.push(fontController.undoRedoGlyph("A", isRedo));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(await getAdvance(fontController)).to.equal(expectedAdvance);
+    }
+
+    pendingSaves.forEach((resolve) => resolve());
+    await Promise.all(edits);
+    expect(await getAdvance(fontController)).to.equal(502);
+    expect(fontController.undoStacks["A"].undoStack.length).to.equal(2);
+    expect(fontController.undoStacks["A"].redoStack.length).to.equal(0);
+  });
+
+  it("an empty glyph edit is not saved and keeps the undo and redo stacks", async () => {
+    const fontController = await getFontController(mutatorSansPath);
+    fontController.readOnly = false;
+    let numSaves = 0;
+    fontController.font.editFinal = async () => {
+      numSaves++;
+    };
+
+    await editAdvance(fontController, 501);
+    await editAdvance(fontController, 502);
+    await fontController.undoRedoGlyph("A", false);
+    expect(numSaves).to.equal(3);
+
+    const editEvents = [];
+    fontController.addEditListener((event) => editEvents.push(event));
+    const editContext = await fontController.getGlyphEditContext("A", ["glyphs", "A"]);
+    await editContext.editFinal({}, {}, { label: "nothing" }, true);
+
+    expect(numSaves).to.equal(3);
+    expect(editEvents).to.deep.equal(["editBegin", "editEnd"]);
+    expect(fontController.getUndoRedoInfo("A", false)?.label).to.equal("set 501");
+    expect(fontController.getUndoRedoInfo("A", true)?.label).to.equal("set 502");
   });
 });

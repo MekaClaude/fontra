@@ -5,6 +5,7 @@ import {
   collectGlyphNames,
   consolidateChanges,
   filterChangePattern,
+  hasChange,
   matchChangePattern,
 } from "./changes.js";
 import { getClassSchema } from "./classes.js";
@@ -1284,23 +1285,33 @@ class GlyphEditContext {
   }
 
   async editFinal(change, rollback, undoInfo, broadcast = false) {
-    if (broadcast) {
-      await this.fontController.glyphChanged(this.glyphName, {
-        senderID: this.senderID,
-      });
+    if (!hasChange(change) && !hasChange(rollback)) {
+      // Nothing was changed, for example when the pen tool clicks the point that
+      // is already selected: there is nothing to save or to undo.
+      await this.editCancel();
+      return;
     }
     change = consolidateChanges(change, this.baseChangePath);
     rollback = consolidateChanges(rollback, this.baseChangePath);
-    const error = await this.fontController.editFinal(
+    // Send the edit and push the undo record before doing anything asynchronous.
+    // If we would wait for the backend first, an undo in the meantime would undo
+    // the edit *before* this one, leaving the glyph and the undo stack out of sync.
+    const editFinalPromise = this.fontController.editFinal(
       change,
       rollback,
       undoInfo.label,
       broadcast
     );
+    this.fontController.pushUndoRecord(change, rollback, undoInfo);
+    if (broadcast) {
+      await this.fontController.glyphChanged(this.glyphName, {
+        senderID: this.senderID,
+      });
+    }
+    const error = await editFinalPromise;
     // TODO: handle error, rollback
     await this.fontController.notifyEditListeners("editFinal", this.senderID);
     await this.fontController.notifyEditListeners("editEnd", this.senderID);
-    this.fontController.pushUndoRecord(change, rollback, undoInfo);
   }
 
   async editCancel() {
