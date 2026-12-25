@@ -199,6 +199,14 @@ export class Form extends SimpleElement {
         if (fieldItem.auxiliaryElement) {
           labelElement.appendChild(fieldItem.auxiliaryElement);
         }
+        if (fieldItem.auxiliaryField) {
+          // A field that is placed somewhere inside the auxiliary element
+          const { element, type } = fieldItem.auxiliaryField;
+          this[hyphenatedToCamelCase("_add-" + type)](
+            element,
+            fieldItem.auxiliaryField
+          );
+        }
         continue;
       }
 

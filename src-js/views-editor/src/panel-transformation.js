@@ -29,8 +29,22 @@ export default class TransformationPanel extends Panel {
     grid-template-columns: auto auto auto;
   }
 
-  .ui-form-label:has(> .origin-radio-buttons) {
+  .ui-form-label.header:has(> .origin-control) {
+    align-items: start;
     height: auto;
+    margin-bottom: 0;
+  }
+
+  .origin-control {
+    display: flex;
+    align-items: start;
+    gap: 0.5em;
+    font-weight: normal;
+  }
+
+  .origin-control input[type="number"] {
+    box-sizing: border-box;
+    width: 2.9em;
   }
 
   .icon-row {
@@ -130,11 +144,6 @@ export default class TransformationPanel extends Panel {
 
     const formContents = [];
 
-    formContents.push({
-      type: "header",
-      label: translate("sidebar.selection-transformation.title"),
-    });
-
     let radioButtonOrigin = html.createDomElement("div", {
       class: "origin-radio-buttons",
     });
@@ -160,18 +169,35 @@ export default class TransformationPanel extends Panel {
       }
     }
 
-    radioButtonOrigin.title = translate("sidebar.selection-transformation.origin");
+    // The origin applies to everything below, so it is part of the heading: the
+    // nine dots, with its name and the fields for a position of one's own beside it
+    const originFields = html.div({ class: "ui-form-value edit-number-x-y" });
 
     formContents.push({
-      type: "edit-number-x-y",
-      label: radioButtonOrigin,
-      fieldX: {
-        key: "originXButton",
-        value: transformationParameters.originXButton,
-      },
-      fieldY: {
-        key: "originYButton",
-        value: transformationParameters.originYButton,
+      type: "header",
+      label: translate("sidebar.selection-transformation.title"),
+      auxiliaryElement: html.div({ class: "origin-control" }, [
+        radioButtonOrigin,
+        html.div({}, [
+          html.div({ class: "origin-label" }, [
+            translate("sidebar.selection-transformation.origin"),
+          ]),
+          originFields,
+        ]),
+      ]),
+      auxiliaryField: {
+        element: originFields,
+        type: "edit-number-x-y",
+        fieldX: {
+          key: "originXButton",
+          value: transformationParameters.originXButton,
+          tooltip: `${translate("sidebar.selection-transformation.origin")} X`,
+        },
+        fieldY: {
+          key: "originYButton",
+          value: transformationParameters.originYButton,
+          tooltip: `${translate("sidebar.selection-transformation.origin")} Y`,
+        },
       },
     });
 
