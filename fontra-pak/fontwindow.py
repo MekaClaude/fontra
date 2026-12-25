@@ -8,8 +8,9 @@ Qt WebEngine requires that.
 import pathlib
 
 from PyQt6.QtCore import QSettings, QStandardPaths, Qt, QTimer, QUrl
-from PyQt6.QtGui import QKeySequence, QShortcut
+from PyQt6.QtGui import QColor, QGuiApplication, QKeySequence, QPalette, QShortcut
 from PyQt6.QtNetwork import QTcpSocket
+from PyQt6.QtQuickWidgets import QQuickWidget
 from PyQt6.QtWebEngineCore import (
     QWebEngineDownloadRequest,
     QWebEnginePage,
@@ -27,6 +28,7 @@ except ImportError:
     QWebEnginePermission = None
 
 GEOMETRY_KEY = "fontWindowGeometry"
+BACKGROUND_KEY = "fontWindowBackground"
 CASCADE_OFFSET = 28
 CLOSE_TIMEOUT_MS = 3000
 SERVER_RETRY_MS = 100
@@ -68,6 +70,23 @@ class FontWindowManager:
             attributes.FullScreenSupportEnabled,
         ]:
             webSettings.setAttribute(attribute, True)
+
+    @property
+    def backgroundColor(self) -> QColor:
+        """The color to show until a page has something to show. The theme is a
+        setting of the page, so we remember what it was the last time."""
+        scheme = QGuiApplication.styleHints().colorScheme()
+        default = "#333333" if scheme == Qt.ColorScheme.Dark else "#f6f6f6"
+        color = QColor(self.settings.value(f"{BACKGROUND_KEY}-{scheme.name}", default))
+        return color if color.isValid() else QColor(default)
+
+    def rememberBackgroundColor(self, cssColor) -> None:
+        # The value looks like "rgb(51, 51, 51)"
+        parts = str(cssColor).removeprefix("rgb(").removesuffix(")").split(",")
+        if len(parts) == 3 and all(part.strip().isdigit() for part in parts):
+            scheme = QGuiApplication.styleHints().colorScheme()
+            color = QColor(*[int(part) for part in parts])
+            self.settings.setValue(f"{BACKGROUND_KEY}-{scheme.name}", color.name())
 
     def isInternalURL(self, url: QUrl) -> bool:
         if url.isEmpty() or url.scheme() in {"about", "blob", "data"}:
@@ -190,6 +209,21 @@ class FontWindow(QMainWindow):
         self.view.setPage(self.page)
         self.setCentralWidget(self.view)
 
+        # Without this, new windows flash white, and resizing shows black edges
+        backgroundColor = manager.backgroundColor
+        self.page.setBackgroundColor(backgroundColor)
+        palette = self.palette()
+        palette.setColor(QPalette.ColorRole.Window, backgroundColor)
+        self.setPalette(palette)
+        self.page.loadFinished.connect(self.pageLoaded)
+
+        # The web view adds its GPU surface when it starts loading. If the window is
+        # visible by then, Qt has to destroy and recreate it, and it blinks. This
+        # makes it a GPU window from the start.
+        self.gpuSurface = QQuickWidget(self)
+        self.gpuSurface.resize(1, 1)
+        self.gpuSurface.lower()
+
         self.setWindowTitle("Fontra")
         self.page.titleChanged.connect(lambda title: self.setWindowTitle(title))
         self.page.windowCloseRequested.connect(self.unloadPage)
@@ -207,6 +241,13 @@ class FontWindow(QMainWindow):
             QShortcut(key, self).activated.connect(callback)
 
         self.restoreWindowGeometry()
+
+    def pageLoaded(self, ok):
+        if ok and isSameOrigin(self.page.url(), self.manager.serverURL):
+            self.page.runJavaScript(
+                "getComputedStyle(document.body).backgroundColor",
+                self.manager.rememberBackgroundColor,
+            )
 
     def restoreWindowGeometry(self):
         geometry = self.manager.settings.value(GEOMETRY_KEY)
