@@ -7,8 +7,10 @@
 //
 // Everything here is plain data. lab.js lets Fontra's own code interpolate it.
 
-export const SLANT = 30; // degrees
-const TAN = Math.tan((SLANT * Math.PI) / 180);
+// The slant: 30 degrees, a hair less so that the ends of the strokes (250 units
+// up) and the turned strokes (500 up) land on whole units. Rounding would leave
+// a step of one unit where two strokes meet.
+const TAN = 0.576;
 const ROUND = 0.5523; // how long the handles of a round quarter are
 
 export const X_HEIGHT = 500;
