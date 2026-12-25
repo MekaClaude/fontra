@@ -1,0 +1,10 @@
+{
+  "name": "OpenType Features",
+  "description": "A course and workshop for OpenType features: short lessons with live examples, exercises that are really compiled and checked, a feature reference, and a look at the features in your own font.",
+  "identifier": "com.fontra.plugins.opentype-course",
+  "version": "1.0.0",
+  "author": "Meka Claude",
+  "license": "MIT",
+  "init": "init.js",
+  "function": "init"
+}
