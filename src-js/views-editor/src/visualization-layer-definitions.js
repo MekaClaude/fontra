@@ -133,6 +133,9 @@ registerVisualizationLayerDefinition({
   zIndex: 200,
   colors: { fillColor: "#000", errorColor: "#AAA" },
   colorsDarkMode: { fillColor: "#FFF", errorColor: "#999" },
+  // Layers with `getFillColor` can be drawn by the glyph atlas instead of `draw`
+  getFillColor: (positionedGlyph, parameters) =>
+    positionedGlyph.glyph.errors?.length ? parameters.errorColor : parameters.fillColor,
   draw: ({ context, positionedGlyph, parameters, model, controller }) => {
     context.fillStyle = positionedGlyph.glyph.errors?.length
       ? parameters.errorColor
@@ -1865,6 +1868,7 @@ export const allGlyphsCleanVisualizationLayerDefinition = {
   zIndex: 500,
   colors: { fillColor: "#000" },
   colorsDarkMode: { fillColor: "#FFF" },
+  getFillColor: (positionedGlyph, parameters) => parameters.fillColor,
   draw: ({ context, positionedGlyph, parameters, model, controller }) => {
     context.fillStyle = parameters.fillColor;
     context.fill(positionedGlyph.glyph.filledPath2d);
