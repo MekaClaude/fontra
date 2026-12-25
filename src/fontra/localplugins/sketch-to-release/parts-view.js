@@ -132,7 +132,7 @@ function familyTable(analyses, { el }) {
  * `current` is the one shown in detail.
  */
 export function renderParts(analyses, current, tools) {
-  const { el, choose } = tools;
+  const { el, btn, choose, openLesson } = tools;
   const intro = [
     el("h2", {}, "Key parts"),
     el(
@@ -212,5 +212,13 @@ export function renderParts(analyses, current, tools) {
     ...group("lowercase"),
     el("h3", {}, "Capitals"),
     ...group("capitals"),
+    el("h3", {}, "Draw a part once"),
+    el(
+      "p",
+      {},
+      "A part that comes back in many letters can be one drawing with sliders of its own. " +
+        "Change the drawing, and every letter that uses it follows."
+    ),
+    btn("Learn about variable components", openLesson),
   ];
 }
