@@ -16,36 +16,76 @@
 }
 
 :root {
-  --editor-tool-button-hover-background-color: var(--editor-tool-button-hover-background-color-light);
-  --editor-tool-button-active-background-color: var(--editor-tool-button-active-background-color-light);
-  --editor-tool-button-selected-background-color: var(--editor-tool-button-selected-background-color-light);
-  --editor-mini-console-background-color: var(--editor-mini-console-background-color-light);
-  --editor-mini-console-foreground-color: var(--editor-mini-console-foreground-color-light);
+  --editor-tool-button-hover-background-color: var(
+    --editor-tool-button-hover-background-color-light
+  );
+  --editor-tool-button-active-background-color: var(
+    --editor-tool-button-active-background-color-light
+  );
+  --editor-tool-button-selected-background-color: var(
+    --editor-tool-button-selected-background-color-light
+  );
+  --editor-mini-console-background-color: var(
+    --editor-mini-console-background-color-light
+  );
+  --editor-mini-console-foreground-color: var(
+    --editor-mini-console-foreground-color-light
+  );
 }
 
 :root.dark-theme {
-  --editor-tool-button-hover-background-color: var(--editor-tool-button-hover-background-color-dark);
-  --editor-tool-button-active-background-color: var(--editor-tool-button-active-background-color-dark);
-  --editor-tool-button-selected-background-color: var(--editor-tool-button-selected-background-color-dark);
-  --editor-mini-console-background-color: var(--editor-mini-console-background-color-dark);
-  --editor-mini-console-foreground-color: var(--editor-mini-console-foreground-color-dark);
+  --editor-tool-button-hover-background-color: var(
+    --editor-tool-button-hover-background-color-dark
+  );
+  --editor-tool-button-active-background-color: var(
+    --editor-tool-button-active-background-color-dark
+  );
+  --editor-tool-button-selected-background-color: var(
+    --editor-tool-button-selected-background-color-dark
+  );
+  --editor-mini-console-background-color: var(
+    --editor-mini-console-background-color-dark
+  );
+  --editor-mini-console-foreground-color: var(
+    --editor-mini-console-foreground-color-dark
+  );
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --editor-tool-button-hover-background-color: var(--editor-tool-button-hover-background-color-dark);
-    --editor-tool-button-active-background-color: var(--editor-tool-button-active-background-color-dark);
-    --editor-tool-button-selected-background-color: var(--editor-tool-button-selected-background-color-dark);
-    --editor-mini-console-background-color: var(--editor-mini-console-background-color-dark);
-    --editor-mini-console-foreground-color: var(--editor-mini-console-foreground-color-dark);
+    --editor-tool-button-hover-background-color: var(
+      --editor-tool-button-hover-background-color-dark
+    );
+    --editor-tool-button-active-background-color: var(
+      --editor-tool-button-active-background-color-dark
+    );
+    --editor-tool-button-selected-background-color: var(
+      --editor-tool-button-selected-background-color-dark
+    );
+    --editor-mini-console-background-color: var(
+      --editor-mini-console-background-color-dark
+    );
+    --editor-mini-console-foreground-color: var(
+      --editor-mini-console-foreground-color-dark
+    );
   }
 
   :root.light-theme {
-    --editor-tool-button-hover-background-color: var(--editor-tool-button-hover-background-color-light);
-    --editor-tool-button-active-background-color: var(--editor-tool-button-active-background-color-light);
-    --editor-tool-button-selected-background-color: var(--editor-tool-button-selected-background-color-light);
-    --editor-mini-console-background-color: var(--editor-mini-console-background-color-light);
-    --editor-mini-console-foreground-color: var(--editor-mini-console-foreground-color-light);
+    --editor-tool-button-hover-background-color: var(
+      --editor-tool-button-hover-background-color-light
+    );
+    --editor-tool-button-active-background-color: var(
+      --editor-tool-button-active-background-color-light
+    );
+    --editor-tool-button-selected-background-color: var(
+      --editor-tool-button-selected-background-color-light
+    );
+    --editor-mini-console-background-color: var(
+      --editor-mini-console-background-color-light
+    );
+    --editor-mini-console-foreground-color: var(
+      --editor-mini-console-foreground-color-light
+    );
   }
 }
 
@@ -200,11 +240,11 @@ body {
   display: inherit;
 }
 
-.tab-overlay-container.left>.sidebar-shadow-box {
+.tab-overlay-container.left > .sidebar-shadow-box {
   left: -50px;
 }
 
-.tab-overlay-container.right>.sidebar-shadow-box {
+.tab-overlay-container.right > .sidebar-shadow-box {
   right: -50px;
 }
 
@@ -252,19 +292,19 @@ body {
   animation-name: tab-slide-in-animation;
 }
 
-.tab-overlay-container.left>.sidebar-tab {
+.tab-overlay-container.left > .sidebar-tab {
   border-radius: 0 0.8em 0.8em 0;
   padding-right: 0.25em;
   justify-content: flex-end;
 }
 
-.tab-overlay-container.right>.sidebar-tab {
+.tab-overlay-container.right > .sidebar-tab {
   border-radius: 0.8em 0 0 0.8em;
   padding-left: 0.25em;
   justify-content: flex-start;
 }
 
-.tab-overlay-container.right>.sidebar-tab .icon-tabler {
+.tab-overlay-container.right > .sidebar-tab .icon-tabler {
   stroke-width: 1.5px;
 }
 
@@ -274,17 +314,17 @@ body {
   width: 100%;
 }
 
-.sidebar-container.left>.sidebar-content {
+.sidebar-container.left > .sidebar-content {
   float: right;
   width: var(--sidebar-content-width-left);
 }
 
-.sidebar-container.right>.sidebar-content {
+.sidebar-container.right > .sidebar-content {
   float: left;
   width: var(--sidebar-content-width-right);
 }
 
-.sidebar-container>.sidebar-content.selected {
+.sidebar-container > .sidebar-content.selected {
   display: inherit;
 }
 
@@ -317,7 +357,7 @@ body {
   left: -2px;
 }
 
-.sidebar-tab>inline-svg {
+.sidebar-tab > inline-svg {
   display: block;
   width: 2.2em;
   height: 2.2em;
@@ -629,19 +669,15 @@ body {
 }
 
 /* Outer corners of the whole bar */
-#edit-tools.tools-item--show-all
-  > .tool-button:first-child:not(.multi-tool),
+#edit-tools.tools-item--show-all > .tool-button:first-child:not(.multi-tool),
 #edit-tools.tools-item--show-all
   > .multi-tool:first-child
   > .subtool-button:first-child {
   border-radius: 0.65em 0 0 0.65em;
 }
 
-#edit-tools.tools-item--show-all
-  > .tool-button:last-child:not(.multi-tool),
-#edit-tools.tools-item--show-all
-  > .multi-tool:last-child
-  > .subtool-button:last-child {
+#edit-tools.tools-item--show-all > .tool-button:last-child:not(.multi-tool),
+#edit-tools.tools-item--show-all > .multi-tool:last-child > .subtool-button:last-child {
   border-radius: 0 0.65em 0.65em 0;
 }
 
@@ -686,9 +722,9 @@ sidebearing-handle {
   white-space: nowrap;
 }
 
-sidebearing-handle>.advance,
-sidebearing-handle>.left-sidebearing,
-sidebearing-handle>.right-sidebearing {
+sidebearing-handle > .advance,
+sidebearing-handle > .left-sidebearing,
+sidebearing-handle > .right-sidebearing {
   --sb-bg-color: var(--metrics-handle-color);
   position: absolute;
   box-sizing: border-box;
@@ -700,35 +736,35 @@ sidebearing-handle>.right-sidebearing {
   pointer-events: auto;
 }
 
-sidebearing-handle>.positive {
+sidebearing-handle > .positive {
   --sb-bg-color: var(--positive-metrics-handle-color);
 }
 
-sidebearing-handle>.negative {
+sidebearing-handle > .negative {
   --sb-bg-color: var(--negative-metrics-handle-color);
 }
 
-sidebearing-handle>.selected {
+sidebearing-handle > .selected {
   background-color: var(--sb-bg-color);
 }
 
-sidebearing-handle>.hovered {
+sidebearing-handle > .hovered {
   box-shadow: 0 0 0.7em var(--sb-bg-color);
 }
 
-sidebearing-handle>.advance {
+sidebearing-handle > .advance {
   left: 50%;
   pointer-events: none;
 }
 
-sidebearing-handle>.left-sidebearing {
+sidebearing-handle > .left-sidebearing {
   transform: translate(0%, 100%);
   left: 0%;
   cursor: w-resize;
   border-radius: 0.1em 0.66em 0.66em 0.1em;
 }
 
-sidebearing-handle>.right-sidebearing {
+sidebearing-handle > .right-sidebearing {
   transform: translate(-100%, 100%);
   left: 100%;
   cursor: e-resize;
@@ -754,11 +790,11 @@ kerning-handle {
   transform: translate(-50%, 50%);
 }
 
-kerning-handle>.value {
+kerning-handle > .value {
   grid-column-start: span 2;
 }
 
-kerning-handle>.group {
+kerning-handle > .group {
   font-weight: bold;
 }
 
@@ -780,4 +816,16 @@ kerning-handle.negative {
   .tools-overlay {
     flex-wrap: wrap;
   }
+}
+/* The text field behind typing on the canvas, see edit-tools-text.js */
+.canvas-typing {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  border: none;
+  opacity: 0;
+  pointer-events: none;
 }

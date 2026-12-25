@@ -141,6 +141,7 @@ export class StrokeWeightTool extends BaseTool {
   // A line, and the outline around it
   inlineSVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"><path d="M40,184C40,96,96,40,184,40a32,32,0,0,1,0,64c-56,0-80,24-80,80a32,32,0,0,1-64,0Z"/><path d="M72,184C72,112,112,72,184,72" stroke-dasharray="1 30"/><path d="M152,200h64M192,176l24,24-24,24"/></svg>`;
   identifier = STROKE_TOOL_IDENTIFIER;
+  defaultShortCut = { baseKey: "w", shiftKey: true };
 
   constructor(editor) {
     super(editor);

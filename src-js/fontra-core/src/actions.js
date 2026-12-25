@@ -196,7 +196,11 @@ export function doPerformAction(actionIdentifier, event) {
 export function getActionIdentifierFromKeyEvent(event) {
   loadActionsByBaseKey();
 
-  const actionShortCuts = actionsByBaseKey[getBaseKeyFromKeyEvent(event)];
+  // On some keyboards, for example French ones, the keys of the number row need the
+  // shift key to type a number. For short cuts, they are the number keys anyway.
+  const actionShortCuts =
+    actionsByBaseKey[getBaseKeyFromKeyEvent(event)] ??
+    actionsByBaseKey[event.code?.match(/^Digit(\d)$/)?.[1]];
 
   if (!actionShortCuts) {
     return null;
