@@ -99,6 +99,19 @@ const EDITING_HINTS = {
     hint("puppet.dot-width", "Alt", "Drag"),
     hint("puppet.delete-dot", "Backspace"),
   ],
+  "shape-builder-tool": [
+    hint("shape-builder.merge", "Drag"),
+    hint("shape-builder.erase", "Alt", "Drag"),
+    hint("cancel", "Escape"),
+  ],
+  "stroke-weight-tool": [
+    hint("stroke-weight.add", "Click"),
+    hint("stroke-weight.change", "Drag"),
+    hint("stroke-weight.convert", "Enter"),
+    hint("stroke-weight.remove", "Backspace"),
+    hint("stroke-weight.step", "Arrows"),
+    hint("metrics.step-10", "Shift"),
+  ],
 };
 
 // Hints that hold whether or not a glyph is being edited

@@ -18,6 +18,10 @@ import { ObservableController } from "@fontra/core/observable-object.ts";
 import { getSelectionByContour } from "@fontra/core/path-functions.js";
 import {
   DEFAULT_STROKE,
+  STROKE_CAPS,
+  STROKE_JOINS,
+  STROKE_WEIGHT_MAX,
+  STROKE_WEIGHT_MIN,
   convertStrokesToShapes,
   getContourStroke,
   getStrokedContourIndices,
@@ -300,6 +304,38 @@ export class StrokeWeightTool extends BaseTool {
       this.sceneController.selection = selection;
       return translate("action.convert-stroke-to-shape");
     });
+  }
+
+  // ---------------------------------------------------------------- options
+
+  /** For the tool options bar, see tool-options.js */
+  getToolOptions() {
+    const stroke = this.getCurrentStroke();
+    const apply = (properties) =>
+      this.applyStroke(this.getSelectedContours(), properties);
+    const choice = (property, values) => ({
+      type: "choice",
+      title: translate(`sidebar.stroke-weight.${property}`),
+      value: stroke[property],
+      choices: values.map((value) => ({
+        value,
+        title: translate(`sidebar.stroke-weight.${property}.${value}`),
+      })),
+      onChange: (value) => apply({ [property]: value }),
+    });
+    return [
+      {
+        type: "number",
+        title: translate("sidebar.stroke-weight.weight"),
+        value: stroke.weight,
+        min: STROKE_WEIGHT_MIN,
+        max: STROKE_WEIGHT_MAX,
+        onChange: (weight) => apply({ weight }),
+      },
+      choice("cap", STROKE_CAPS),
+      choice("join", STROKE_JOINS),
+      { type: "action", action: "action.convert-stroke-to-shape" },
+    ];
   }
 
   // ---------------------------------------------------------------- pointer
