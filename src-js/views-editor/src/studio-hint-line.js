@@ -70,8 +70,12 @@ export class StudioHintLine {
   }
 
   update() {
-    const { tools, selectedToolIdentifier, sceneSettings } = this.editorController;
-    const tool = tools[selectedToolIdentifier];
+    const { tools, selectedToolIdentifier, sceneSettings, studio } =
+      this.editorController;
+    // While the map is open, it is the map that the mouse and the keys work on
+    const tool = studio?.fontMap?.isOpen
+      ? studio.fontMap
+      : tools[selectedToolIdentifier];
     if (this.element.hidden || !tool) {
       return;
     }

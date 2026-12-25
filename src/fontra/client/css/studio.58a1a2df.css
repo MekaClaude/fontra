@@ -1,0 +1,1176 @@
+/* The studio layout: a customizable arrangement of the same tools and panels.
+   Everything applies to :root.studio-layout only, so that the classic layout
+   stays as it is. See src/studio.js. */
+
+#studio-toolbar,
+#studio-tools,
+#studio-bottom-tools,
+#studio-hint-line {
+  display: none;
+}
+
+.studio-layout {
+  --studio-border-color: color-mix(in srgb, currentColor 18%, transparent);
+  --studio-hover-color: color-mix(in srgb, currentColor 10%, transparent);
+  --studio-toolbar-height: 2.9rem;
+}
+
+.studio-layout .editor-container {
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  grid-template-rows: auto auto minmax(0, 1fr) auto auto;
+}
+
+.studio-layout .top-bar-container {
+  grid-column: 1 / -1;
+}
+
+.studio-layout .main-container {
+  grid-column: 3;
+  grid-row: 3;
+}
+
+.studio-layout .sidebar-container {
+  grid-row: 3;
+  min-height: 0;
+}
+
+.studio-layout .sidebar-container.left {
+  grid-column: 2;
+}
+
+.studio-layout .sidebar-container.right {
+  grid-column: 4;
+}
+
+/* Toolbar */
+
+.studio-layout #studio-toolbar:not(.overlay-layer-hidden) {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  z-index: 110; /* the sub tools drop down over the panels and the canvas */
+  display: grid;
+  grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr);
+  align-items: center;
+  gap: 1em;
+  min-height: var(--studio-toolbar-height);
+  padding: 0 0.8em;
+  box-sizing: border-box;
+  background-color: var(--ui-element-background-color);
+  border-bottom: 1px solid var(--studio-border-color);
+}
+
+.studio-tools-slot {
+  min-width: 0;
+}
+
+.studio-tools-slot > .tools-overlay {
+  position: static;
+  transform: none;
+  max-width: none;
+  padding: 0;
+}
+
+.studio-tools-slot > #tools-draggable {
+  cursor: default;
+}
+
+.studio-tools-slot .tools-item {
+  box-shadow: none;
+}
+
+/* Only as wide as the tools, so that the canvas can be seen on both sides */
+.studio-layout #studio-bottom-tools:not([hidden], .overlay-layer-hidden) {
+  grid-column: 3;
+  grid-row: 3;
+  align-self: end;
+  justify-self: center;
+  z-index: 110; /* the sub tools open over the panels and the canvas */
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  max-width: calc(100% - 7.5rem); /* the panel tabs are at both sides */
+  min-height: var(--studio-toolbar-height);
+  margin-bottom: 0.6rem;
+  padding: 0 0.6rem 0 0.2rem;
+  background-color: var(--ui-element-background-color);
+  border: 1px solid var(--studio-border-color);
+  border-radius: 0.8rem;
+  box-shadow: 0 2px 10px #0002;
+}
+
+/* At the bottom, the sub tools open upwards */
+#studio-bottom-tools #edit-tools:not(.tools-item--show-all) .multi-tool {
+  display: inline-flex;
+  flex-direction: column-reverse;
+  justify-content: flex-start;
+}
+
+#studio-bottom-tools #edit-tools:not(.tools-item--show-all) {
+  overflow: visible;
+}
+
+.studio-tools-slot > .tools-overlay {
+  align-items: center;
+}
+
+.studio-tools-grip {
+  flex: none;
+  align-self: stretch;
+  display: grid;
+  place-items: center;
+  width: 1.2rem;
+  min-height: 1.2rem;
+  opacity: 0.4;
+  cursor: grab;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.studio-tools-grip:hover {
+  opacity: 1;
+}
+
+/* All tools in view: tools of a kind sit close together, and what does not fit
+   on one line goes to the next, so that nothing needs a dropdown or scrolling */
+
+.studio-tools-slot > .tools-overlay:has(.tools-item--show-all) {
+  gap: 0.5rem;
+}
+
+.studio-tools-slot #edit-tools.tools-item--show-all {
+  flex-wrap: wrap;
+  max-width: none;
+  overflow: visible;
+  background: none;
+}
+
+.studio-tools-slot #edit-tools.tools-item--show-all .tool-button:not(.multi-tool),
+.studio-tools-slot #edit-tools.tools-item--show-all .subtool-button {
+  border-radius: 0.4em;
+}
+
+.studio-tools-slot .tools-item--show-all .subtool-button:hover:not(.selected) {
+  background-color: var(--editor-tool-button-hover-background-color);
+}
+
+.studio-layout
+  :is(#studio-toolbar, #studio-bottom-tools)
+  .tools-item--show-all
+  .tool-button:not(.multi-tool),
+.studio-layout
+  :is(#studio-toolbar, #studio-bottom-tools)
+  .tools-item--show-all
+  .subtool-button,
+.studio-layout
+  :is(#studio-toolbar, #studio-bottom-tools)
+  .tools-item--show-all
+  + #zoom-tools
+  .tool-button {
+  width: 1.9rem;
+}
+
+.studio-layout
+  :is(#studio-toolbar, #studio-bottom-tools)
+  .tools-item--show-all
+  .subtool-button:first-child {
+  margin-left: 0.4rem;
+}
+
+.studio-layout
+  :is(#studio-toolbar, #studio-bottom-tools)
+  .tools-item--show-all
+  .subtool-button:last-child {
+  margin-right: 0.4rem;
+}
+
+@media (max-width: 1420px) {
+  .studio-layout
+    :is(#studio-toolbar, #studio-bottom-tools)
+    .tools-item--show-all
+    .tool-button:not(.multi-tool),
+  .studio-layout
+    :is(#studio-toolbar, #studio-bottom-tools)
+    .tools-item--show-all
+    .subtool-button,
+  .studio-layout
+    :is(#studio-toolbar, #studio-bottom-tools)
+    .tools-item--show-all
+    + #zoom-tools
+    .tool-button {
+    width: 1.55rem;
+  }
+
+  .studio-layout
+    :is(#studio-toolbar, #studio-bottom-tools)
+    .tools-item--show-all
+    .subtool-button:first-child {
+    margin-left: 0.15rem;
+  }
+
+  .studio-layout
+    :is(#studio-toolbar, #studio-bottom-tools)
+    .tools-item--show-all
+    .subtool-button:last-child {
+    margin-right: 0.15rem;
+  }
+
+  .studio-layout
+    :is(#studio-toolbar, #studio-bottom-tools):has(.tools-item--show-all)
+    .tool-icon {
+    width: 1.5rem;
+    height: 1.5rem;
+  }
+}
+
+/* Tools in a column of their own */
+
+.studio-layout #studio-tools:not([hidden], .overlay-layer-hidden) {
+  grid-column: 1;
+  grid-row: 3;
+  z-index: 105; /* the sub tools open over the panels */
+  display: block;
+  min-height: 0;
+  padding: 0.5rem 0.3rem;
+  background-color: var(--ui-element-background-color);
+  border-right: 1px solid var(--studio-border-color);
+}
+
+#studio-tools > .tools-overlay {
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  width: auto;
+  height: 100%;
+  justify-content: start;
+}
+
+#studio-tools .tools-item {
+  flex-direction: column;
+}
+
+#studio-tools #zoom-tools {
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--studio-border-color);
+  border-radius: 0;
+}
+
+#studio-tools .tool-button,
+#studio-tools .subtool-button {
+  border-radius: 0.4em !important;
+}
+
+#studio-tools #edit-tools:not(.tools-item--show-all) {
+  overflow: visible;
+}
+
+#studio-tools #edit-tools:not(.tools-item--show-all) .multi-tool {
+  grid-auto-flow: column;
+  justify-content: start;
+}
+
+#studio-tools #edit-tools:not(.tools-item--show-all) .subtool-button {
+  margin-top: 0;
+}
+
+#studio-tools #edit-tools.tools-item--show-all {
+  min-height: 0;
+  max-width: none;
+  overflow: hidden auto;
+}
+
+@media (max-height: 640px) {
+  #studio-tools .tool-button,
+  #studio-tools .subtool-button {
+    height: 1.5rem;
+  }
+
+  #studio-tools .tool-icon {
+    height: 1.4rem;
+  }
+}
+
+.studio-workspaces {
+  display: flex;
+  justify-self: start;
+  gap: 0.2em;
+}
+
+.studio-workspaces > button,
+.studio-masters > button,
+.studio-panel-header > button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: none;
+  border-radius: 0.4em;
+  cursor: pointer;
+}
+
+.studio-workspaces > button {
+  padding: 0.35em 0.8em;
+  white-space: nowrap;
+}
+
+.studio-workspaces > button[aria-pressed="true"] {
+  color: var(--background-color);
+  background-color: var(--editor-tool-button-selected-background-color);
+}
+
+.studio-workspaces > button:not([aria-pressed="true"]):hover,
+.studio-masters > button:not([aria-pressed="true"]):hover,
+.studio-panel-header > button:hover {
+  background-color: var(--studio-hover-color);
+}
+
+.studio-masters {
+  display: flex;
+  justify-self: end;
+  gap: 0.2em;
+}
+
+.studio-masters > button {
+  display: grid;
+  place-items: center;
+  min-width: 2.3rem;
+  height: 2.2rem;
+  padding: 0 0.3em;
+}
+
+.studio-masters > button[aria-pressed="true"] {
+  background-color: var(--editor-tool-button-selected-background-color);
+}
+
+.studio-masters > button[aria-pressed="true"] > canvas {
+  /* The sample is drawn in the text color, the button is its opposite */
+  filter: invert(1);
+}
+
+/* Panel stacks */
+
+.studio-stack {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden auto;
+  scrollbar-width: thin;
+}
+
+.studio-layout .sidebar-container {
+  overflow: hidden;
+}
+
+.studio-layout .sidebar-container.visible {
+  overflow: visible;
+}
+
+.sidebar-container.left > .studio-stack {
+  float: right;
+  width: var(--sidebar-content-width-left);
+}
+
+.sidebar-container.right > .studio-stack {
+  float: left;
+  width: var(--sidebar-content-width-right);
+}
+
+.sidebar-container:not(.visible) > .studio-stack {
+  visibility: hidden;
+}
+
+.studio-layout .sidebar-resize-gutter {
+  z-index: 2;
+}
+
+/* The tabs get less tall rather than end up out of sight when there are many of them */
+.studio-layout .tab-overlay-container {
+  display: flex;
+  flex-direction: column;
+  justify-content: start;
+  gap: 0.3em;
+  height: 100%;
+  padding: 0.8em 0;
+}
+
+.studio-layout .tab-overlay-container.left {
+  align-items: start;
+}
+
+.studio-layout .tab-overlay-container.right {
+  align-items: end;
+}
+
+.studio-layout .tab-overlay-container > .sidebar-tab {
+  flex: 0 1 2.5em;
+  min-height: 1.5em;
+}
+
+.studio-layout .sidebar-tab > inline-svg {
+  height: min(2.2em, 100%);
+}
+
+.studio-layout .sidebar-tab > inline-svg > svg {
+  width: 100%;
+  height: 100%;
+}
+
+.studio-layout .sidebar-tab-group-separator {
+  display: none;
+}
+
+.studio-panel {
+  display: none;
+  flex: none;
+  border-bottom: 1px solid var(--studio-border-color);
+}
+
+.studio-panel.open {
+  display: block;
+}
+
+.studio-panel-header {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  height: 2.1rem;
+  padding: 0 0.4em 0 0.6em;
+  background-color: var(--ui-element-background-color);
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+}
+
+.studio-panel-header > inline-svg,
+.studio-panel-header > .sidebar-tab-fallback-icon {
+  flex: none;
+  width: 1.4rem;
+  height: 1.4rem;
+}
+
+.studio-panel-title {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.studio-panel-header > button {
+  width: 1.7rem;
+  height: 1.7rem;
+  padding: 0;
+  font-size: 1.1em;
+  line-height: 1;
+}
+
+.studio-panel > .sidebar-content {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 60vh;
+  overflow: hidden auto;
+  scrollbar-width: thin;
+}
+
+/* Panels that hold a list have no height of their own: give them one that can
+   be dragged at the corner. */
+.studio-panel
+  > .sidebar-content:is(
+    [data-sidebar-name="glyph-search"],
+    [data-sidebar-name="designspace-navigation"],
+    [data-sidebar-name="characters-glyphs"],
+    [data-sidebar-name="related-glyphs"],
+    [data-sidebar-name="reference-font"],
+    [data-sidebar-name="text-entry"],
+    [data-sidebar-name="kerning-manager"]
+  ) {
+  height: 20rem;
+  min-height: 6rem;
+  max-height: none;
+  resize: vertical;
+}
+
+.studio-panel > .sidebar-content[data-sidebar-name="text-entry"] {
+  height: 30rem;
+}
+
+.studio-panel > .sidebar-content[data-sidebar-name="preview"] {
+  height: 7rem;
+  min-height: 3rem;
+  overflow: hidden;
+  resize: vertical;
+}
+
+/* Floating panels */
+
+#studio-floating-panels {
+  position: fixed;
+  inset: 0;
+  z-index: 108; /* over the docked panels, below the sub tools and the menus */
+  pointer-events: none;
+}
+
+.studio-panel.floating.open {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  overflow: hidden;
+  color: var(--ui-element-foreground-color);
+  background-color: var(--ui-element-background-color);
+  border: 1px solid var(--studio-border-color);
+  border-radius: 0.7em;
+  box-shadow: 0 4px 18px #0003;
+  pointer-events: auto;
+}
+
+.studio-panel.floating > .studio-panel-header {
+  flex: none;
+}
+
+.studio-layout .studio-panel.floating > .sidebar-content[data-sidebar-name] {
+  flex: 1;
+  height: auto;
+  min-height: 0;
+  max-height: none;
+  resize: none;
+}
+
+.studio-resize-grip {
+  display: none;
+}
+
+.studio-panel.floating > .studio-resize-grip {
+  display: block;
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  z-index: 4;
+  width: 1.1rem;
+  height: 1.1rem;
+  cursor: nwse-resize;
+  touch-action: none;
+  background: linear-gradient(
+    135deg,
+    transparent 60%,
+    var(--studio-border-color) 60% 68%,
+    transparent 68% 76%,
+    var(--studio-border-color) 76% 84%,
+    transparent 84%
+  );
+}
+
+.studio-drop-outline {
+  position: absolute;
+  z-index: 100000;
+  box-sizing: border-box;
+  border: 2px solid var(--fontra-red-color, #f0f);
+  border-radius: 0.7em;
+  background-color: color-mix(in srgb, var(--fontra-red-color, #f0f) 8%, transparent);
+}
+
+.studio-explode-button {
+  width: 2rem;
+}
+
+.studio-workspaces > .studio-explode-button {
+  padding: 0.3em;
+}
+
+.studio-explode-button > inline-svg,
+.studio-explode-button svg {
+  display: block;
+  width: 1.3rem;
+  height: 1.3rem;
+}
+
+/* The list to arrange the panels */
+
+.studio-arrange-button {
+  order: 1; /* after the tabs */
+  flex: none;
+  width: 2.2rem;
+  height: 2.2rem;
+  margin: 0 0.35rem;
+  padding: 0.45rem;
+  color: inherit;
+  background: none;
+  border: none;
+  border-radius: 0.5em;
+  opacity: 0.6;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.studio-arrange-button:hover,
+.studio-arrange-button:focus-visible {
+  background-color: var(--studio-hover-color);
+  opacity: 1;
+}
+
+.studio-arrange-button > inline-svg,
+.studio-arrange-button svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.studio-panel-list {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  width: 19rem;
+  max-height: calc(100vh - 1rem);
+  box-sizing: border-box;
+  padding: 0.7rem 0.5rem;
+  overflow: hidden auto;
+  scrollbar-width: thin;
+  color: var(--ui-element-foreground-color);
+  background-color: var(--ui-element-background-color);
+  border: 1px solid var(--studio-border-color);
+  border-radius: 0.7em;
+  box-shadow: 0 4px 18px #0004;
+}
+
+.studio-panel-list-title {
+  padding: 0 0.5rem;
+  font-weight: 600;
+}
+
+.studio-panel-list-side {
+  padding: 0.7rem 0.5rem 0.2rem;
+  font-size: 0.85em;
+  opacity: 0.7;
+}
+
+.studio-panel-list-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  height: 1.8rem;
+  padding: 0 0.5rem 0 0.1rem;
+  border-radius: 0.4em;
+  background-color: var(--ui-element-background-color);
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+}
+
+.studio-panel-list-row:hover {
+  background-color: var(--studio-hover-color);
+}
+
+.studio-panel-list-row.dragging {
+  outline: 2px solid var(--fontra-red-color, #f0f);
+  outline-offset: -2px;
+}
+
+.studio-panel-list-row.off > :is(inline-svg, .sidebar-tab-fallback-icon, span) {
+  opacity: 0.45;
+}
+
+.studio-panel-list-row > inline-svg,
+.studio-panel-list-row > .sidebar-tab-fallback-icon {
+  flex: none;
+  width: 1.3rem;
+  height: 1.3rem;
+}
+
+.studio-panel-list-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.studio-panel-list-grip {
+  flex: none;
+  padding: 0 0.3rem;
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: none;
+  opacity: 0.5;
+  cursor: grab;
+}
+
+.studio-panel-list-switch {
+  flex: none;
+  appearance: none;
+  -webkit-appearance: none;
+  width: 1.9rem;
+  height: 1.1rem;
+  margin: 0;
+  border-radius: 1rem;
+  background: radial-gradient(circle at 0.55rem 50%, #fff 0.38rem, transparent 0.42rem)
+    color-mix(in srgb, currentColor 30%, transparent);
+  cursor: pointer;
+}
+
+.studio-panel-list-switch:checked {
+  background: radial-gradient(circle at 1.35rem 50%, #fff 0.38rem, transparent 0.42rem)
+    #2a7de1;
+}
+
+/* Moving panels */
+
+.studio-layout .sidebar-tab {
+  touch-action: none;
+}
+
+.studio-dragging,
+.studio-dragging * {
+  cursor: grabbing !important;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.studio-dragged {
+  opacity: 0.4;
+}
+
+.studio-drop-marker {
+  flex: none;
+  z-index: 30;
+  width: 100%;
+  min-width: 2em;
+  height: 4px;
+  border-radius: 2px;
+  background-color: var(--fontra-red-color, #f0f);
+  pointer-events: none;
+}
+
+/* Info box */
+
+.studio-info-box {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  gap: 0.9em;
+  padding: 0.35em 0.8em;
+  border: 1px solid var(--studio-border-color);
+  border-radius: 0.6em;
+  font: inherit;
+  font-size: 0.85em;
+  font-variant-numeric: tabular-nums;
+  color: var(--ui-element-foreground-color);
+  background-color: var(--ui-element-background-color);
+  white-space: nowrap;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.studio-info-box[hidden] {
+  display: none;
+}
+
+.studio-info-box > :first-child {
+  font-weight: 600;
+}
+
+.studio-info-box > :empty {
+  display: none;
+}
+
+/* Options of the current tool */
+
+.studio-tool-bar {
+  position: absolute;
+  top: 0.6rem;
+  left: 0;
+  right: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  row-gap: 0.2rem;
+  width: max-content;
+  max-width: calc(100% - 7.5rem); /* the panel tabs are at both sides */
+  box-sizing: border-box;
+  margin: 0 auto;
+  padding: 0.25rem;
+  overflow: auto hidden;
+  scrollbar-width: none;
+  font-size: 0.9em;
+  color: var(--ui-element-foreground-color);
+  background-color: var(--ui-element-background-color);
+  border: 1px solid var(--studio-border-color);
+  border-radius: 0.7em;
+  white-space: nowrap;
+  pointer-events: auto;
+}
+
+.studio-tool-bar[hidden],
+.studio-tool-bar [hidden] {
+  display: none;
+}
+
+.studio-tool-bar-group {
+  display: flex;
+  flex-wrap: inherit;
+  align-items: center;
+  gap: 0.2em;
+}
+
+.studio-tool-bar-group:not([hidden]) + .studio-tool-bar-group {
+  margin-left: 0.3rem;
+  padding-left: 0.3rem;
+  border-left: 1px solid var(--studio-border-color);
+}
+
+.studio-tool-bar button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: none;
+  border-radius: 0.5em;
+  height: 1.9rem;
+  padding: 0 0.7em;
+  cursor: pointer;
+}
+
+.studio-tool-bar button:hover:not(:disabled) {
+  background-color: var(--studio-hover-color);
+}
+
+.studio-tool-bar button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.studio-tool-bar button[aria-pressed="true"] {
+  color: var(--background-color);
+  background-color: var(--editor-tool-button-selected-background-color);
+}
+
+.studio-tool-bar .studio-tool-bar-icon {
+  width: 2.1rem;
+  padding: 0.25rem;
+}
+
+.studio-tool-bar-icon > inline-svg,
+.studio-tool-bar-icon svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.studio-tool-bar label {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  padding: 0 0.6em;
+}
+
+.studio-tool-bar input[type="range"] {
+  width: 5rem;
+  margin: 0;
+  accent-color: currentColor;
+}
+
+.studio-tool-bar input[type="text"],
+.studio-tool-bar select {
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  height: 1.6rem;
+  box-sizing: border-box;
+  color: inherit;
+  background-color: var(--studio-hover-color);
+  border: none;
+  border-radius: 0.4em;
+}
+
+.studio-tool-bar input[type="text"] {
+  width: 3rem;
+  text-align: right;
+  padding: 0 0.4em;
+}
+
+/* With the tools at the top, the options are at the bottom, next to the hints */
+
+#studio-hint-line > .studio-tool-bar {
+  position: static;
+  flex: none;
+  flex-wrap: nowrap;
+  max-width: 65%;
+  margin: 0;
+  padding: 0;
+  font-size: 1em;
+  border: none;
+  border-radius: 0;
+}
+
+/* Hint line */
+
+.studio-layout #studio-hint-line:not([hidden], .overlay-layer-hidden) {
+  grid-column: 1 / -1;
+  grid-row: 5;
+  display: flex;
+  align-items: center;
+  gap: 1.4em;
+  height: 2.5rem;
+  padding: 0 0.8em;
+  box-sizing: border-box;
+  overflow: hidden;
+  font-size: 0.85em;
+  background-color: var(--ui-element-background-color);
+  border-top: 1px solid var(--studio-border-color);
+  cursor: default;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.studio-hint-tool {
+  flex: none;
+  font-weight: 600;
+}
+
+/* Hints that don't fit wrap to a line that is out of sight, so none is cut in half */
+.studio-hints {
+  flex: 1 1 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.4em;
+  height: 1.5rem;
+  overflow: hidden;
+}
+
+.studio-hints:last-child {
+  flex: none;
+  margin-left: auto;
+}
+
+.studio-hint {
+  display: flex;
+  align-items: center;
+  gap: 0.35em;
+  height: 1.5rem;
+  white-space: nowrap;
+}
+
+.studio-hint > kbd {
+  font: inherit;
+  line-height: 1.35;
+  padding: 0 0.4em;
+  border: 1px solid var(--studio-border-color);
+  border-radius: 0.35em;
+}
+
+.studio-hint > kbd.held {
+  color: var(--background-color);
+  background-color: var(--editor-tool-button-selected-background-color);
+}
+
+/* On a narrow window the tools get the room */
+@media (max-width: 900px) {
+  .studio-layout #studio-toolbar:not(.overlay-layer-hidden) {
+    gap: 0.4em;
+    padding: 0 0.3em;
+  }
+
+  .studio-masters {
+    display: none;
+  }
+}
+
+/* The font as one map, see src/font-map.js */
+
+.studio-workspaces > .studio-font-map-button {
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+  margin-left: 0.4em;
+  border: 1px solid var(--studio-border-color);
+}
+
+.studio-font-map-button > inline-svg {
+  display: block;
+  width: 1.15rem;
+  height: 1.15rem;
+}
+
+#font-map {
+  --font-map-accent-color-light: var(--fontra-theme-marker) #0b6fc2;
+  --font-map-accent-color-dark: #5db4ff;
+  --font-map-accent-color: var(
+    --font-map-accent-color-light,
+    var(--font-map-accent-color-dark)
+  );
+
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  outline: none;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  color: var(--ui-element-foreground-color);
+  background-color: color-mix(in srgb, var(--background-color), black 6%);
+}
+
+#font-map[hidden] {
+  display: none;
+}
+
+#font-map.dragging,
+#font-map.dragging button {
+  cursor: grabbing;
+}
+
+.font-map-world {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+}
+
+.font-map-world > svg {
+  display: block;
+  overflow: visible;
+  fill: none;
+  stroke: var(--font-map-accent-color);
+  stroke-width: 2;
+  opacity: 0.5;
+}
+
+.font-map-title {
+  position: absolute;
+  height: 20px;
+  display: flex;
+  align-items: end;
+  /* Still readable when the map is small */
+  font-size: max(14px, min(12px / var(--zoom, 1), 20px));
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.font-map-letter {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  padding: 0;
+  font:
+    46px/1 Georgia,
+    serif;
+  color: inherit;
+  background-color: var(--ui-element-background-color);
+  border: 1px solid var(--studio-border-color);
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.font-map-letter.start {
+  font-size: 150px;
+  border: 2px solid var(--font-map-accent-color);
+}
+
+.font-map-letter > svg {
+  width: 100%;
+  height: 100%;
+  fill: currentColor;
+}
+
+.font-map-letter.missing > span {
+  opacity: 0.3;
+}
+
+.font-map-letter:hover,
+.font-map-letter:focus-visible {
+  outline: 2px solid var(--font-map-accent-color);
+}
+
+.font-map-letter.next {
+  border: 2px dashed var(--font-map-accent-color);
+}
+
+.font-map-letter.next::after {
+  content: attr(data-next);
+  position: absolute;
+  top: -9px;
+  right: -6px;
+  padding: 2px 7px;
+  font:
+    600 11px/14px system-ui,
+    sans-serif;
+  color: var(--ui-element-background-color);
+  background-color: var(--font-map-accent-color);
+  border-radius: 9px;
+}
+
+.font-map-bar {
+  position: absolute;
+  top: 0.8rem;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.2em;
+  width: max-content;
+  max-width: calc(100% - 8rem);
+  padding: 0.35em 0.45em;
+  box-sizing: border-box;
+  cursor: default;
+  background-color: var(--ui-element-background-color);
+  border: 1px solid var(--studio-border-color);
+  border-radius: 0.8rem;
+  box-shadow: 0 2px 10px #0002;
+}
+
+.font-map-bar > button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: none;
+  border-radius: 0.4em;
+  padding: 0.4em 0.8em;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.font-map-bar > button[hidden] {
+  display: none;
+}
+
+.font-map-bar > button:hover {
+  background-color: var(--studio-hover-color);
+}
+
+.font-map-bar > button[aria-pressed="true"] {
+  color: var(--background-color);
+  background-color: var(--editor-tool-button-selected-background-color);
+}
+
+.font-map-bar > button.font-map-next {
+  font-weight: 600;
+  color: var(--font-map-accent-color);
+}
+
+.font-map-progress {
+  padding: 0 0.8em;
+  white-space: nowrap;
+  opacity: 0.7;
+}
+
+/* The tools are for the canvas, which is out of sight */
+.font-map-open .studio-tools-slot > #tools-draggable {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.font-map-open .studio-tool-bar,
+.font-map-open .studio-info-box {
+  display: none;
+}
+
+.studio-layout.font-map-open #studio-bottom-tools:not([hidden], .overlay-layer-hidden) {
+  display: none;
+}

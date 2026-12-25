@@ -3,6 +3,7 @@ import * as html from "@fontra/core/html-utils.js";
 import { translate } from "@fontra/core/localization.js";
 import { MenuItemDivider, showMenu } from "@fontra/web-components/menu-panel.js";
 import { askString } from "@fontra/web-components/modal-dialog.js";
+import { FontMap } from "./font-map.js";
 import { StudioHintLine } from "./studio-hint-line.js";
 import { StudioInfoBox } from "./studio-info-box.js";
 import {
@@ -130,6 +131,11 @@ export class Studio {
         this.setLayout({ ...this.layout, toolsPlace: event.newValue });
       }
     });
+    this.fontMap = new FontMap(this.editorController);
+    this.fontMap.onToggle = () => {
+      this.updateWorkspaceBar();
+      this.hintLine.requestUpdate();
+    };
     this.isStarted = true;
     this.update();
   }
@@ -275,6 +281,19 @@ export class Studio {
           onclick: () => this.toggleExploded(),
         },
         [html.createDomElement("inline-svg", { src: "/images/studio-explode.svg" })]
+      ),
+      html.button(
+        {
+          type: "button",
+          class: "studio-font-map-button",
+          title: translate("font-map.title"),
+          ariaPressed: `${this.fontMap.isOpen}`,
+          onclick: () => this.fontMap.toggle(),
+        },
+        [
+          html.createDomElement("inline-svg", { src: "/images/studio-font-map.svg" }),
+          html.span({}, [translate("font-map.button")]),
+        ]
       )
     );
   }
