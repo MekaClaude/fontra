@@ -101,5 +101,15 @@ The result is the folder `dist/Fontra Pak Desktop`. Keep its files together: the
 `.exe` needs the `_internal` folder. The window code is in `fontwindow.py`. "Open
 fonts in the default web browser" in the preferences brings back the old behavior.
 
+To make an installer (`dist/Fontra-Pak-Desktop-Setup-v….exe`), install Inno Setup 6 and
+run this in PowerShell, with the version that `fontra.__version__` reports:
+
+```powershell
+ISCC.exe /DAppVersion=2026.12.25.02 windows\FontraPakDesktop.iss
+```
+
+It installs for the current user, without administrator rights. It is not signed, so
+Windows may show a SmartScreen warning.
+
 The macOS version can only be built on a Mac: `.github/workflows/build-desktop-fork.yml`
 does so on GitHub, when the `desktop-app` branch is pushed.
