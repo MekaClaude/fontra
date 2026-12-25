@@ -802,6 +802,14 @@ export class EditorController extends ViewController {
       () => this.setUserInterfaceHidden(!this.isUserInterfaceHidden)
     );
 
+    if (this.studio) {
+      registerAction(
+        "action.view.font-map",
+        { topic: "0020-action-topics.menu.view", titleKey: "font-map.title" },
+        () => this.studio.fontMap.toggle()
+      );
+    }
+
     for (const layerDef of this.visualizationLayers.definitions) {
       this._registerActionForVisualizationLayer(layerDef);
     }
@@ -886,6 +894,9 @@ export class EditorController extends ViewController {
       { actionIdentifier: "action.zoom-fit-selection" },
       { actionIdentifier: "action.view.toggle-user-interface" },
     ];
+    if (this.studio) {
+      items.push({ actionIdentifier: "action.view.font-map" });
+    }
 
     if (typeof this.sceneModel.selectedGlyph !== "undefined") {
       this.sceneController.updateContextMenuState();
@@ -2128,7 +2139,9 @@ export class EditorController extends ViewController {
     ) {
       return false;
     }
-    return !this._focusedWithPointer || !element.closest(".cleanable-overlay");
+    return (
+      !this._focusedWithPointer || !element.closest(".cleanable-overlay, #font-map")
+    );
   }
 
   async keyDownHandler(event) {
