@@ -1,5 +1,6 @@
 import { enumerate, withSavedState } from "@fontra/core/utils.ts";
 import { mulScalar } from "@fontra/core/var-funcs.js";
+import { GlyphAtlas } from "./glyph-atlas.js";
 import { isGlyphInView } from "./scene-culling.js";
 import { equalGlyphSelection } from "./scene-controller.js";
 
@@ -78,6 +79,7 @@ export class VisualizationLayers {
         selectionFilter: layerDef.selectionFilter,
         parameters: parameters,
         draw: layerDef.draw,
+        getFillColor: layerDef.getFillColor,
         drawWhenTiny: layerDef.drawWhenTiny,
       };
       layers.push(layer);
@@ -95,6 +97,12 @@ export class VisualizationLayers {
     const { hovered, selected, editing } = visContext.glyphsBySelectionMode;
     const focusGlyphs = new Set([...hovered, ...selected, ...editing]);
 
+    this.glyphAtlas ??= new GlyphAtlas(() => controller.requestUpdate());
+    const { a: scale, e: x, f: y } = context.getTransform();
+    const { unitsPerEm } = visContext;
+    const numGlyphs = visContext.glyphsBySelectionMode.all.length;
+    this.glyphAtlas.startFrame({ numGlyphs, unitsPerEm, scale, x, y });
+
     for (const layer of this.layers) {
       if (this._failedLayerIds.has(layer.identifier)) {
         continue;
@@ -105,6 +113,10 @@ export class VisualizationLayers {
       }
       if (visContext.isTiny && !layer.drawWhenTiny) {
         items = items.filter((item) => focusGlyphs.has(item));
+      }
+      if (this.glyphAtlas.isActive && layer.getFillColor) {
+        this._fillGlyphs(layer, items, context);
+        continue;
       }
       for (const item of items) {
         withSavedState(context, () => {
@@ -122,6 +134,17 @@ export class VisualizationLayers {
           }
         });
       }
+    }
+  }
+
+  // For layers that do nothing but fill the glyphs with a color
+  _fillGlyphs(layer, items, context) {
+    try {
+      this.glyphAtlas.fillGlyphs(context, items, (positionedGlyph) =>
+        layer.getFillColor(positionedGlyph, layer.parameters)
+      );
+    } catch (e) {
+      this._disableLayer(layer, "draw", e);
     }
   }
 
@@ -154,15 +177,15 @@ export class VisualizationContext {
     this.controller = controller;
     const viewBox = controller.getViewBox();
     // As long as there is nothing to draw, the font may not have been loaded
-    const unitsPerEm = model.positionedLines.length
+    this.unitsPerEm = model.positionedLines.length
       ? model.fontController.unitsPerEm
       : 1000;
     this.glyphsBySelectionMode = getGlyphsBySelectionMode(model, (glyph) =>
-      isGlyphInView(glyph, viewBox, unitsPerEm)
+      isGlyphInView(glyph, viewBox, this.unitsPerEm)
     );
     // The glyphs are so small on screen that details drawn on top of them, such
     // as measurements, can't be read
-    this.isTiny = controller.magnification * unitsPerEm < TINY_GLYPH_SIZE;
+    this.isTiny = controller.magnification * this.unitsPerEm < TINY_GLYPH_SIZE;
   }
 }
 
