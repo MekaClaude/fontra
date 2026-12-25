@@ -1,0 +1,622 @@
+// Mini tutorials for the Feature Guide: a few short steps per feature.
+//
+// CONVENTION: the key is the id of the feature's entry in feature-guide-data.js.
+// To cover a new feature, add its guide entry there and its steps here; the
+// guide page and the in-editor card pick both up. Teach how to use the
+// feature. Lessons about drawing belong in the Type Design School.
+//
+// A tutorial:
+//   minutes   rough length
+//   goal      what the reader has at the end
+//   inEditor  false for a feature that lives on another page (default true)
+//   requires  sidebar panel the tutorial cannot do without (a plug-in's panel)
+//   steps     list of steps
+//
+// A step:
+//   text    what to do, naming the controls as they are labelled
+//   tip     optional: why, or what to watch out for
+//   target  optional: what to point at, { panel }, { tool } or { selector }
+//   done    optional: how the editor can tell that it is done. Without it the
+//           reader presses Next.
+//             { panel: id }       that sidebar panel is open
+//             { tool: id }        that tool is selected
+//             { editing: true }   a glyph is open for editing
+//             { selection: true } something in the glyph is selected
+//             { edited: n }       the font was edited n times during this step
+//             { layer: id }       that editor overlay is switched on
+//             { changed: key }    that scene setting changed during this step
+//
+// `panel` may be a list: the first panel that exists is used.
+
+const openGlyph = {
+  text: "Double-click a letter on the canvas to open it for editing.",
+  tip: "Is the canvas empty? Open Text Entry in the left sidebar and type a word first.",
+  done: { editing: true },
+};
+
+function openPanel(panel, text, tip) {
+  return { text, tip, target: { panel }, done: { panel } };
+}
+
+const TRIANGLE_PANELS = ["triangle-guardian-panel-plugin", "triangle-guardian-panel"];
+
+export const FEATURE_TUTORIALS = {
+  // Components
+  "component-from-selection": {
+    minutes: 2,
+    goal: "Turn a shape you drew once into a part that other letters can share.",
+    steps: [
+      openGlyph,
+      {
+        text: "With the Pointer Tool, click a point on the shape you want to reuse.",
+        tip: "The whole contour becomes the part, even when one point is selected.",
+        target: { tool: "pointer-tools" },
+        done: { selection: true },
+      },
+      {
+        text: "Right-click the canvas and choose “Component from Selection”. Keep the suggested name, or type your own.",
+        tip: "Names that start with _part., _corner. or _smart. stay out of the exported font.",
+        done: { edited: 1 },
+      },
+      {
+        text: "The shape is now a component. Add the same part to another letter with right-click, “Add Component”.",
+        tip: "Edit the part once, and every letter that uses it changes.",
+      },
+    ],
+  },
+
+  // Editor UI
+  "text-entry-panel": {
+    minutes: 1,
+    goal: "Put a test word on the canvas and judge letters next to each other.",
+    steps: [
+      openPanel("text-entry", "Open Text Entry in the left sidebar."),
+      {
+        text: "Type a word, such as “nonono” or “Hamburg”.",
+        tip: "Type a slash and a glyph name for glyphs without a character, such as /a.alt.",
+        target: { panel: "text-entry" },
+        done: { changed: "text" },
+      },
+      {
+        text: "Double-click a letter to edit it. Its neighbours stay visible.",
+        done: { editing: true },
+      },
+    ],
+  },
+  "proof-sheet": {
+    minutes: 2,
+    goal: "Print your font at several sizes, or save the sheet as a PDF.",
+    steps: [
+      openPanel("text-entry", "Open Text Entry in the left sidebar."),
+      {
+        text: "Scroll to Proofing and click a spacing string, such as “nonon”.",
+        tip: "Even rhythm in these strings means your basic spacing works.",
+        target: { panel: "text-entry" },
+        done: { changed: "text" },
+      },
+      {
+        text: "Check “Waterfall sizes (pt)”. Remove the sizes you do not need.",
+        target: { panel: "text-entry" },
+      },
+      {
+        text: "Click “Print proof sheet…”. In the new window, click “Print / Save as PDF”.",
+        tip: "Nothing opened? Allow pop-ups for this page and try again.",
+        target: { panel: "text-entry" },
+      },
+    ],
+  },
+  "designspace-navigation": {
+    minutes: 2,
+    goal: "Move between the masters of a variable font and see what lies between.",
+    steps: [
+      openPanel(
+        "designspace-navigation",
+        "Open Designspace Navigation in the left sidebar.",
+        "You need a font with at least one axis, such as Weight."
+      ),
+      {
+        text: "Drag an axis slider and watch the letters change.",
+        target: { panel: "designspace-navigation" },
+        done: { changed: "fontLocationUser" },
+      },
+      openGlyph,
+      {
+        text: "In the list of glyph sources, click a source to jump to that master. You can edit the outline there.",
+        tip: "Between masters the shape is calculated, so there is nothing to edit.",
+        target: { panel: "designspace-navigation" },
+      },
+    ],
+  },
+  "transformation-panel": {
+    minutes: 2,
+    goal: "Move, scale or align a shape by exact numbers.",
+    steps: [
+      openGlyph,
+      {
+        text: "Select part of the letter with the Pointer Tool.",
+        target: { tool: "pointer-tools" },
+        done: { selection: true },
+      },
+      openPanel(
+        "selection-transformation",
+        "Open Selection Transformation in the right sidebar."
+      ),
+      {
+        text: "Choose the origin, type a value under Move, Scale, Rotate or Skew, then click the button beside it.",
+        tip: "The origin is the point that stays put when you scale or rotate.",
+        target: { panel: "selection-transformation" },
+        done: { edited: 1 },
+      },
+      { text: "Not what you wanted? Press Ctrl+Z (Cmd+Z on a Mac) to undo." },
+    ],
+  },
+  "speedpunk": {
+    minutes: 2,
+    goal: "See where a curve bends gently and where it turns sharply.",
+    steps: [
+      openGlyph,
+      openPanel("speedpunk-panel", "Open Speed Punk in the right sidebar."),
+      {
+        text: "Click the red OFF button so that it says ON. If it is green, it is on already.",
+        target: { panel: "speedpunk-panel" },
+        done: { layer: "fontra.speedpunk" },
+      },
+      {
+        text: "Drag “Comb length” to the right until colored lines appear along the curves. Zoom in if they are small.",
+        target: { panel: "speedpunk-panel" },
+      },
+      {
+        text: "Read the colors: purple and blue are gentle, red and orange are sharp. Drag a handle and watch them change.",
+        target: { panel: "speedpunk-panel" },
+      },
+    ],
+  },
+  "curve-trajectory": {
+    minutes: 2,
+    goal: "Compare your curves with a reference and repair the ones that are off.",
+    steps: [
+      openGlyph,
+      {
+        text: "Choose the Curve Trajectory tool in the toolbar.",
+        target: { tool: "curve-trajectory" },
+        done: { tool: "curve-trajectory" },
+      },
+      openPanel(
+        "curve-trajectory-panel",
+        "Open the Curve Trajectory panel in the right sidebar."
+      ),
+      {
+        text: "Look at Findings. Green is on the trajectory, orange is close, red is off.",
+        tip: "The reference is a guide. A curve you shaped on purpose may differ.",
+        target: { panel: "curve-trajectory-panel" },
+      },
+      {
+        text: "Select a curve and click “Fix selected”. Compare before and after with Ctrl+Z.",
+        target: { panel: "curve-trajectory-panel" },
+        done: { edited: 1 },
+      },
+    ],
+  },
+  "brush-tool": {
+    minutes: 3,
+    goal: "Draw a stroke by hand and get an outline you can edit.",
+    steps: [
+      openGlyph,
+      {
+        text: "Choose the brush in the toolbar. Hold the button down to see all brushes.",
+        target: { tool: "brush-tool-advanced" },
+        done: {
+          tool: ["brush-tool-calligraphic", "brush-tool-straight"],
+        },
+      },
+      {
+        text: "Drag across the canvas to draw a stroke.",
+        done: { edited: 1 },
+      },
+      openPanel("brush-settings", "Open Brush Settings in the right sidebar."),
+      {
+        text: "Change Size or the Contrast Range and draw again to compare.",
+        tip: "Settings apply to the next stroke, not to the ones already drawn.",
+        target: { panel: "brush-settings" },
+        done: { edited: 1 },
+      },
+    ],
+  },
+  "puppet-stroke": {
+    minutes: 3,
+    goal: "Build a letter from a line of dots, and change its thickness dot by dot.",
+    steps: [
+      {
+        text: "Open an empty glyph: double-click a letter that has no drawing yet.",
+        tip: "Puppet Stroke replaces the outline of the glyph, so do not practise on a finished letter.",
+        done: { editing: true },
+      },
+      {
+        text: "Hold the brush button in the toolbar and choose Puppet Stroke.",
+        target: { tool: "brush-tool-puppet" },
+        done: { tool: "brush-tool-puppet" },
+      },
+      {
+        text: "Click three or four places along the line of your letter. The outline appears around the dots.",
+        done: { edited: 3 },
+      },
+      {
+        text: "Drag a dot to bend the line.",
+        done: { edited: 1 },
+      },
+      {
+        text: "Hold Alt and drag a dot upwards to make the stroke thicker there, or downwards to make it thinner.",
+        tip: "The dots are saved with the glyph, so you can come back to them later.",
+        done: { edited: 1 },
+      },
+    ],
+  },
+  "quick-menu": {
+    minutes: 1,
+    goal: "Reach common commands without leaving the canvas.",
+    steps: [
+      openGlyph,
+      {
+        text: "Point at the canvas and press Q. A round menu opens at the pointer.",
+        tip: "Nothing happens? Click the canvas first, so that it receives your keys.",
+      },
+      {
+        text: "Click a command. Dimmed commands need something else to be selected.",
+        tip: "Press Escape to close the menu without choosing.",
+      },
+    ],
+  },
+  "outline-checks": {
+    minutes: 2,
+    goal: "Find outline mistakes before they cause trouble in the exported font.",
+    steps: [
+      openGlyph,
+      openPanel("settings", "Open Settings in the left sidebar."),
+      {
+        text: "Under “Glyph editor appearance”, switch on “Outline Checks”.",
+        target: { panel: "settings" },
+        done: { layer: "fontra.outline.check" },
+      },
+      {
+        text: "Look at the marks on the letter: orange is a missing extreme point, a red arrow is a wrong direction, purple is a tiny segment, blue is an open contour.",
+        tip: "No marks means that nothing was found in this glyph.",
+      },
+      {
+        text: "To repair several glyphs at once, open Font › Font overview, select them, and use “Add Extremes”, “Correct Path Direction” or “Remove Tiny Segments” in the Edit menu.",
+      },
+    ],
+  },
+  "compatibility-badges": {
+    minutes: 2,
+    goal: "Find out why a glyph does not interpolate between masters.",
+    inEditor: false,
+    steps: [
+      {
+        text: "In the editor, choose Font › Font overview.",
+        tip: "You need a font with more than one master.",
+      },
+      {
+        text: "Set View to List and look for glyphs with a compatibility warning.",
+      },
+      {
+        text: "Rest the pointer on the warning to read what differs, such as the point count or the start point.",
+      },
+      {
+        text: "Open the glyph in the editor. The contours that do not match are outlined in red.",
+        tip: "The highlight is “Interpolation compatibility highlight” in the Settings panel. It is on unless you switched it off.",
+      },
+      {
+        text: "Give each master the same contours, with the same number of points in the same order. The red outline goes away.",
+      },
+    ],
+  },
+  "metrics-keys": {
+    minutes: 2,
+    goal: "Let one letter follow the spacing of another.",
+    steps: [
+      {
+        text: "Double-click the letter that should follow, such as h.",
+        done: { editing: true },
+      },
+      openPanel("selection-info", "Open Selection Info in the right sidebar."),
+      {
+        text: "Find “Sidebearing keys”, two rows below Sidebearings. In the left field type =n and press Enter.",
+        tip: "It means: use the left sidebearing of n. Use the glyph's exact name. You can calculate too, such as =n+10.",
+        target: { panel: "selection-info" },
+        done: { edited: 1 },
+      },
+      {
+        text: "The link is stored, but the spacing has not moved yet. Open Font › Font overview, select the letter, and choose Edit › Update Metrics.",
+        tip: "Do the same whenever you change the n. You can select many letters at once.",
+      },
+    ],
+  },
+  "kerning-manager": {
+    minutes: 2,
+    goal: "Find your way through the kerning groups and pairs of a font.",
+    steps: [
+      openPanel(
+        "kerning-manager",
+        "Open Kerning Manager in the right sidebar.",
+        "Is it empty? Make a few pairs with the Kerning Tool first."
+      ),
+      {
+        text: "Type a glyph name, such as A, in “Filter pairs and groups”.",
+        target: { panel: "kerning-manager" },
+      },
+      {
+        text: "Read the groups. Letters in one group share their kerning, so one pair can cover many letters.",
+        tip: "Drag a glyph to another group to move it. This changes the font.",
+        target: { panel: "kerning-manager" },
+      },
+      {
+        text: "Tick “Exceptions only” to see the pairs that differ from their group.",
+        tip: "Exceptions are easy to forget. Check them again after you change a group.",
+        target: { panel: "kerning-manager" },
+      },
+    ],
+  },
+  "reference-font": {
+    minutes: 2,
+    goal: "Compare your letter with the same letter in another font.",
+    steps: [
+      openPanel("reference-font", "Open Reference Font in the left sidebar."),
+      {
+        text: "Drop a .ttf, .otf, .woff or .woff2 file on the list, and click it.",
+        tip: "Use a font to learn from it. Copying its outlines may break its license.",
+        target: { panel: "reference-font" },
+      },
+      {
+        text: "Open the letter you want to compare. The reference appears behind it.",
+        done: { editing: true },
+      },
+      {
+        text: "To see a different letter behind yours, type it in “Custom character”.",
+        target: { panel: "reference-font" },
+      },
+    ],
+  },
+
+  // Automation & export
+  "auto-features": {
+    minutes: 2,
+    goal: "Get OpenType features, such as ligatures and small caps, from your glyph names.",
+    inEditor: false,
+    steps: [
+      {
+        text: "Name your extra glyphs with a suffix, such as a.ss01 for a stylistic set, a.smcp for a small cap or f_i for a ligature.",
+      },
+      { text: "In the editor, choose Font › OpenType Features." },
+      { text: "Click “Generate from glyph names”." },
+      {
+        text: "Read the preview, then click Apply.",
+        tip: "Code above “# Automatic Code” is kept. Everything below that line is replaced, so write your own code above it.",
+      },
+    ],
+  },
+
+  // Learning & help
+  "sketch-to-release": {
+    minutes: 1,
+    goal: "Start the twelve-stage path that carries your own font to a release.",
+    requires: "sketch-to-release",
+    steps: [
+      openPanel("sketch-to-release", "Open Sketch to Release in the right sidebar."),
+      {
+        text: "Open the first stage and write your brief. It is saved for this font.",
+        target: { panel: "sketch-to-release" },
+      },
+      {
+        text: "Look at the checks in each stage. They read your font and never change it.",
+        tip: "“Look” is advice. Only “To do” holds a stage back.",
+        target: { panel: "sketch-to-release" },
+      },
+    ],
+  },
+
+  // Plugins
+  "control-grid": {
+    minutes: 2,
+    goal: "Put a construction grid behind a letter.",
+    requires: "control-grid-plugin",
+    steps: [
+      {
+        text: "Click a letter on the canvas to select it.",
+        tip: "The grid belongs to the selected glyph.",
+      },
+      openPanel("control-grid-plugin", "Open Control Grid in the right sidebar."),
+      {
+        text: "Check that “Show grid” is ticked, then choose a preset such as “Thirds”.",
+        tip: "Ctrl+Shift+G (Cmd+Shift+G on a Mac) shows or hides the grid.",
+        target: { panel: "control-grid-plugin" },
+      },
+      {
+        text: "Tick “Snap to metrics” to line the grid up with the font's own lines, such as the baseline and x-height.",
+        target: { panel: "control-grid-plugin" },
+      },
+      {
+        text: "Happy with it? Type a name and click Save to keep your own preset.",
+        target: { panel: "control-grid-plugin" },
+      },
+    ],
+  },
+  "sketch-layer": {
+    minutes: 2,
+    goal: "Sketch over a letter without touching its outline.",
+    requires: "sketch-layer-plugin",
+    steps: [
+      openPanel("sketch-layer-plugin", "Open Sketch Layer in the right sidebar."),
+      {
+        text: "Click the canvas and press S to start drawing. Draw a few strokes on a letter.",
+        tip: "The outline is safe: sketches are kept apart from the font and are never exported.",
+        target: { panel: "sketch-layer-plugin" },
+      },
+      {
+        text: "Press E to switch to the eraser, and E again for the pen. Ctrl+Z undoes a stroke.",
+        target: { panel: "sketch-layer-plugin" },
+      },
+      {
+        text: "Press Escape to stop drawing. Lower the opacity and trace your sketch with the Pen Tool.",
+        target: { tool: "pen-tool" },
+      },
+      {
+        text: "Sketches are kept in this browser. Click “Export…” to save them to a file.",
+        target: { panel: "sketch-layer-plugin" },
+      },
+    ],
+  },
+  "triangle-guardian": {
+    minutes: 2,
+    goal: "Find handles that are too long, and shorten them.",
+    requires: TRIANGLE_PANELS,
+    steps: [
+      openGlyph,
+      openPanel(TRIANGLE_PANELS, "Open Triangle Guardian in the right sidebar."),
+      {
+        text: "Tick “Show all segments” to see the triangle that belongs to each curve.",
+        tip: "A handle that stays inside its triangle gives a calmer curve.",
+        target: { panel: TRIANGLE_PANELS },
+      },
+      {
+        text: "Click a row under “This glyph” to select that curve.",
+        tip: "“No violations” means that this letter is fine. Try an o or an s.",
+        target: { panel: TRIANGLE_PANELS },
+      },
+      {
+        text: "Drag the handle shorter, or click “Fix all handles”. That is one undo step.",
+        target: { panel: TRIANGLE_PANELS },
+      },
+    ],
+  },
+  "commonform": {
+    minutes: 3,
+    goal: "Find copies of one shape across the font, and see which ones drifted.",
+    requires: "commonform-panel-plugin",
+    steps: [
+      {
+        text: "Double-click a letter with a shape that repeats, such as the bowl of b.",
+        done: { editing: true },
+      },
+      {
+        text: "Select a point on that shape.",
+        tip: "The whole contour is compared, not only the point.",
+        target: { tool: "pointer-tools" },
+        done: { selection: true },
+      },
+      openPanel("commonform-panel-plugin", "Open Commonform in the right sidebar."),
+      {
+        text: "Click “Find in font” and wait for the table.",
+        tip: "Tick “Allow mirrored” to find the bowl of d from the bowl of b.",
+        target: { panel: "commonform-panel-plugin" },
+      },
+      {
+        text: "Click a glyph in the results to open it with the matching shape selected. Repair the copies that drifted most.",
+        target: { panel: "commonform-panel-plugin" },
+      },
+    ],
+  },
+  "cadence-spacer": {
+    minutes: 3,
+    goal: "Give the whole font a first, even spacing.",
+    requires: "cadence-spacer-panel-plugin",
+    steps: [
+      {
+        text: "Draw the n first, then double-click it. Its stems set the rhythm.",
+        done: { editing: true },
+      },
+      openPanel(
+        "cadence-spacer-panel-plugin",
+        "Open Cadence Spacer in the right sidebar."
+      ),
+      {
+        text: "Click “Beam from glyph”. The beam should cross the stems and nothing else.",
+        target: { panel: "cadence-spacer-panel-plugin" },
+      },
+      {
+        text: "Click “Preview (dry run)” and read the table. Nothing has changed yet.",
+        target: { panel: "cadence-spacer-panel-plugin" },
+      },
+      {
+        text: "Click “Apply spacing”, then look at a word on the canvas.",
+        tip: "“Revert last run” takes the whole run back.",
+        target: { panel: "cadence-spacer-panel-plugin" },
+        done: { edited: 1 },
+      },
+    ],
+  },
+};
+
+export function getTutorial(featureId) {
+  return Object.hasOwn(FEATURE_TUTORIALS, featureId)
+    ? FEATURE_TUTORIALS[featureId]
+    : undefined;
+}
+
+export function runsInEditor(tutorial) {
+  return tutorial.inEditor !== false;
+}
+
+// ---------------------------------------------------------------------
+// Progress, shared by the guide page and the editor through localStorage
+// ---------------------------------------------------------------------
+
+export const TUTORIAL_PROGRESS_KEY = "fontra.mini-tutorials.v1";
+
+export function readTutorialProgress(storage = localStorage) {
+  try {
+    const progress = JSON.parse(storage.getItem(TUTORIAL_PROGRESS_KEY));
+    return progress && typeof progress === "object" && !Array.isArray(progress)
+      ? progress
+      : {};
+  } catch (e) {
+    return {};
+  }
+}
+
+export function writeTutorialProgress(featureId, change, storage = localStorage) {
+  const progress = readTutorialProgress(storage);
+  progress[featureId] = { ...progress[featureId], ...change };
+  try {
+    storage.setItem(TUTORIAL_PROGRESS_KEY, JSON.stringify(progress));
+  } catch (e) {
+    console.warn("Could not store the tutorial progress.", e);
+  }
+  return progress;
+}
+
+// The step to resume at: a finished tutorial starts over.
+export function resumeStep(featureId, storage = localStorage) {
+  const { step, done } = readTutorialProgress(storage)[featureId] || {};
+  const last = (getTutorial(featureId)?.steps.length || 1) - 1;
+  return !done && Number.isInteger(step) && step > 0 && step <= last ? step : 0;
+}
+
+// ---------------------------------------------------------------------
+// Starting a tutorial from the guide page, which is another window
+// ---------------------------------------------------------------------
+
+export const TUTORIAL_CHANNEL = "fontra.mini-tutorials";
+const PENDING_KEY = "fontra.mini-tutorials.pending";
+const PENDING_MAX_AGE = 30 * 60 * 1000;
+
+// No editor is open: leave a note for the next one that opens.
+export function setPendingTutorial(
+  featureId,
+  storage = localStorage,
+  now = Date.now()
+) {
+  storage.setItem(PENDING_KEY, JSON.stringify({ id: featureId, time: now }));
+}
+
+export function takePendingTutorial(storage = localStorage, now = Date.now()) {
+  let pending;
+  try {
+    pending = JSON.parse(storage.getItem(PENDING_KEY));
+  } catch (e) {
+    // Not ours, or damaged: drop it below
+  }
+  storage.removeItem(PENDING_KEY);
+  return pending && now - pending.time < PENDING_MAX_AGE && getTutorial(pending.id)
+    ? pending.id
+    : undefined;
+}

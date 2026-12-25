@@ -116,6 +116,7 @@ import {
   numQuadraticOffCurvePointsOptions,
   persistentSceneSettingsKeysSet,
 } from "./scene-controller.js";
+import { MiniTutorialCard } from "./mini-tutorial-card.js";
 import { MIN_SIDEBAR_WIDTH, Sidebar } from "./sidebar.js";
 import { isStudioEnabled, setStudioEnabled, Studio } from "./studio.js";
 import {
@@ -338,7 +339,8 @@ export class EditorController extends ViewController {
       }
     }
 
-    this.initPlugins().then(
+    const pluginsReady = this.initPlugins();
+    pluginsReady.then(
       () => {
         for (const identifier of deferRestoreOpenTabs) {
           this.restoreOpenTabs(identifier);
@@ -352,6 +354,11 @@ export class EditorController extends ViewController {
         }
       }
     );
+
+    // A mini tutorial that the Feature Guide asked for starts after the plug-ins
+    // are loaded, because it may need the panel of one of them.
+    const miniTutorials = new MiniTutorialCard(this);
+    pluginsReady.catch(() => {}).then(() => miniTutorials.startPending());
 
     window
       .matchMedia("(prefers-color-scheme: dark)")
