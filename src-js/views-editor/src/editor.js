@@ -4372,6 +4372,11 @@ export class EditorController extends ViewController {
 
   animateToViewBox(viewBox) {
     const startViewBox = this.sceneSettings.viewBox;
+    if (!startViewBox) {
+      // Nothing was shown yet, so there is nothing to animate from
+      this.sceneSettings.viewBox = viewBox;
+      return;
+    }
     const deltaViewBox = subItemwise(viewBox, startViewBox);
     let start;
     const duration = 200;
