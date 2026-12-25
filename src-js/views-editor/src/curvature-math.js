@@ -48,6 +48,17 @@ export function curvatureFromDerivatives(d1, d2) {
   return cross / denom;
 }
 
+const LONGEST_COMB = 0.2; // of the em
+const HALF_LENGTH_CURVATURE = 12; // a circle with a radius of 1/12 em
+
+// The length of a comb line, in font units. Gentle curves get a length that is
+// proportional to how much they bend. Tight ones level off, or a small corner
+// would need lines so long that the big curves next to it show nothing.
+export function curvatureCombLength(kappa, unitsPerEm = 1000, scale = 1) {
+  const bend = Math.abs(kappa) * unitsPerEm;
+  return (scale * LONGEST_COMB * unitsPerEm * bend) / (bend + HALF_LENGTH_CURVATURE);
+}
+
 export function curvatureColorHSL(kappa) {
   const absK = Math.abs(kappa);
   const hue = Math.max(0, Math.min(360, 280 - (Math.log(absK + 1e-8) + 8) * 32));
