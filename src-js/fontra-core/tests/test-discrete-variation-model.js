@@ -187,6 +187,29 @@ describe("DiscreteVariationModel tests", () => {
     expect(errors).to.deep.equal(testData.expectedErrors);
   });
 
+  it("handles incompatible sources at a discrete location without sources", () => {
+    const model = new DiscreteVariationModel(testLocationsNoItalic, testAxes);
+    const deltas = model.getDeltas([
+      [0, 0],
+      [100, 0, 200],
+    ]);
+    for (const [Weight, expectedResult] of [
+      [400, [0, 0]],
+      [700, [100, 0, 200]],
+      [400, [0, 0]],
+    ]) {
+      const { instance, errors } = model.interpolateFromDeltas(
+        { Weight, Italic: 1 },
+        deltas
+      );
+      expect(instance).to.deep.equal(expectedResult);
+      expect(errors.map((error) => error.type)).to.deep.equal([
+        "model-warning",
+        "interpolation-error",
+      ]);
+    }
+  });
+
   const testSourceDataSubModel = [[0, 0], [100, 0], [0, 100], null];
 
   parametrize("DiscreteVariationModel getSubModel", testCasesNoItalic, (testData) => {
