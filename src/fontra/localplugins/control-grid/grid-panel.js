@@ -76,6 +76,7 @@ export default class ControlGridPanel extends Panel {
     .cg-section { display: flex; flex-direction: column; gap: 4px; }
     /* Short settings sit side by side */
     .cg-pairs { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 4px 14px; }
+    .cg-pairs > .cg-wide { grid-column: 1 / -1; }
     .cg-section-title {
       font-size: 11px; font-weight: 500; text-transform: uppercase;
       letter-spacing: .05em; color: var(--ui-element-foreground-color);
@@ -159,11 +160,11 @@ export default class ControlGridPanel extends Panel {
         this._row("Column lines", this._numberInput("columnLines", { min: 2 })),
         this._row("Rows", this._checkbox("showRows")),
         this._row("Row lines", this._numberInput("rowLines", { min: 2 })),
-        this._row("Major every", this._numberInput("majorEvery", { min: 0 })),
         this._row("Letter box", letterBoxCheckbox),
         this._row("Padding", this._numberInput("padding", { min: 0 })),
         this._row("Snap to metrics", this._checkbox("snap")),
-        this._row("Snap points", this._checkbox("snapPoints")),
+        this._wideRow("Major line every", this._numberInput("majorEvery", { min: 0 })),
+        this._wideRow("Snap points to the grid", this._checkbox("snapPoints")),
         ...this._spacingRows,
       ]),
       this._pairs("Colors", [
@@ -352,6 +353,13 @@ export default class ControlGridPanel extends Panel {
   // Two settings to a line when there is room for it
   _pairs(title, rows) {
     return this._section(title, [div({ class: "cg-pairs" }, rows)]);
+  }
+
+  // A setting whose name is too long for half a line
+  _wideRow(labelText, control) {
+    const row = this._row(labelText, control);
+    row.classList.add("cg-wide");
+    return row;
   }
 
   _section(title, children) {

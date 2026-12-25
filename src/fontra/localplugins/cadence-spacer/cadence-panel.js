@@ -60,6 +60,7 @@ export default class CadenceSpacerPanel extends Panel {
     .cs-row > select, .cs-row > input:is([type="text"], [type="search"]) { flex: 1; min-width: 0; max-width: 70%; }
     /* Short settings sit side by side when there is room for it */
     .cs-pairs { display: grid; grid-template-columns: repeat(auto-fit, minmax(115px, 1fr)); gap: 5px 12px; }
+    .cs-pairs > .cs-wide { grid-column: 1 / -1; }
     .cs-toggles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 4px 12px; }
     .cs-label { color: var(--ui-element-foreground-color); }
     .cs-hint { color: var(--ui-element-foreground-color); opacity: .55; font-size: 11px; line-height: 1.35; }
@@ -281,12 +282,12 @@ export default class CadenceSpacerPanel extends Panel {
     return div({ class: "cs-section" }, [
       title,
       div({ class: "cs-pairs" }, [
-        div({ class: "cs-row" }, [
+        div({ class: "cs-row cs-wide" }, [
           label({ class: "cs-label" }, "Grid steps"),
           this._gridStepsInput,
         ]),
-        div({ class: "cs-row" }, [
-          label({ class: "cs-label" }, "Reference"),
+        div({ class: "cs-row cs-wide" }, [
+          label({ class: "cs-label" }, "Reference glyph"),
           this._refSelect,
         ]),
         div({ class: "cs-row" }, [
