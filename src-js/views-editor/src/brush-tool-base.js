@@ -26,7 +26,7 @@ import { translate } from "@fontra/core/localization.js";
 import { VarPackedPath } from "@fontra/core/var-path.js";
 import { Backend } from "@fontra/core/backend-api.js";
 import { constrainHorVerDiag } from "./edit-behavior.js";
-import { BaseTool } from "./edit-tools-base.js";
+import { BaseTool, getToolKey } from "./edit-tools-base.js";
 import { glyphSelector, registerVisualizationLayerDefinition } from "./visualization-layer-definitions.js";
 import { BrushEngine } from "@fontra/core/brush-engine.js";
 import { StrokeInput, adaptPreviewCap, PREVIEW_CAP_DEFAULT } from "@fontra/core/brush-stroke.js";
@@ -701,7 +701,8 @@ export class BrushToolBase extends BrushStrokeToolBase {
 
   handleKeyDown(event) {
     if (!this.isActive || !this.sceneModel.selectedGlyph?.isEditing) return;
-    const { key, code, shiftKey } = event;
+    const { code, shiftKey } = event;
+    const key = getToolKey(event);
     if (shiftKey && (code === "BracketLeft" || code === "BracketRight")) {
       const delta = code === "BracketLeft" ? -KEY_STEP_THIN : KEY_STEP_THIN;
       this.applySettings({ minWidth: this.brushEngine.minWidth + delta });

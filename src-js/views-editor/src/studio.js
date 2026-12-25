@@ -8,6 +8,7 @@ import { StudioInfoBox } from "./studio-info-box.js";
 import {
   adoptPanel,
   applyWorkspace,
+  arrangePanel,
   BUILTIN_WORKSPACES,
   customWorkspaceKey,
   deleteWorkspace,
@@ -15,22 +16,29 @@ import {
   explodePanels,
   findPanel,
   floatPanel,
+  getToolsPlaceAtPoint,
   hidePanel,
   isFloating,
+  isPanelShown,
   keepInView,
   movePanel,
   parseStudioState,
   saveWorkspace,
   setPanelOpen,
+  showPanel,
   SIDES,
   snapRect,
   stepPanel,
+  STATE_VERSION,
   STUDIO_STORAGE_KEY,
+  TOOLS_PLACES,
 } from "./studio-layout.js";
 import { StudioMasters } from "./studio-masters.js";
+import { StudioPanelList } from "./studio-panel-list.js";
 import { StudioToolBar } from "./studio-tool-bar.js";
 
 const DRAG_THRESHOLD = 5; // pixels
+const TAB_DRAG_MARGIN = 60; // a tab stays among the tabs until it is this far away
 
 export const isStudioEnabled = () =>
   applicationSettingsController.model.editorLayout !== "classic";
@@ -51,7 +59,12 @@ export async function setStudioEnabled(onOff) {
 export class Studio {
   constructor(editorController) {
     this.editorController = editorController;
-    this.state = parseStudioState(localStorage.getItem(STUDIO_STORAGE_KEY));
+    const storedState = localStorage.getItem(STUDIO_STORAGE_KEY);
+    this.state = parseStudioState(storedState);
+    if (!storedState?.includes(`"version":${STATE_VERSION}`)) {
+      // This layout has room for all tools. From now on it is the user's choice.
+      applicationSettingsController.model.showAllTools = true;
+    }
     this.panels = new Map(); // identifier -> see addPanel()
     this.isStarted = false;
 
@@ -63,6 +76,7 @@ export class Studio {
       this.stacks[side] = html.div({ class: "studio-stack" });
       document.querySelector(`.sidebar-container.${side}`).append(this.stacks[side]);
       this.rails[side] = document.querySelector(`.tab-overlay-container.${side}`);
+      this.rails[side].append(this.makeArrangeButton());
     }
     this.parking = html.div({ hidden: true });
     document.querySelector(".editor-container").append(this.parking);
@@ -87,50 +101,130 @@ export class Studio {
   start() {
     const toolbar = document.querySelector("#studio-toolbar");
     this.toolsOverlay = document.querySelector("#tools-draggable");
-    this.toolsOverlayHome = this.toolsOverlay.parentElement;
 
     this.workspaceBar = html.div({
       class: "studio-workspaces",
       role: "group",
       ariaLabel: translate("studio.workspace"),
     });
-    this.topToolsSlot = html.div({ class: "studio-tools-slot" });
-    this.sideToolsSlot = document.querySelector("#studio-tools");
-    this.sideToolsSlot.classList.add("studio-tools-slot");
+    this.toolsSlots = {
+      top: html.div(),
+      bottom: document.querySelector("#studio-bottom-tools"),
+      left: document.querySelector("#studio-tools"),
+    };
+    for (const slot of Object.values(this.toolsSlots)) {
+      slot.classList.add("studio-tools-slot");
+    }
+    this.toolsOverlay.prepend(this.makeToolsGrip());
     this.masters = new StudioMasters(this.editorController);
-    toolbar.append(this.workspaceBar, this.topToolsSlot, this.masters.element);
+    toolbar.append(this.workspaceBar, this.toolsSlots.top, this.masters.element);
 
+    this.panelList = new StudioPanelList(this);
     this.toolBar = new StudioToolBar(this.editorController);
     this.hintLine = new StudioHintLine(this.editorController);
     this.infoBox = new StudioInfoBox(this.editorController);
 
-    applicationSettingsController.addKeyListener("toolsMenuPosition", () =>
-      this.placeTools()
-    );
+    // The setting that the classic layout has for this
+    applicationSettingsController.addKeyListener("toolsMenuPosition", (event) => {
+      if ((this.layout.toolsPlace === "bottom") !== (event.newValue === "bottom")) {
+        this.setLayout({ ...this.layout, toolsPlace: event.newValue });
+      }
+    });
     this.isStarted = true;
     this.update();
   }
 
+  makeArrangeButton() {
+    const label = translate("studio.arrange-panels");
+    const button = html.button(
+      {
+        type: "button",
+        class: "studio-arrange-button",
+        title: label,
+        ariaLabel: label,
+        onclick: () => this.panelList.open(button),
+      },
+      [
+        html.createDomElement("inline-svg", {
+          src: "/phosphor-icons/sliders-horizontal.svg",
+        }),
+      ]
+    );
+    return button;
+  }
+
   placeTools() {
-    const atBottom = applicationSettingsController.model.toolsMenuPosition === "bottom";
-    const slot = atBottom
-      ? this.toolsOverlayHome
-      : this.layout.toolsOnTop
-        ? this.topToolsSlot
-        : this.sideToolsSlot;
+    const { toolsPlace } = this.layout;
+    const slot = this.toolsSlots[toolsPlace];
     if (this.toolsOverlay.parentElement !== slot) {
       slot.append(this.toolsOverlay);
     }
-    this.sideToolsSlot.hidden = slot !== this.sideToolsSlot;
-    // The options of the tool are at the opposite side of the canvas
+    this.toolsSlots.bottom.hidden = toolsPlace !== "bottom";
+    this.toolsSlots.left.hidden = toolsPlace !== "left";
+    applicationSettingsController.model.toolsMenuPosition =
+      toolsPlace === "bottom" ? "bottom" : "top";
+
+    // With a column of tools, their options float at the top of the canvas
     const { element } = this.toolBar;
-    const isDocked = slot === this.topToolsSlot;
+    const isDocked = toolsPlace !== "left";
     const optionsParent = isDocked
       ? this.hintLine.element
       : document.querySelector(".main-overlay-container");
     if (element.parentElement !== optionsParent) {
       optionsParent.prepend(element);
     }
+  }
+
+  // The handle to drag the tools to the top, the bottom or the left side
+  makeToolsGrip() {
+    const label = translate("studio.move-tools");
+    const grip = html.div({ class: "studio-tools-grip", title: label }, ["⠿"]);
+    grip.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0) {
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      let place = null;
+      grip.setPointerCapture(event.pointerId);
+      document.documentElement.classList.add("studio-dragging");
+      grip.onpointermove = ({ clientX: x, clientY: y }) => {
+        const { innerWidth: width, innerHeight: height } = window;
+        place = getToolsPlaceAtPoint({ x, y }, { width, height });
+        this.showDropOutline(this.getToolsOutline(place));
+      };
+      const finish = () => {
+        grip.onpointermove = grip.onpointerup = grip.onlostpointercapture = null;
+        window.removeEventListener("keydown", cancel, { capture: true });
+        this.showDropOutline(null);
+        document.documentElement.classList.remove("studio-dragging");
+      };
+      const cancel = (event) => {
+        if (event.key === "Escape") {
+          event.stopPropagation();
+          finish();
+        }
+      };
+      window.addEventListener("keydown", cancel, { capture: true });
+      grip.onpointerup = () => {
+        finish();
+        if (place) {
+          this.setLayout({ ...this.layout, toolsPlace: place });
+        }
+      };
+      grip.onlostpointercapture = finish;
+    });
+    return grip;
+  }
+
+  getToolsOutline(place) {
+    const { y, height } = this.floatingArea;
+    const { innerWidth } = window;
+    return {
+      top: { x: innerWidth * 0.2, y: y - 44, width: innerWidth * 0.6, height: 44 },
+      bottom: { x: 0, y: y + height - 44, width: innerWidth, height: 44 },
+      left: { x: 0, y, width: 44, height },
+    }[place];
   }
 
   updateWorkspaceBar() {
@@ -237,7 +331,10 @@ export class Studio {
 
   // The panels of a side that exist, in order
   getPanelsOnSide(side) {
-    return this.layout[side].filter((identifier) => this.panels.has(identifier));
+    return this.layout[side].filter(
+      (identifier) =>
+        this.panels.has(identifier) && isPanelShown(this.layout, identifier)
+    );
   }
 
   isOpen(identifier) {
@@ -255,8 +352,8 @@ export class Studio {
       return false;
     }
     let layout = this.layout;
-    if (open && findPanel(layout, identifier) === "hidden") {
-      layout = movePanel(layout, identifier, "right");
+    if (open) {
+      layout = showPanel(layout, identifier, this.panels.get(identifier).side);
     }
     this.setLayout(setPanelOpen(layout, identifier, open), focus && identifier);
     if (open) {
@@ -264,6 +361,19 @@ export class Studio {
       this.panels.get(identifier).section.scrollIntoView({ block: "nearest" });
     }
     return open;
+  }
+
+  // Turn a panel and its tab on or off
+  setShown(identifier, onOff) {
+    this.setLayout(
+      onOff
+        ? showPanel(this.layout, identifier, this.panels.get(identifier).side)
+        : hidePanel(this.layout, identifier)
+    );
+  }
+
+  arrange(identifier, side, beforeIdentifier) {
+    this.setLayout(arrangePanel(this.layout, identifier, side, beforeIdentifier));
   }
 
   setLayout(layout, focusIdentifier = null) {
@@ -306,7 +416,7 @@ export class Studio {
     }
 
     for (const [identifier, item] of this.panels) {
-      const isHidden = !SIDES.includes(findPanel(this.layout, identifier));
+      const isHidden = !isPanelShown(this.layout, identifier);
       if (isHidden && item.section.parentElement !== this.parking) {
         this.parking.append(item.tab, item.section);
       }
@@ -332,6 +442,7 @@ export class Studio {
 
     this.placeTools();
     this.updateWorkspaceBar();
+    this.panelList.update();
     this.toolBar.visible = this.layout.toolOptions;
     this.hintLine.visible = this.layout.hints;
     this.infoBox.visible = this.layout.infoBox;
@@ -356,7 +467,7 @@ export class Studio {
   placeFloatingPanels() {
     const area = this.floatingArea;
     for (const [identifier, { section }] of this.panels) {
-      const isHidden = !SIDES.includes(findPanel(this.layout, identifier));
+      const isHidden = !isPanelShown(this.layout, identifier);
       const rect = !isHidden && this.layout.floating[identifier];
       section.classList.toggle("floating", !!rect);
       if (!rect) {
@@ -553,22 +664,27 @@ export class Studio {
         callback: () => this.toggleExploded(),
       },
       {
-        title: translate("studio.panels"),
+        title: translate("studio.arrange-panels"),
+        callback: () => this.panelList.open(this.workspaceBar.lastElementChild),
+      },
+      {
+        title: translate("studio.all-tools"),
+        checked: !!applicationSettingsController.model.showAllTools,
+        callback: () => {
+          const { model } = applicationSettingsController;
+          model.showAllTools = !model.showAllTools;
+        },
+      },
+      {
+        title: translate("studio.tools-place"),
         getItems: () =>
-          [...this.panels].map(([identifier, { title }]) => {
-            const isShown = findPanel(this.layout, identifier) !== "hidden";
-            return {
-              title,
-              checked: isShown,
-              callback: () =>
-                isShown
-                  ? this.setLayout(hidePanel(this.layout, identifier))
-                  : this.setOpen(identifier, true),
-            };
-          }),
+          TOOLS_PLACES.map((toolsPlace) => ({
+            title: translate(`studio.tools-place.${toolsPlace}`),
+            checked: this.layout.toolsPlace === toolsPlace,
+            callback: () => this.setLayout({ ...this.layout, toolsPlace }),
+          })),
       },
       ...[
-        ["toolsOnTop", "studio.tools-on-top"],
         ["toolOptions", "studio.tool-options"],
         ["hints", "studio.hints"],
         ["infoBox", "studio.info-box"],
@@ -626,7 +742,11 @@ export class Studio {
       MenuItemDivider,
       {
         title: translate("studio.hide-panel"),
-        callback: () => this.setLayout(hidePanel(this.layout, identifier)),
+        callback: () => this.setShown(identifier, false),
+      },
+      {
+        title: translate("studio.arrange-panels"),
+        callback: () => this.panelList.open(this.rails[side].lastElementChild),
       },
     ];
   }
@@ -687,7 +807,11 @@ export class Studio {
             element.classList.toggle("studio-dragged", !isMovingWindow);
             others = this.getOpenFloatingRects(identifier);
           }
-          target = this.findDropTarget(event.clientX, event.clientY);
+          target = this.findDropTarget(
+            event.clientX,
+            event.clientY,
+            isHeader ? 0 : TAB_DRAG_MARGIN
+          );
           rect = {
             x: event.clientX - grab.x,
             y: event.clientY - grab.y,
@@ -791,13 +915,16 @@ export class Studio {
 
   // Near an edge of the window or over a stack, the panel is docked there. Over
   // the canvas there is no target, and the panel floats.
-  findDropTarget(x, y) {
+  findDropTarget(x, y, margin = 0) {
     for (const side of SIDES) {
       const stackRect = this.stacks[side].getBoundingClientRect();
       const railRect = this.rails[side].getBoundingClientRect();
       const overStack =
         x >= stackRect.left && x <= stackRect.right && stackRect.width > 0;
-      const overRail = x >= railRect.left && x <= railRect.right;
+      const overRail =
+        side === "left"
+          ? x >= railRect.left && x <= railRect.right + margin
+          : x >= railRect.left - margin && x <= railRect.right;
       if (!overStack && !overRail) {
         continue;
       }
