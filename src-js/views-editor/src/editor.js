@@ -94,13 +94,20 @@ import { getSelectedContourIndices } from "@fontra/core/selection-transformation
 import "@fontra/web-components/add-remove-buttons.js";
 import "@fontra/web-components/inline-svg.js";
 import { MenuItemDivider, showMenu } from "@fontra/web-components/menu-panel.js";
-import { dialog, dialogSetup, message, askString } from "@fontra/web-components/modal-dialog.js";
+import {
+  dialog,
+  dialogSetup,
+  message,
+  askString,
+} from "@fontra/web-components/modal-dialog.js";
 import { registerQuickMenuAction } from "./quick-menu.js";
 import { normalizeFontraVersion, parsePluginBasePath } from "@fontra/core/plugins.js";
 import { BrushToolAdvanced } from "./edit-tools-brush-advanced.js";
 import { CJKDesignFrame } from "./cjk-design-frame.js";
 import { CurveTrajectoryTool } from "./edit-tools-curve-trajectory.js";
 import { HandTool } from "./edit-tools-hand.js";
+import { TextTool } from "./edit-tools-text.js";
+import { getFrameText } from "./text-frames.js";
 import { KnifeTool } from "./edit-tools-knife.js";
 import { MetricsTool } from "./edit-tools-metrics.js";
 import { PenTool } from "./edit-tools-pen.js";
@@ -424,10 +431,7 @@ export class EditorController extends ViewController {
   }
 
   initActions() {
-    registerSelectionTransformationActions(
-      this.sceneController,
-      this.fontController
-    );
+    registerSelectionTransformationActions(this.sceneController, this.fontController);
 
     {
       const topic = "0030-action-topics.menu.edit";
@@ -1034,13 +1038,10 @@ export class EditorController extends ViewController {
       }
       // Support both the legacy init/function metadata and the newer
       // entry-points format.
-      const entryPoint = meta["entry-points"]?.find(
-        ({ type }) => type === "editor"
-      );
+      const entryPoint = meta["entry-points"]?.find(({ type }) => type === "editor");
       if (
         meta["minimum-fontra-version"] &&
-        fontraVersion <
-          normalizeFontraVersion(meta["minimum-fontra-version"])
+        fontraVersion < normalizeFontraVersion(meta["minimum-fontra-version"])
       ) {
         console.error(
           `Plugin "${meta.name || address}" requires Fontra ${
@@ -1168,10 +1169,10 @@ export class EditorController extends ViewController {
     );
     const charMsg = positionedGlyph.character
       ? translate(
-        "dialog.create-new-glyph.body.2",
-        positionedGlyph.character,
-        uniString
-      )
+          "dialog.create-new-glyph.body.2",
+          positionedGlyph.character,
+          uniString
+        )
       : "";
     const result = await dialog(
       translate("dialog.create-new-glyph.title", positionedGlyph.glyphName),
@@ -1271,12 +1272,15 @@ export class EditorController extends ViewController {
       TriangleGuardianTool,
       CurveTrajectoryTool,
       BrushToolAdvanced,
+      TextTool,
       HandTool,
     ];
 
-    for (const [i, editToolClass] of enumerate(editToolClasses, 1)) {
+    let number = 1;
+    for (const editToolClass of editToolClasses) {
       const tool = new editToolClass(this);
-      tool.defaultShortCut = { baseKey: `${i}` };
+      // The first ten tools have the number keys, "0" being the last one
+      tool.defaultShortCut ??= { baseKey: `${number++ % 10}` };
       this.addEditTool(tool);
     }
 
@@ -1427,10 +1431,7 @@ export class EditorController extends ViewController {
           // in dropdown mode only the wrapper is highlighted.
           childToolElement.classList.toggle("selected", showAll && childSelected);
         }
-        editToolItem.classList.toggle(
-          "selected",
-          showAll ? false : wrapperSelected
-        );
+        editToolItem.classList.toggle("selected", showAll ? false : wrapperSelected);
       } else {
         editToolItem.classList.toggle(
           "selected",
@@ -1583,6 +1584,12 @@ export class EditorController extends ViewController {
     }
   }
 
+  // Start typing in one of the pieces of text on the canvas
+  editTextFrame(id) {
+    this.setSelectedTool("text-tool");
+    this.tools["text-tool"].editTextFrame(id);
+  }
+
   _registerActionForTool(tool) {
     const topic = "0010-action-topics.tools";
 
@@ -1675,7 +1682,9 @@ export class EditorController extends ViewController {
 
   unregisterToolChangeListener(callback) {
     if (!this._toolChangeListeners) return;
-    this._toolChangeListeners = this._toolChangeListeners.filter((cb) => cb !== callback);
+    this._toolChangeListeners = this._toolChangeListeners.filter(
+      (cb) => cb !== callback
+    );
   }
 
   addSidebarPanel(panelElement, sidebarName) {
@@ -1699,10 +1708,7 @@ export class EditorController extends ViewController {
       );
     }
 
-    sidebar.addPanel(
-      panelElement,
-      this._addingCorePanels ? "core" : "plugin"
-    );
+    sidebar.addPanel(panelElement, this._addingCorePanels ? "core" : "plugin");
     this.studio?.addPanel(panelElement, sidebarName);
 
     const tabElement = document.querySelector(
@@ -1746,7 +1752,9 @@ export class EditorController extends ViewController {
     }
     if (this.isUserInterfaceHidden) {
       this.setUserInterfaceHidden(false);
-      if (this.getSidebarPanel(panelName).parentElement.classList.contains("selected")) {
+      if (
+        this.getSidebarPanel(panelName).parentElement.classList.contains("selected")
+      ) {
         return true; // It was open already, just not visible
       }
     }
@@ -1904,7 +1912,8 @@ export class EditorController extends ViewController {
         `${instance.components[componentIndex].name} (#${componentIndex})`
     );
     const result = await dialog(
-      `Would you like to add the selected component${compoStrings.length != 1 ? "s" : ""
+      `Would you like to add the selected component${
+        compoStrings.length != 1 ? "s" : ""
       } to the text string?`,
       compoStrings.join("\n"),
       [
@@ -2073,8 +2082,7 @@ export class EditorController extends ViewController {
     // Align / Distribute / Path Operations, for the selection that is being
     // edited. These are also available in the sidebar panel, but having them
     // here means they are one right-click away.
-    this.selectionTransformContextMenuItems =
-      getSelectionTransformationMenuItems();
+    this.selectionTransformContextMenuItems = getSelectionTransformationMenuItems();
 
     this.glyphSelectedContextMenuItems = [];
 
@@ -2267,13 +2275,13 @@ export class EditorController extends ViewController {
     const glifString = staticGlyphToGLIF(glyphName, layerGlyphs[0].glyph, codePoints);
     const jsonObject = varGlyph
       ? {
-        type: "fontra-variable-glyph",
-        data: {
-          variableGlyph: varGlyph,
-          codePoints: codePoints,
-          sourceLocations: this.fontController.getSourceLocations(),
-        },
-      }
+          type: "fontra-variable-glyph",
+          data: {
+            variableGlyph: varGlyph,
+            codePoints: codePoints,
+            sourceLocations: this.fontController.getSourceLocations(),
+          },
+        }
       : { type: "fontra-layer-glyphs", data: { layerGlyphs, glyphName, codePoints } };
 
     const buildJSONString = async () => {
@@ -2413,11 +2421,11 @@ export class EditorController extends ViewController {
       return doCut
         ? {}
         : {
-          instance: editInstance,
-          flattenedPath: wantFlattenedPath
-            ? glyphController.flattenedPath
-            : undefined,
-        };
+            instance: editInstance,
+            flattenedPath: wantFlattenedPath
+              ? glyphController.flattenedPath
+              : undefined,
+          };
     }
 
     const {
@@ -2814,7 +2822,7 @@ export class EditorController extends ViewController {
           const pasteGlyph =
             pasteLayerGlyphsByLayerName[layerName] ||
             pasteLayerGlyphsByLocationString[
-            locationStringsBySourceLayerName[layerName]
+              locationStringsBySourceLayerName[layerName]
             ] ||
             defaultPasteGlyph;
           layerGlyph.path.appendPath(pasteGlyph.path);
@@ -3109,8 +3117,7 @@ export class EditorController extends ViewController {
         }
         layerGlyph.components.push(copyComponent(newComponent));
       }
-      const newInstance =
-        this.sceneModel.getSelectedPositionedGlyph().glyph.instance;
+      const newInstance = this.sceneModel.getSelectedPositionedGlyph().glyph.instance;
       this.sceneController.selection = new Set([
         `component/${newInstance.components.length - 1}`,
       ]);
@@ -3119,11 +3126,7 @@ export class EditorController extends ViewController {
 
     await message(
       translate("dialog.component-from-selection.title"),
-      translate(
-        "dialog.component-from-selection.done",
-        partName,
-        sortedIndices.length
-      )
+      translate("dialog.component-from-selection.done", partName, sortedIndices.length)
     );
   }
 
@@ -3219,8 +3222,8 @@ export class EditorController extends ViewController {
 
     const disable =
       nameController.model.anchorName ||
-        nameController.model.anchorX ||
-        nameController.model.anchorY
+      nameController.model.anchorX ||
+      nameController.model.anchorY
         ? false
         : true;
     const { contentElement, warningElement } =
@@ -3474,9 +3477,9 @@ export class EditorController extends ViewController {
 
     const disable =
       nameController.model.guidelineName ||
-        nameController.model.guidelineX ||
-        nameController.model.guidelineY ||
-        nameController.model.guidelineAngle
+      nameController.model.guidelineX ||
+      nameController.model.guidelineY ||
+      nameController.model.guidelineAngle
         ? false
         : true;
     const { contentElement, warningElement } =
@@ -4067,9 +4070,10 @@ export class EditorController extends ViewController {
       const shortCut = getShortCutRepresentationFromActionIdentifier(
         "action.view.toggle-user-interface"
       ).replace("⇥", "Tab");
-      this._userInterfaceHint = html.div({ class: "user-interface-hint", role: "status" }, [
-        translate("canvas.toggle-user-interface.hint", shortCut),
-      ]);
+      this._userInterfaceHint = html.div(
+        { class: "user-interface-hint", role: "status" },
+        [translate("canvas.toggle-user-interface.hint", shortCut)]
+      );
       document.querySelector(".main-container").append(this._userInterfaceHint);
       this._userInterfaceHintTimer = setTimeout(
         () => this._userInterfaceHint.remove(),
@@ -4108,6 +4112,11 @@ export class EditorController extends ViewController {
 
     const { x, y } = event;
     this.currentPointerPosition = { x, y };
+    if (!this.sceneSettings.selectedGlyph?.isEditing) {
+      // The menu is about the piece of text that was clicked
+      const { textFrames } = this.sceneController;
+      textFrames.activateAtPoint(this.sceneController.localPoint(event));
+    }
     showMenu(this.buildContextMenuItems(event), { x: x + 1, y: y - 1 });
   }
 
@@ -4221,8 +4230,14 @@ export class EditorController extends ViewController {
 
     const url = new URL(window.location);
     clearSearchParams(url.searchParams); /* clear legacy URL format */
-    writeObjectToURLFragment(viewInfo, this._previousURLText === viewInfo["text"]);
-    this._previousURLText = viewInfo["text"];
+    // Only add a step to the browser's history if any of the texts changed, and not
+    // when another piece of text became the active one
+    const { state } = this.sceneController.textFrames;
+    const texts = JSON.stringify(
+      state.frames.map((frame) => getFrameText(state, frame))
+    );
+    writeObjectToURLFragment(viewInfo, this._previousURLText === texts);
+    this._previousURLText = texts;
   }
 
   async editListenerCallback(editMethodName, senderID, ...args) {
@@ -4488,10 +4503,7 @@ export class EditorController extends ViewController {
       return;
     }
 
-    const { order, cycles } = await collectMetricsKeys(
-      this.fontController,
-      glyphNames
-    );
+    const { order, cycles } = await collectMetricsKeys(this.fontController, glyphNames);
     const targetSet = glyphNames ? new Set(glyphNames) : null;
     const messages = [];
     if (cycles.length) {
@@ -4508,9 +4520,7 @@ export class EditorController extends ViewController {
       const varGlyph = await this.fontController.getGlyph(glyphName);
       if (varGlyph?.glyph?.customData?.["fontra.glyph.locked"]) {
         messages.push(
-          `${glyphName}: ${translate(
-            "dialog.cant-edit-glyph.content.locked-glyph"
-          )}`
+          `${glyphName}: ${translate("dialog.cant-edit-glyph.content.locked-glyph")}`
         );
         continue;
       }

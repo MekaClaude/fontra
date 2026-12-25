@@ -35,6 +35,7 @@ import * as vector from "@fontra/core/vector.js";
 import { EditBehaviorFactory } from "./edit-behavior.js";
 import { BaseTool, getStepDirection, shouldInitiateDrag } from "./edit-tools-base.js";
 import { handlesEqual } from "./edit-tools-pen.js";
+import { getTextFrameLabelAtPoint, getTextFrameMenuItems } from "./edit-tools-text.js";
 import { getPinPoint } from "./selection-transformations.js";
 import { equalGlyphSelection } from "./scene-controller.js";
 import {
@@ -96,7 +97,7 @@ export class PointerTool extends BaseTool {
     }
 
     if (!sceneController.hoverSelection.size && !sceneController.hoverPathHit) {
-      sceneController.hoveredGlyph = this.sceneModel.glyphAtPoint(point);
+      sceneController.hoveredGlyph = this.sceneModel.glyphAtPointInAnyTextFrame(point);
     } else {
       sceneController.hoveredGlyph = undefined;
     }
@@ -113,9 +114,18 @@ export class PointerTool extends BaseTool {
       this.setCursorForRotationHandle(rotationHandle);
     } else if (resizeHandle) {
       this.setCursorForResizeHandle(resizeHandle);
+    } else if (
+      !sceneController.hoverSelection.size &&
+      getTextFrameLabelAtPoint(this.sceneModel, point) !== undefined
+    ) {
+      this.setCursor("move");
     } else {
       this.setCursor();
     }
+  }
+
+  getContextMenuItems() {
+    return getTextFrameMenuItems(this.editor);
   }
 
   setCursorForRotationHandle(handleName) {
@@ -189,6 +199,23 @@ export class PointerTool extends BaseTool {
         initialClickedPointIndex = pointIndices[0];
       }
     }
+    const { textFrames } = sceneController;
+    const labelFrameId = !selection.size
+      ? getTextFrameLabelAtPoint(this.sceneModel, point)
+      : undefined;
+    if (labelFrameId !== undefined) {
+      if (initialEvent.detail == 2 || initialEvent.myTapCount == 2) {
+        initialEvent.preventDefault();
+        eventStream.done();
+        this.editor.editTextFrame(labelFrameId);
+      } else if (await shouldInitiateDrag(eventStream, initialEvent)) {
+        await textFrames.handleDrag(eventStream, initialEvent, labelFrameId);
+      } else {
+        textFrames.activate(labelFrameId);
+      }
+      return;
+    }
+
     if (initialEvent.detail == 2 || initialEvent.myTapCount == 2) {
       initialEvent.preventDefault(); // don't let our dbl click propagate to other elements
       eventStream.done();
@@ -197,8 +224,18 @@ export class PointerTool extends BaseTool {
     }
 
     if (!this.sceneSettings.selectedGlyph?.isEditing) {
-      this.sceneSettings.selectedGlyph = this.sceneModel.glyphAtPoint(point);
-      eventStream.done();
+      this.sceneSettings.selectedGlyph = textFrames.resolveGlyph(
+        this.sceneModel.glyphAtPointInAnyTextFrame(point)
+      );
+      if (this.sceneSettings.selectedGlyph && textFrames.count > 1) {
+        // With several pieces of text, they can be dragged around
+        if (await shouldInitiateDrag(eventStream, initialEvent)) {
+          const { activeId } = textFrames.state;
+          await textFrames.handleDrag(eventStream, initialEvent, activeId);
+        }
+      } else {
+        eventStream.done();
+      }
       return;
     }
 
@@ -230,12 +267,12 @@ export class PointerTool extends BaseTool {
         initiateRectSelect = false;
         initiateDrag = false;
         if (!selection.size) {
-          const selectedGlyph = this.sceneModel.glyphAtPoint(point);
+          const selectedGlyph = this.sceneModel.glyphAtPointInAnyTextFrame(point);
           if (
             selectedGlyph &&
             !equalGlyphSelection(selectedGlyph, this.sceneSettings.selectedGlyph)
           ) {
-            this.sceneSettings.selectedGlyph = selectedGlyph;
+            this.sceneSettings.selectedGlyph = textFrames.resolveGlyph(selectedGlyph);
             eventStream.done();
             return;
           }
@@ -262,7 +299,9 @@ export class PointerTool extends BaseTool {
       if (positionedGlyph?.isUndefined) {
         sceneController._dispatchEvent("doubleClickedUndefinedGlyph");
       } else {
-        const selectedGlyph = this.sceneModel.glyphAtPoint(point);
+        const selectedGlyph = sceneController.textFrames.resolveGlyph(
+          this.sceneModel.glyphAtPointInAnyTextFrame(point)
+        );
         this.sceneSettings.selectedGlyph = selectedGlyph
           ? { ...selectedGlyph, isEditing: true }
           : undefined;
@@ -684,9 +723,9 @@ export class PointerTool extends BaseTool {
     const resizeHandles = getTransformHandles(bounds, handleMargin + handleSize / 2);
     const rotationHandles = rotation
       ? getTransformHandles(
-        bounds,
-        handleMargin + (handleSize * rotationHandleSizeFactor) / 2 + handleSize / 2
-      )
+          bounds,
+          handleMargin + (handleSize * rotationHandleSizeFactor) / 2 + handleSize / 2
+        )
       : {};
     for (const [handleName, handle] of Object.entries(resizeHandles)) {
       const inCircle = pointInCircleHandle(point, handle, handleSize);

@@ -188,7 +188,20 @@ class MetricsBaseTool extends BaseTool {
   }
 
   async _prepareDrag(eventStream, initialEvent) {
-    const hoveredMetric = this.metricAtEvent(initialEvent);
+    let hoveredMetric = this.metricAtEvent(initialEvent);
+    if (!hoveredMetric) {
+      // Perhaps this is another piece of text
+      const { textFrames } = this.sceneController;
+      const { activeId } = textFrames.state;
+      textFrames.activateAtPoint(this.sceneController.localPoint(initialEvent));
+      if (textFrames.state.activeId !== activeId) {
+        this.removeAllHandles();
+        hoveredMetric = this.metricAtEvent(initialEvent);
+        if (hoveredMetric) {
+          this.addHandle(hoveredMetric);
+        }
+      }
+    }
     this.hoveredMetric = hoveredMetric;
 
     if (!hoveredMetric) {
@@ -483,7 +496,7 @@ class SidebearingTool extends MetricsBaseTool {
       positionedGlyph.x +
       (selection.has("left") || selection.has("shape")
         ? positionedGlyph.glyph.xAdvance /
-        (selection.has("right") || selection.has("shape") ? 2 : 1)
+          (selection.has("right") || selection.has("shape") ? 2 : 1)
         : 0)
     );
   }
@@ -933,7 +946,7 @@ class SidebearingHandle extends BaseMetricHandle {
   hasSelection(selector) {
     assert(
       this.selector.lineIndex === selector.lineIndex &&
-      this.selector.glyphIndex === selector.glyphIndex
+        this.selector.glyphIndex === selector.glyphIndex
     );
     return !isDisjoint(metricSelectionSet(selector), this._selection);
   }
@@ -941,7 +954,7 @@ class SidebearingHandle extends BaseMetricHandle {
   toggleSelection(selector, onOff = undefined) {
     assert(
       this.selector.lineIndex === selector.lineIndex &&
-      this.selector.glyphIndex === selector.glyphIndex
+        this.selector.glyphIndex === selector.glyphIndex
     );
 
     const newSelection = metricSelectionSet(selector);
@@ -1551,7 +1564,7 @@ class KerningHandle extends BaseMetricHandle {
   hasSelection(selector) {
     assert(
       this.selector.lineIndex === selector.lineIndex &&
-      this.selector.glyphIndex === selector.glyphIndex
+        this.selector.glyphIndex === selector.glyphIndex
     );
     return this.selected;
   }
@@ -1559,7 +1572,7 @@ class KerningHandle extends BaseMetricHandle {
   toggleSelection(selector, onOff = undefined) {
     assert(
       this.selector.lineIndex === selector.lineIndex &&
-      this.selector.glyphIndex === selector.glyphIndex
+        this.selector.glyphIndex === selector.glyphIndex
     );
     this.classList.toggle("selected", onOff);
   }

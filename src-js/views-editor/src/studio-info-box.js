@@ -86,7 +86,15 @@ export class StudioInfoBox {
     const belowToolBar = isToolBarFloating
       ? toolBar.offsetTop + toolBar.offsetHeight + GAP / 2
       : GAP;
-    const top = clamp(point.y + GAP, canvasHeight - offsetHeight, GAP, belowToolBar);
+    // The tools at the bottom float over the canvas
+    const { height: toolsHeight } =
+      this.editorController.studio.toolsSlots.bottom.getBoundingClientRect();
+    const top = clamp(
+      point.y + GAP,
+      canvasHeight - offsetHeight,
+      toolsHeight ? toolsHeight + 1.5 * GAP : GAP,
+      belowToolBar
+    );
     this.element.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
   }
 }

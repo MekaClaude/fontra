@@ -168,7 +168,7 @@ export class VisualizationContext {
 
 function getGlyphsBySelectionMode(model, isInView = () => true) {
   const selectedPositionedGlyph = model.getSelectedPositionedGlyph();
-  const allPositionedGlyphs = model.positionedLines.flatMap((line) =>
+  const allPositionedGlyphs = model.allPositionedLines.flatMap((line) =>
     line.glyphs.filter(isInView)
   );
   return {

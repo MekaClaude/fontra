@@ -37,6 +37,11 @@ import {
 } from "@fontra/core/utils.ts";
 import { normalizeLocation, unnormalizeLocation } from "@fontra/core/var-model.js";
 import * as vector from "@fontra/core/vector.js";
+import {
+  getActiveFrame,
+  getCharacterLines,
+  getTextFramesState,
+} from "./text-frames.js";
 
 export class SceneModel {
   constructor(
@@ -53,6 +58,8 @@ export class SceneModel {
     this.hoveredGlyph = undefined;
     this._glyphLocations = {}; // glyph name -> glyph location
     this.longestLineLength = 0;
+    // The lines of the text frames other than the active one: id -> positionedLines
+    this.passiveLines = new Map();
     this.usedGlyphNames = new Set();
     this.cachedGlyphNames = new Set();
     this.updateSceneCancelSignal = {};
@@ -60,6 +67,8 @@ export class SceneModel {
     this.sceneSettingsController.addKeyListener(
       [
         "characterLines",
+        "textFrames",
+        "activeTextFrame",
         "align",
         "lineHeight",
         "featureSettings",
@@ -138,6 +147,20 @@ export class SceneModel {
     return this.sceneSettings.positionedLines;
   }
 
+  // The lines of all text frames
+  get allPositionedLines() {
+    return [...this.positionedLines, ...[...this.passiveLines.values()].flat()];
+  }
+
+  // The distance between lines, in font units
+  get lineHeight() {
+    return this.sceneSettings.lineHeight * this.fontController.unitsPerEm;
+  }
+
+  getCharacterLines(text) {
+    return getCharacterLines(text, this.fontController, this.sceneSettings);
+  }
+
   get selection() {
     return this.sceneSettings.selection;
   }
@@ -166,9 +189,11 @@ export class SceneModel {
     if (!glyphSelection) {
       return undefined;
     }
-    return this.positionedLines[glyphSelection.lineIndex]?.glyphs[
-      glyphSelection.glyphIndex
-    ];
+    const positionedLines =
+      glyphSelection.frameId === undefined
+        ? this.positionedLines
+        : (this.passiveLines.get(glyphSelection.frameId) ?? []);
+    return positionedLines[glyphSelection.lineIndex]?.glyphs[glyphSelection.glyphIndex];
   }
 
   getSelectedGlyphName() {
@@ -388,9 +413,13 @@ export class SceneModel {
     }
 
     this.longestLineLength = result.longestLineLength;
+    this.passiveLines = result.passiveLines;
     this.sceneSettings.positionedLines = result.positionedLines;
 
-    const usedGlyphNames = getUsedGlyphNames(this.fontController, this.positionedLines);
+    const usedGlyphNames = getUsedGlyphNames(
+      this.fontController,
+      this.allPositionedLines
+    );
     const cachedGlyphNames = difference(
       this.fontController.getCachedGlyphNames(),
       usedGlyphNames
@@ -468,14 +497,24 @@ export class SceneModel {
     } = this.selectedGlyph || {};
     const editLayerName = this.sceneSettings.editLayerName;
 
-    let y = 0;
-    const lineHeight = this.sceneSettings.lineHeight * fontController.unitsPerEm;
+    const textFramesState = getTextFramesState(this.sceneSettings);
+    const activeFrame = getActiveFrame(textFramesState);
+    const passiveFrames = textFramesState.frames
+      .filter((frame) => frame !== activeFrame)
+      .map((frame) => ({
+        ...frame,
+        characterLines: this.getCharacterLines(frame.text ?? ""),
+      }));
+
+    let { x, y } = activeFrame;
+    const lineHeight = this.lineHeight;
     const positionedLines = [];
     let longestLineLength = 0;
 
     const neededGlyphs = [
       ...new Set(
-        characterLines
+        [characterLines, ...passiveFrames.map((frame) => frame.characterLines)]
+          .flat()
           .map((characterLine) => characterLine.map((glyphInfo) => glyphInfo.glyphName))
           .flat()
       ),
@@ -545,7 +584,7 @@ export class SceneModel {
 
       const { positionedLine, shaperMessages: lineShaperMessages } =
         await lineSetter.setLine(
-          { x: 0, y },
+          { x, y },
           characterLine,
           lineIndex == selectedLineIndex ? selectedGlyphIndex : undefined,
           selectedGlyphIsEditing,
@@ -557,7 +596,7 @@ export class SceneModel {
         return;
       }
 
-      longestLineLength = Math.max(longestLineLength, positionedLine.endPoint.x);
+      longestLineLength = Math.max(longestLineLength, positionedLine.endPoint.x - x);
 
       y -= lineHeight;
       positionedLines.push(positionedLine);
@@ -568,7 +607,28 @@ export class SceneModel {
       }
     }
 
-    return { longestLineLength, positionedLines, shaperMessages };
+    shaperOptions.trace = false;
+    const passiveLines = new Map();
+    for (const { id, x, y, characterLines } of passiveFrames) {
+      const lines = [];
+      for (const [lineIndex, characterLine] of enumerate(characterLines)) {
+        const { positionedLine } = await lineSetter.setLine(
+          { x, y: y - lineIndex * lineHeight },
+          characterLine,
+          undefined,
+          false,
+          undefined,
+          shaperOptions
+        );
+        if (!positionedLine) {
+          return;
+        }
+        lines.push(positionedLine);
+      }
+      passiveLines.set(id, lines);
+    }
+
+    return { longestLineLength, positionedLines, passiveLines, shaperMessages };
   }
 
   // Shape arbitrary text using the current font location, features and shaper.
@@ -1109,10 +1169,37 @@ export class SceneModel {
     return positionedGlyph.glyph.pathHitTester.hitTest(glyphPoint, size / 2);
   }
 
-  glyphAtPoint(point, skipEditingGlyph = true) {
+  // Like glyphAtPoint(), but this also finds the glyphs of the other text frames.
+  // Those have a `frameId`, see TextFrames.resolveGlyph().
+  glyphAtPointInAnyTextFrame(point) {
+    const glyphHit = this.glyphAtPoint(point);
+    if (glyphHit) {
+      return glyphHit;
+    }
+    for (const [frameId, positionedLines] of this.passiveLines) {
+      const glyphHit = this.glyphAtPoint(point, false, positionedLines);
+      if (glyphHit) {
+        return { ...glyphHit, frameId };
+      }
+    }
+  }
+
+  // Return the id of the text frame at `point`. The active one goes first.
+  textFrameAtPoint(point) {
+    if (this.lineAtPoint(point)) {
+      return getTextFramesState(this.sceneSettings).activeId;
+    }
+    for (const [frameId, positionedLines] of this.passiveLines) {
+      if (this.lineAtPoint(point, positionedLines)) {
+        return frameId;
+      }
+    }
+  }
+
+  glyphAtPoint(point, skipEditingGlyph = true, positionedLines = this.positionedLines) {
     const matches = [];
-    for (let i = this.positionedLines.length - 1; i >= 0; i--) {
-      const positionedLine = this.positionedLines[i];
+    for (let i = positionedLines.length - 1; i >= 0; i--) {
+      const positionedLine = positionedLines[i];
       if (
         !positionedLine.bounds ||
         !pointInRect(point.x, point.y, positionedLine.bounds)
@@ -1159,7 +1246,7 @@ export class SceneModel {
       // These heuristics should help selecting the glyph intended by the
       // user, regardless of its order in the string.
       const decoratedMatches = matches.map(([i, j]) => {
-        const positionedGlyph = this.positionedLines[i].glyphs[j];
+        const positionedGlyph = positionedLines[i].glyphs[j];
         return {
           i: i,
           j: j,
@@ -1178,15 +1265,15 @@ export class SceneModel {
     return foundGlyph;
   }
 
-  lineAtPoint(point) {
-    if (!this.positionedLines.length) {
+  lineAtPoint(point, positionedLines = this.positionedLines) {
+    if (!positionedLines.length) {
       return;
     }
 
     const ascender = this.ascender;
     const descender = this.descender;
 
-    for (const [lineIndex, line] of enumerate(this.positionedLines)) {
+    for (const [lineIndex, line] of enumerate(positionedLines)) {
       if (!line.glyphs.length) {
         continue;
       }
@@ -1317,7 +1404,7 @@ export class SceneModel {
 
   getSceneBounds() {
     let bounds = undefined;
-    for (const line of this.positionedLines) {
+    for (const line of this.allPositionedLines) {
       for (const glyph of line.glyphs) {
         if (!bounds) {
           bounds = glyph.bounds;
@@ -1534,10 +1621,10 @@ class LineSetter {
 
     switch (this.align) {
       case "center":
-        offset = -x / 2;
+        offset = -(x - origin.x) / 2;
         break;
       case "right":
-        offset = -x;
+        offset = -(x - origin.x);
         break;
     }
 

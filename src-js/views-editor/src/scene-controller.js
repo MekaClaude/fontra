@@ -74,6 +74,7 @@ import * as vector from "@fontra/core/vector.js";
 import { dialog, message } from "@fontra/web-components/modal-dialog.js";
 import { EditBehaviorFactory } from "./edit-behavior.js";
 import { SceneModel } from "./scene-model.js";
+import { TextFrames } from "./text-frames.js";
 
 // Minimum pixels per em and maximum pixels per unit for zooming out and in.
 //
@@ -122,6 +123,8 @@ export class SceneController {
       isPointInPath,
       visualizationLayersSettings
     );
+
+    this.textFrames = new TextFrames(this);
 
     this.selectedTool = undefined;
     this._currentGlyphChangeListeners = [];
@@ -386,7 +389,13 @@ export class SceneController {
     const settingsInfo = [...persistentSceneSettings]; // make a copy so we don't get surprised by mutations
     const sceneSettings = this.sceneSettings;
 
-    for (let { key, infoKey, waitKeyBefore, waitKeyAfter } of settingsInfo) {
+    for (let {
+      key,
+      infoKey,
+      waitKeyBefore,
+      waitKeyAfter,
+      resetWhenMissing,
+    } of settingsInfo) {
       if (!infoKey) {
         infoKey = key;
       }
@@ -399,6 +408,9 @@ export class SceneController {
           : convertViewBoxArrayToRect(viewInfo[infoKey]);
 
       if (viewValue === undefined) {
+        if (resetWhenMissing) {
+          sceneSettings[key] = defaultValue;
+        }
         continue;
       }
 
@@ -1862,6 +1874,8 @@ const persistentSceneSettings = [
   { key: "textScript" },
   { key: "textLanguage" },
   { key: "viewBox" },
+  { key: "textFrames", resetWhenMissing: true },
+  { key: "activeTextFrame", resetWhenMissing: true },
   { key: "text", waitKeyAfter: "characterLines" },
   // "glyphLocations", // handled separately
   { key: "fontAxesUseSourceCoordinates" },
@@ -1889,6 +1903,8 @@ function getSceneSettingsDefaults() {
   return {
     ...deepCopyObject(customSceneSettingsDefaults),
     text: "",
+    textFrames: [], // see text-frames.js
+    activeTextFrame: null,
     align: "center",
     textSize: 0, // dynamic: derives from viewBox, sets viewBox
     lineHeight: 1.1,
@@ -2085,7 +2101,8 @@ export function equalGlyphSelection(glyphSelectionA, glyphSelectionB) {
   return (
     glyphSelectionA?.lineIndex === glyphSelectionB?.lineIndex &&
     glyphSelectionA?.glyphIndex === glyphSelectionB?.glyphIndex &&
-    glyphSelectionA?.metric === glyphSelectionB?.metric
+    glyphSelectionA?.metric === glyphSelectionB?.metric &&
+    glyphSelectionA?.frameId === glyphSelectionB?.frameId
   );
 }
 

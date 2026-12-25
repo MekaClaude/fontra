@@ -222,7 +222,12 @@ export class Studio {
     const { innerWidth } = window;
     return {
       top: { x: innerWidth * 0.2, y: y - 44, width: innerWidth * 0.6, height: 44 },
-      bottom: { x: 0, y: y + height - 44, width: innerWidth, height: 44 },
+      bottom: {
+        x: innerWidth * 0.2,
+        y: y + height - 54,
+        width: innerWidth * 0.6,
+        height: 44,
+      },
       left: { x: 0, y, width: 44, height },
     }[place];
   }
@@ -464,8 +469,23 @@ export class Studio {
     return { x: 0, y: top, width: window.innerWidth, height: bottom - top };
   }
 
-  placeFloatingPanels() {
+  // The tools at the bottom float over the canvas. A panel can be next to them,
+  // but not behind them.
+  keepPanelInView(rect) {
     const area = this.floatingArea;
+    const inView = keepInView(rect, area);
+    const tools = this.toolsSlots.bottom.getBoundingClientRect();
+    if (
+      !tools.width ||
+      inView.x >= tools.right ||
+      inView.x + inView.width <= tools.left
+    ) {
+      return inView;
+    }
+    return keepInView(rect, { ...area, height: tools.top - area.y });
+  }
+
+  placeFloatingPanels() {
     for (const [identifier, { section }] of this.panels) {
       const isHidden = !isPanelShown(this.layout, identifier);
       const rect = !isHidden && this.layout.floating[identifier];
@@ -480,7 +500,7 @@ export class Studio {
       }
       // While the interface is hidden, the area is the whole window: that is no
       // reason to move anything
-      const { x, y, height } = keepInView(rect, area);
+      const { x, y, height } = this.keepPanelInView(rect);
       section.style.left = `${Math.round(x)}px`;
       section.style.top = `${Math.round(y)}px`;
       section.style.width = `${rect.width}px`;
@@ -827,7 +847,7 @@ export class Studio {
               height: size.height,
             };
           }
-          rect = keepInView(rect, this.floatingArea);
+          rect = this.keepPanelInView(rect);
           this.showDropMarker(target);
           if (isMovingWindow) {
             section.style.left = `${Math.round(rect.x)}px`;
