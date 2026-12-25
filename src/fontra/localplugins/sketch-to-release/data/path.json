@@ -713,6 +713,10 @@
         {
           "text": "Add features only if the design needs them.",
           "action": "fontinfo:opentype-feature-code-panel"
+        },
+        {
+          "text": "New to features? Learn how to plan them, and what to test before release.",
+          "action": "opentype:ship.plan"
         }
       ],
       "drill": {

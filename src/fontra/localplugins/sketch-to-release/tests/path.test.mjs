@@ -80,7 +80,7 @@ test("every step action is one the panel knows", () => {
     if (step.action)
       assert.match(
         step.action,
-        /^(text:.+|fontinfo:[\w-]+-panel|export|sheet|parts)$/s
+        /^(text:.+|fontinfo:[\w-]+-panel|export|sheet|parts|opentype:[\w.-]+)$/s
       );
   }
 });
