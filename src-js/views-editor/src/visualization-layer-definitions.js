@@ -24,6 +24,7 @@ import {
   solveQuad,
   curvatureFromDerivatives,
   curvatureColorHSL,
+  curvatureCombLength,
   vecLen,
 } from "./curvature-math.js";
 
@@ -708,7 +709,7 @@ registerVisualizationLayerDefinition({
 
 export const speedpunkState = {
   enabled: false,
-  combLengthScale: 5.0,
+  combLengthScale: 1.0,
   combDensity: 20,
 };
 
@@ -730,7 +731,7 @@ registerVisualizationLayerDefinition({
     const { combLengthScale, combDensity } = speedpunkState;
     const upm = model?.fontController?.unitsPerEm ?? 1000;
 
-    const samples = [];
+    const combs = []; // one list of samples for each curve
 
     for (let ci = 0; ci < path.numContours; ci++) {
       for (const seg of path.iterContourDecomposedSegments(ci)) {
@@ -749,6 +750,8 @@ registerVisualizationLayerDefinition({
           ? [pts[0], pts[1], pts[2], pts[1]]
           : [pts[0], pts[1], pts[2], pts[3]];
 
+        const samples = [];
+        combs.push(samples);
         for (let i = 0; i <= combDensity; i++) {
           const t = i / combDensity;
           let point, d1, d2;
@@ -758,7 +761,6 @@ registerVisualizationLayerDefinition({
             ({ point, d1, d2 } = solveQuad(p0, p1, p2, t));
           }
           const kappa = curvatureFromDerivatives(d1, d2);
-          if (Math.abs(kappa) < 1e-10) continue;
 
           const len = vecLen(d1);
           const perp = len > 1e-10
@@ -770,30 +772,26 @@ registerVisualizationLayerDefinition({
       }
     }
 
-    if (samples.length === 0) return;
-
-    const absValues = samples.map(s => Math.abs(s.kappa));
-    const kMin = Math.min(...absValues);
-    const kMax = Math.max(...absValues);
-    const baseScale = upm * 0.3 * combLengthScale;
-
     context.lineWidth = strokeWidth;
 
-    for (const { point, kappa, perp } of samples) {
-      const absK = Math.abs(kappa);
-      const combLen = absK * baseScale;
-      const color = curvatureColorHSL(kappa);
+    for (const samples of combs) {
+      let previousEnd = null;
+      for (const { point, kappa, perp } of samples) {
+        // On the outside of the bend, where the lines spread out
+        const length =
+          -Math.sign(kappa) * curvatureCombLength(kappa, upm, combLengthScale);
+        const end = { x: point.x + perp.x * length, y: point.y + perp.y * length };
 
-      const end = {
-        x: point.x + perp.x * combLen * Math.sign(kappa),
-        y: point.y + perp.y * combLen * Math.sign(kappa),
-      };
-
-      context.strokeStyle = color;
-      context.beginPath();
-      context.moveTo(point.x, point.y);
-      context.lineTo(end.x, end.y);
-      context.stroke();
+        context.strokeStyle = curvatureColorHSL(kappa);
+        context.globalAlpha = 0.75;
+        strokeLine(context, point.x, point.y, end.x, end.y);
+        if (previousEnd) {
+          // Connect the tips: a step or a dip shows an uneven curve
+          context.globalAlpha = 1;
+          strokeLine(context, previousEnd.x, previousEnd.y, end.x, end.y);
+        }
+        previousEnd = end;
+      }
     }
   },
 });
