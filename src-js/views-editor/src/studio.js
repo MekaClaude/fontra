@@ -3,6 +3,7 @@ import * as html from "@fontra/core/html-utils.js";
 import { translate } from "@fontra/core/localization.js";
 import { MenuItemDivider, showMenu } from "@fontra/web-components/menu-panel.js";
 import { askString } from "@fontra/web-components/modal-dialog.js";
+import { StudioHintLine } from "./studio-hint-line.js";
 import { StudioInfoBox } from "./studio-info-box.js";
 import {
   adoptPanel,
@@ -10,17 +11,24 @@ import {
   BUILTIN_WORKSPACES,
   customWorkspaceKey,
   deleteWorkspace,
+  dockPanel,
+  explodePanels,
   findPanel,
+  floatPanel,
   hidePanel,
+  isFloating,
+  keepInView,
   movePanel,
   parseStudioState,
   saveWorkspace,
   setPanelOpen,
   SIDES,
+  snapRect,
   stepPanel,
   STUDIO_STORAGE_KEY,
 } from "./studio-layout.js";
 import { StudioMasters } from "./studio-masters.js";
+import { StudioToolBar } from "./studio-tool-bar.js";
 
 const DRAG_THRESHOLD = 5; // pixels
 
@@ -38,7 +46,8 @@ export async function setStudioEnabled(onOff) {
 
 // The studio arranges the sidebar panels in two stacks in which several panels
 // can be open at once, next to Fontra's own icon tabs. Tabs and panel headers
-// can be dragged around, and an arrangement can be saved as a workspace.
+// can be dragged around. A panel that is dropped on the canvas floats there, in a
+// little window of its own. An arrangement can be saved as a workspace.
 export class Studio {
   constructor(editorController) {
     this.editorController = editorController;
@@ -58,7 +67,15 @@ export class Studio {
     this.parking = html.div({ hidden: true });
     document.querySelector(".editor-container").append(this.parking);
 
+    this.floatingLayer = html.div({
+      id: "studio-floating-panels",
+      class: "cleanable-overlay",
+    });
+    document.querySelector(".editor-container").append(this.floatingLayer);
+    window.addEventListener("resize", () => this.placeFloatingPanels());
+
     this.dropMarker = html.div({ class: "studio-drop-marker" });
+    this.dropOutline = html.div({ class: "studio-drop-outline" });
   }
 
   get layout() {
@@ -83,6 +100,8 @@ export class Studio {
     this.masters = new StudioMasters(this.editorController);
     toolbar.append(this.workspaceBar, this.topToolsSlot, this.masters.element);
 
+    this.toolBar = new StudioToolBar(this.editorController);
+    this.hintLine = new StudioHintLine(this.editorController);
     this.infoBox = new StudioInfoBox(this.editorController);
 
     applicationSettingsController.addKeyListener("toolsMenuPosition", () =>
@@ -103,6 +122,15 @@ export class Studio {
       slot.append(this.toolsOverlay);
     }
     this.sideToolsSlot.hidden = slot !== this.sideToolsSlot;
+    // The options of the tool are at the opposite side of the canvas
+    const { element } = this.toolBar;
+    const isDocked = slot === this.topToolsSlot;
+    const optionsParent = isDocked
+      ? this.hintLine.element
+      : document.querySelector(".main-overlay-container");
+    if (element.parentElement !== optionsParent) {
+      optionsParent.prepend(element);
+    }
   }
 
   updateWorkspaceBar() {
@@ -111,6 +139,9 @@ export class Studio {
       ...Object.keys(this.state.custom).map(customWorkspaceKey),
     ];
     const label = translate("studio.workspace-options");
+    const explodeLabel = translate(
+      this.hasFloatingPanels ? "studio.dock-all" : "studio.explode"
+    );
     this.workspaceBar.replaceChildren(
       ...workspaces.map((workspace) =>
         html.button(
@@ -134,6 +165,17 @@ export class Studio {
           },
         },
         ["⋯"]
+      ),
+      html.button(
+        {
+          type: "button",
+          class: "studio-explode-button",
+          title: explodeLabel,
+          ariaLabel: explodeLabel,
+          ariaPressed: `${this.hasFloatingPanels}`,
+          onclick: () => this.toggleExploded(),
+        },
+        [html.createDomElement("inline-svg", { src: "/images/studio-explode.svg" })]
       )
     );
   }
@@ -189,6 +231,7 @@ export class Studio {
     }
 
     this.panels.set(identifier, { tab, section, panel, title, side, isOpen: false });
+    this.makeFloatable(section, identifier);
     this.setLayout(this.layout);
   }
 
@@ -217,6 +260,7 @@ export class Studio {
     }
     this.setLayout(setPanelOpen(layout, identifier, open), focus && identifier);
     if (open) {
+      this.bringToFront(identifier);
       this.panels.get(identifier).section.scrollIntoView({ block: "nearest" });
     }
     return open;
@@ -247,11 +291,12 @@ export class Studio {
         this.rails[side],
         identifiers.map((identifier) => this.panels.get(identifier).tab)
       );
+      const docked = identifiers.filter((id) => !isFloating(this.layout, id));
       placeInOrder(
         this.stacks[side],
-        identifiers.map((identifier) => this.panels.get(identifier).section)
+        docked.map((identifier) => this.panels.get(identifier).section)
       );
-      const anyOpen = identifiers.some((id) => this.layout.open.includes(id));
+      const anyOpen = docked.some((id) => this.layout.open.includes(id));
       document
         .querySelector(`.sidebar-container.${side}`)
         .classList.toggle("visible", anyOpen);
@@ -277,6 +322,8 @@ export class Studio {
       }
     }
 
+    this.placeFloatingPanels();
+
     // Tell the panels only when everything is in place, as they may measure
     // themselves to see if they are visible
     for (const [panel, isOpen, focus] of toggled) {
@@ -285,7 +332,154 @@ export class Studio {
 
     this.placeTools();
     this.updateWorkspaceBar();
+    this.toolBar.visible = this.layout.toolOptions;
+    this.hintLine.visible = this.layout.hints;
     this.infoBox.visible = this.layout.infoBox;
+  }
+
+  // Floating panels
+
+  get hasFloatingPanels() {
+    return [...this.panels.keys()].some(
+      (identifier) => isFloating(this.layout, identifier) && this.isOpen(identifier)
+    );
+  }
+
+  // The part of the window between the bars, where panels can float
+  get floatingArea() {
+    const { top, bottom } = document
+      .querySelector(".main-container")
+      .getBoundingClientRect();
+    return { x: 0, y: top, width: window.innerWidth, height: bottom - top };
+  }
+
+  placeFloatingPanels() {
+    const area = this.floatingArea;
+    for (const [identifier, { section }] of this.panels) {
+      const isHidden = !SIDES.includes(findPanel(this.layout, identifier));
+      const rect = !isHidden && this.layout.floating[identifier];
+      section.classList.toggle("floating", !!rect);
+      if (!rect) {
+        section.removeAttribute("style");
+        continue;
+      }
+      if (section.parentElement !== this.floatingLayer) {
+        this.floatingLayer.append(section);
+        this.bringToFront(identifier);
+      }
+      // While the interface is hidden, the area is the whole window: that is no
+      // reason to move anything
+      const { x, y, height } = keepInView(rect, area);
+      section.style.left = `${Math.round(x)}px`;
+      section.style.top = `${Math.round(y)}px`;
+      section.style.width = `${rect.width}px`;
+      section.style.height = height ? `${height}px` : "";
+    }
+  }
+
+  bringToFront(identifier) {
+    const { section } = this.panels.get(identifier);
+    if (section.parentElement === this.floatingLayer) {
+      this._topIndex = (this._topIndex ?? 0) + 1;
+      section.style.zIndex = this._topIndex;
+    }
+  }
+
+  makeFloatable(section, identifier) {
+    section.addEventListener("pointerdown", () => this.bringToFront(identifier), {
+      capture: true,
+    });
+    const grip = html.div({ class: "studio-resize-grip" });
+    grip.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0) {
+        return;
+      }
+      event.preventDefault();
+      const start = section.getBoundingClientRect();
+      let rect = null;
+      grip.setPointerCapture(event.pointerId);
+      grip.onpointermove = (moveEvent) => {
+        rect = {
+          x: start.x,
+          y: start.y,
+          width: start.width + moveEvent.clientX - event.clientX,
+          height: start.height + moveEvent.clientY - event.clientY,
+        };
+        // Goes through the layout to get the minimum size
+        rect = floatPanel(this.layout, identifier, rect).floating[identifier];
+        section.style.width = `${rect.width}px`;
+        section.style.height = `${rect.height}px`;
+      };
+      grip.onlostpointercapture = () => {
+        grip.onpointermove = grip.onlostpointercapture = null;
+        if (rect) {
+          this.setLayout(floatPanel(this.layout, identifier, rect));
+        }
+      };
+    });
+    section.append(grip);
+  }
+
+  // Where a docked panel goes when it is taken out without being dragged
+  getDetachedRect(identifier) {
+    const { section, side } = this.panels.get(identifier);
+    const area = this.floatingArea;
+    const width = this.getPanelWidth(identifier);
+    const step = 24 * (Object.keys(this.layout.floating).length % 8);
+    const top = section.getBoundingClientRect().top || area.y;
+    const place = findPanel(this.layout, identifier) ?? side;
+    return {
+      x: place === "left" ? width + 120 + step : area.width - 2 * width - 120 - step,
+      y: Math.max(area.y + 60 + step, Math.min(top, area.y + area.height / 2)),
+      width,
+      height: this.getPanelHeight(identifier),
+    };
+  }
+
+  getPanelWidth(identifier) {
+    const { section } = this.panels.get(identifier);
+    return section.offsetWidth || 300;
+  }
+
+  // Panels that show a list fill the height they get, so they need one
+  getPanelHeight(identifier) {
+    const { section } = this.panels.get(identifier);
+    return Math.min(section.offsetHeight || 360, this.floatingArea.height * 0.6);
+  }
+
+  detach(identifier) {
+    const rect = this.getDetachedRect(identifier);
+    this.setLayout(
+      setPanelOpen(floatPanel(this.layout, identifier, rect), identifier, true)
+    );
+  }
+
+  // Take all open panels out of their stacks, or put all of them back
+  toggleExploded() {
+    let { layout } = this;
+    if (this.hasFloatingPanels) {
+      this.setLayout({ ...layout, floating: {} });
+      return;
+    }
+    const panels = SIDES.flatMap((side) =>
+      this.getPanelsOnSide(side)
+        .filter((identifier) => this.isOpen(identifier))
+        .map((identifier) => ({
+          identifier,
+          side,
+          width: this.getPanelWidth(identifier),
+          height: this.getPanelHeight(identifier),
+        }))
+    );
+    // Leave room for the panel tabs at both sides
+    const tabsWidth = this.rails.left.offsetWidth;
+    const area = this.floatingArea;
+    area.x += tabsWidth;
+    area.width -= 2 * tabsWidth;
+    for (const [identifier, rect] of Object.entries(explodePanels(panels, area))) {
+      layout = floatPanel(layout, identifier, rect);
+    }
+    this.setLayout(layout);
   }
 
   // Workspaces
@@ -355,6 +549,10 @@ export class Studio {
     items.push(
       MenuItemDivider,
       {
+        title: translate(this.hasFloatingPanels ? "studio.dock-all" : "studio.explode"),
+        callback: () => this.toggleExploded(),
+      },
+      {
         title: translate("studio.panels"),
         getItems: () =>
           [...this.panels].map(([identifier, { title }]) => {
@@ -369,18 +567,16 @@ export class Studio {
             };
           }),
       },
-      {
-        title: translate("studio.tools-on-top"),
-        checked: this.layout.toolsOnTop,
-        callback: () =>
-          this.setLayout({ ...this.layout, toolsOnTop: !this.layout.toolsOnTop }),
-      },
-      {
-        title: translate("studio.info-box"),
-        checked: this.layout.infoBox,
-        callback: () =>
-          this.setLayout({ ...this.layout, infoBox: !this.layout.infoBox }),
-      },
+      ...[
+        ["toolsOnTop", "studio.tools-on-top"],
+        ["toolOptions", "studio.tool-options"],
+        ["hints", "studio.hints"],
+        ["infoBox", "studio.info-box"],
+      ].map(([key, titleKey]) => ({
+        title: translate(titleKey),
+        checked: this.layout[key],
+        callback: () => this.setLayout({ ...this.layout, [key]: !this.layout[key] }),
+      })),
       MenuItemDivider,
       {
         title: translate("studio.use-classic-layout"),
@@ -403,6 +599,15 @@ export class Studio {
         title: translate(isOpen ? "studio.close" : "studio.open"),
         callback: () => this.setOpen(identifier, !isOpen),
       },
+      isFloating(this.layout, identifier)
+        ? {
+            title: translate("studio.dock"),
+            callback: () => this.setLayout(dockPanel(this.layout, identifier)),
+          }
+        : {
+            title: translate("studio.detach"),
+            callback: () => this.detach(identifier),
+          },
       MenuItemDivider,
       {
         title: translate("studio.move-up"),
@@ -429,19 +634,39 @@ export class Studio {
   // Dragging
 
   makeDraggable(element, identifier) {
+    element.addEventListener("dblclick", (event) => {
+      if (isFloating(this.layout, identifier) && !event.target.closest("button")) {
+        this.setLayout(dockPanel(this.layout, identifier));
+      }
+    });
     element.addEventListener("pointerdown", (event) => {
       if (event.button !== 0 || event.target.closest("button")) {
         return;
       }
       const start = { x: event.clientX, y: event.clientY };
+      const { section } = this.panels.get(identifier);
+      const sectionRect = section.getBoundingClientRect();
+      const isHeader = section.contains(element);
+      const isMovingWindow = isHeader && isFloating(this.layout, identifier);
+      const size = this.layout.floating[identifier] ?? {
+        width: this.getPanelWidth(identifier),
+        height: this.getPanelHeight(identifier),
+      };
+      // The place in the panel that sticks to the pointer
+      const grab = isHeader
+        ? { x: start.x - sectionRect.x, y: start.y - sectionRect.y }
+        : { x: 40, y: 16 };
       const cleanup = new AbortController();
       const options = { signal: cleanup.signal };
       let isDragging = false;
       let target = null;
+      let rect = null;
+      let others = [];
 
       const finish = () => {
         cleanup.abort();
         this.dropMarker.remove();
+        this.dropOutline.remove();
         document.documentElement.classList.remove("studio-dragging");
         element.classList.remove("studio-dragged");
       };
@@ -459,10 +684,33 @@ export class Studio {
           if (!isDragging) {
             isDragging = true;
             document.documentElement.classList.add("studio-dragging");
-            element.classList.add("studio-dragged");
+            element.classList.toggle("studio-dragged", !isMovingWindow);
+            others = this.getOpenFloatingRects(identifier);
           }
           target = this.findDropTarget(event.clientX, event.clientY);
+          rect = {
+            x: event.clientX - grab.x,
+            y: event.clientY - grab.y,
+            width: size.width,
+            height: size.height,
+          };
+          if (!event.altKey) {
+            rect = {
+              ...snapRect(
+                { ...rect, height: size.height ?? sectionRect.height },
+                others
+              ),
+              height: size.height,
+            };
+          }
+          rect = keepInView(rect, this.floatingArea);
           this.showDropMarker(target);
+          if (isMovingWindow) {
+            section.style.left = `${Math.round(rect.x)}px`;
+            section.style.top = `${Math.round(rect.y)}px`;
+          } else {
+            this.showDropOutline(target ? null : rect);
+          }
         },
         options
       );
@@ -482,19 +730,33 @@ export class Studio {
           );
           if (target) {
             this.setLayout(
-              movePanel(this.layout, identifier, target.side, target.beforeIdentifier)
+              movePanel(
+                dockPanel(this.layout, identifier),
+                identifier,
+                target.side,
+                target.beforeIdentifier
+              )
             );
+          } else {
+            this.setLayout(
+              setPanelOpen(floatPanel(this.layout, identifier, rect), identifier, true)
+            );
+            this.bringToFront(identifier);
           }
         },
         options
       );
-      window.addEventListener("pointercancel", finish, options);
+      const cancel = () => {
+        finish();
+        this.placeFloatingPanels();
+      };
+      window.addEventListener("pointercancel", cancel, options);
       window.addEventListener(
         "keydown",
         (event) => {
           if (event.key === "Escape") {
             event.stopPropagation();
-            finish();
+            cancel();
           }
         },
         { ...options, capture: true }
@@ -502,8 +764,33 @@ export class Studio {
     });
   }
 
-  // Near an edge of the window or over a stack, the panel goes there. Over the
-  // canvas there is no target, and the panel stays where it is.
+  getOpenFloatingRects(exceptIdentifier) {
+    return [...this.panels]
+      .filter(
+        ([identifier]) =>
+          identifier !== exceptIdentifier &&
+          isFloating(this.layout, identifier) &&
+          this.isOpen(identifier)
+      )
+      .map(([, { section }]) => section.getBoundingClientRect());
+  }
+
+  showDropOutline(rect) {
+    if (!rect) {
+      this.dropOutline.remove();
+      return;
+    }
+    if (!this.dropOutline.isConnected) {
+      this.floatingLayer.append(this.dropOutline);
+    }
+    this.dropOutline.style.left = `${Math.round(rect.x)}px`;
+    this.dropOutline.style.top = `${Math.round(rect.y)}px`;
+    this.dropOutline.style.width = `${rect.width}px`;
+    this.dropOutline.style.height = `${rect.height ?? 200}px`;
+  }
+
+  // Near an edge of the window or over a stack, the panel is docked there. Over
+  // the canvas there is no target, and the panel floats.
   findDropTarget(x, y) {
     for (const side of SIDES) {
       const stackRect = this.stacks[side].getBoundingClientRect();
@@ -516,7 +803,11 @@ export class Studio {
       }
       const kind = overStack ? "section" : "tab";
       const elements = this.getPanelsOnSide(side)
-        .filter((identifier) => kind === "tab" || this.isOpen(identifier))
+        .filter(
+          (identifier) =>
+            kind === "tab" ||
+            (this.isOpen(identifier) && !isFloating(this.layout, identifier))
+        )
         .map((identifier) => [identifier, this.panels.get(identifier)[kind]]);
       const next = elements.find(([, element]) => {
         const rect = element.getBoundingClientRect();
