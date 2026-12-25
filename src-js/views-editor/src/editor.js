@@ -107,7 +107,7 @@ import { CJKDesignFrame } from "./cjk-design-frame.js";
 import { CurveTrajectoryTool } from "./edit-tools-curve-trajectory.js";
 import { HandTool } from "./edit-tools-hand.js";
 import { TextTool } from "./edit-tools-text.js";
-import { getFrameText } from "./text-frames.js";
+import { getFrameText } from "./text-frame-data.js";
 import { KnifeTool } from "./edit-tools-knife.js";
 import { MetricsTool } from "./edit-tools-metrics.js";
 import { PenTool } from "./edit-tools-pen.js";

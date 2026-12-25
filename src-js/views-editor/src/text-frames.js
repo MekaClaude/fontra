@@ -1,147 +1,51 @@
-// The pieces of text on the canvas.
-//
-// Each piece ("text frame") has its own text, and its own place: the point where
-// the baseline of its first line starts. One of them is the active frame. That is
-// the one that the rest of the editor knows about: `sceneSettings.text`,
-// `characterLines`, `positionedLines` and `selectedGlyph` all belong to it. The
-// other frames are only drawn, until the user clicks one, which makes it active.
-//
-// `sceneSettings.textFrames` is a list of { id, x, y, text }, without the text for
-// the active frame, as that would be a second copy of `sceneSettings.text`. The
-// list is empty as long as there is just one frame that hasn't been moved.
-//
-// The first half of this module is plain data, so it can be tested without a
-// browser. A "state" is { frames, activeId, text }.
+import { UndoStack } from "@fontra/core/font-controller.js";
+import { translate } from "@fontra/core/localization.js";
+import {
+  activateFrame,
+  addFrame,
+  applyDiff,
+  diffStates,
+  getFrameText,
+  getTextFramesState,
+  moveFrame,
+  offsetPositionedLine,
+  removeFrame,
+} from "./text-frame-data.js";
 
-import { characterLinesFromString } from "@fontra/core/character-lines.js";
-import { offsetRect } from "@fontra/core/rectangle.ts";
-
-const DEFAULT_FRAME = { id: 1, x: 0, y: 0 };
-
-export function getTextFramesState({ textFrames, activeTextFrame, text }) {
-  const frames = textFrames?.length ? textFrames : [DEFAULT_FRAME];
-  const activeId = frames.some(({ id }) => id === activeTextFrame)
-    ? activeTextFrame
-    : frames[0].id;
-  return { frames, activeId, text: text ?? "" };
-}
-
-export function getActiveFrame({ frames, activeId }) {
-  return frames.find(({ id }) => id === activeId);
-}
-
-export function getFrameText({ activeId, text }, frame) {
-  return frame.id === activeId ? text : (frame.text ?? "");
-}
-
-export function activateFrame(state, id) {
-  const target = state.frames.find((frame) => frame.id === id);
-  if (!target || id === state.activeId) {
-    return state;
-  }
-  return {
-    frames: state.frames.map((frame) => {
-      if (frame.id === id) {
-        const { text, ...rest } = frame;
-        return rest;
-      }
-      return { ...frame, text: getFrameText(state, frame) };
-    }),
-    activeId: id,
-    text: getFrameText(state, target),
-  };
-}
-
-// The new frame becomes the active one
-export function addFrame(state, { x, y, text = "" }) {
-  const id = Math.max(0, ...state.frames.map((frame) => frame.id)) + 1;
-  const frame = { id, x: Math.round(x), y: Math.round(y), text };
-  return activateFrame({ ...state, frames: [...state.frames, frame] }, id);
-}
-
-export function moveFrame(state, id, { x, y }) {
-  return {
-    ...state,
-    frames: state.frames.map((frame) =>
-      frame.id === id ? { ...frame, x: Math.round(x), y: Math.round(y) } : frame
-    ),
-  };
-}
-
-// There is always at least one frame: the last one is emptied instead
-export function removeFrame(state, id) {
-  const index = state.frames.findIndex((frame) => frame.id === id);
-  if (index < 0) {
-    return state;
-  }
-  if (state.frames.length === 1) {
-    return { ...state, text: "" };
-  }
-  const neighbor = state.frames[index - 1] ?? state.frames[index + 1];
-  const { frames, ...rest } =
-    id === state.activeId ? activateFrame(state, neighbor.id) : state;
-  return { ...rest, frames: frames.filter((frame) => frame.id !== id) };
-}
-
-// The short text that identifies a frame on the canvas
-export function getFrameLabel(text, maxLength = 24) {
-  const label = text.trim().split(/\s+/).join(" ");
-  return label.length > maxLength ? `${label.slice(0, maxLength - 1).trim()}…` : label;
-}
-
-// Where in a line of glyphs the character with index `characterIndex` starts
-export function getCaretX(positionedLine, characterIndex) {
-  const { glyphs, origin, direction } = positionedLine;
-  if (!glyphs.length) {
-    return origin.x;
-  }
-  const isRTL = direction === "rtl";
-  const right = ({ x, glyph }) => x + glyph.xAdvance;
-  // The glyphs are in visual order, `cluster` is the index of the character
-  const inTextOrder = isRTL ? [...glyphs].reverse() : glyphs;
-  const next = inTextOrder.find(({ cluster }) => cluster >= characterIndex);
-  if (next) {
-    return isRTL ? right(next) : next.x;
-  }
-  const last = inTextOrder.at(-1);
-  return isRTL ? last.x : right(last);
-}
-
-// The index of the character that starts closest to `x`
-export function getCharacterIndexAtX(positionedLine, x, characterCount) {
-  let best = 0;
-  let bestDistance = Infinity;
-  for (let index = 0; index <= characterCount; index++) {
-    const distance = Math.abs(getCaretX(positionedLine, index) - x);
-    if (distance < bestDistance) {
-      [best, bestDistance] = [index, distance];
-    }
-  }
-  return best;
-}
-
-export function offsetPositionedLine(positionedLine, dx, dy) {
-  const offsetPoint = ({ x, y }) => ({ x: x + dx, y: y + dy });
-  return {
-    ...positionedLine,
-    origin: offsetPoint(positionedLine.origin),
-    endPoint: offsetPoint(positionedLine.endPoint),
-    bounds: positionedLine.bounds && offsetRect(positionedLine.bounds, dx, dy),
-    glyphs: positionedLine.glyphs.map((glyph) => ({
-      ...glyph,
-      ...offsetPoint(glyph),
-      bounds: glyph.bounds && offsetRect(glyph.bounds, dx, dy),
-    })),
-  };
-}
-
-// What the user can do with the pieces of text
+// What the user can do with the pieces of text. See text-frame-data.js.
 export class TextFrames {
   constructor(sceneController) {
     this.sceneController = sceneController;
     this.sceneModel = sceneController.sceneModel;
     this.sceneSettingsController = sceneController.sceneSettingsController;
     this.sceneSettings = sceneController.sceneSettings;
+    this.undoStack = new UndoStack();
+    // Goes up with every edit of a glyph, and down when that is undone. This way we
+    // know whether a glyph was edited since the last change to the pieces of text.
+    this.glyphEditCount = 0;
+  }
+
+  // Make everything that changed since the state `before` a single undo step
+  recordChange(before, label) {
+    const diff = diffStates(before, this.state);
+    if (diff) {
+      const info = { label, glyphEditCount: this.glyphEditCount };
+      this.undoStack.pushUndoRecord({ diff, info });
+    }
+  }
+
+  // Return the info of the change that is next to be undone, if it came after the
+  // last edit of a glyph
+  getUndoRedoInfo(isRedo, hasGlyphUndo) {
+    const info = this.undoStack.getTopUndoRedoRecord(isRedo)?.info;
+    return !hasGlyphUndo || info?.glyphEditCount === this.glyphEditCount
+      ? info
+      : undefined;
+  }
+
+  doUndoRedo(isRedo) {
+    const { diff } = this.undoStack.popUndoRedoRecord(isRedo);
+    this.setState(applyDiff(this.state, diff, isRedo));
   }
 
   get state() {
@@ -220,7 +124,9 @@ export class TextFrames {
   }
 
   remove(id = this.state.activeId) {
-    this.setState(removeFrame(this.state, id));
+    const before = this.state;
+    this.setState(removeFrame(before, id));
+    this.recordChange(before, translate("text-tool.delete"));
   }
 
   // Put a copy below the original
@@ -231,6 +137,7 @@ export class TextFrames {
     const { lineHeight } = this.sceneModel;
     const numLines = text.split("\n").length;
     this.add({ x: frame.x, y: frame.y - (numLines + 0.5) * lineHeight, text });
+    this.recordChange(state, translate("text-tool.duplicate"));
   }
 
   // The hit testing of the scene model can return a glyph in another frame, with
@@ -293,18 +200,9 @@ export class TextFrames {
     canvas.style.cursor = "default";
     delete sceneModel.draggedTextFrame;
     if (position) {
-      this.setState(moveFrame(this.state, id, position));
+      const before = this.state;
+      this.setState(moveFrame(before, id, position));
+      this.recordChange(before, translate("text-tool.move"));
     }
   }
-}
-
-export function getCharacterLines(text, fontController, sceneSettings) {
-  return characterLinesFromString(
-    text,
-    fontController.characterMap,
-    fontController.glyphMap,
-    sceneSettings.combinedCharacterMap,
-    sceneSettings.combinedGlyphMap,
-    sceneSettings.substituteGlyphName
-  );
 }

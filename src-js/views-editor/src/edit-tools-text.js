@@ -8,13 +8,14 @@ import {
   getFrameLabel,
   getFrameText,
   getTextFramesState,
-} from "./text-frames.js";
+  removeFrame,
+} from "./text-frame-data.js";
 import { registerVisualizationLayerDefinition } from "./visualization-layer-definitions.js";
 
 const CARET_BLINK_TIME = 530; // milliseconds
 
 // Click on the canvas to add a piece of text there, or click a piece of text to
-// type in it. See text-frames.js.
+// type in it. See text-frame-data.js.
 export class TextTool extends BaseTool {
   iconPath = "/phosphor-icons/text-t.svg";
   identifier = "text-tool";
@@ -71,12 +72,16 @@ export class TextTool extends BaseTool {
       if (typing.isActive) {
         typing.stop();
       } else {
+        const before = textFrames.state;
         textFrames.add({ x: point.x, y: point.y });
-        typing.start();
+        typing.start(before);
       }
       return;
     }
 
+    if (frameId !== textFrames.state.activeId) {
+      typing.stop();
+    }
     textFrames.activate(frameId);
     const start = typing.getOffsetAtPoint(point);
     typing.start();
@@ -96,6 +101,7 @@ export class TextTool extends BaseTool {
   }
 
   editTextFrame(id) {
+    this.typing.stop();
     this.textFrames.activate(id);
     this.typing.start();
     this.typing.select(0, this.sceneSettings.text.length);
@@ -208,7 +214,8 @@ class CanvasTyping {
     });
   }
 
-  start() {
+  // Everything that happens until stop() is a single undo step, back to `before`
+  start(before = this.tool.textFrames.state) {
     const { element } = this;
     element.hidden = false;
     if (element.value !== this.sceneSettings.text) {
@@ -216,6 +223,7 @@ class CanvasTyping {
     }
     if (!this.isActive) {
       this.isActive = true;
+      this.stateBefore = before;
       this.sceneModel.canvasTyping = this;
       this.sceneSettings.selectedGlyph = undefined;
     }
@@ -234,8 +242,9 @@ class CanvasTyping {
     const { textFrames } = this.tool;
     if (!this.sceneSettings.text.trim() && textFrames.count > 1) {
       // Nothing was typed, or everything was deleted
-      textFrames.remove();
+      textFrames.setState(removeFrame(textFrames.state, textFrames.state.activeId));
     }
+    textFrames.recordChange(this.stateBefore, translate("text-tool.edit"));
     this.tool.canvasController.requestUpdate();
   }
 

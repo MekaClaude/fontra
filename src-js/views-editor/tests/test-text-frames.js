@@ -2,6 +2,8 @@ import { expect } from "chai";
 import {
   activateFrame,
   addFrame,
+  applyDiff,
+  diffStates,
   getCaretX,
   getCharacterIndexAtX,
   getFrameLabel,
@@ -9,7 +11,7 @@ import {
   moveFrame,
   offsetPositionedLine,
   removeFrame,
-} from "../src/text-frames.js";
+} from "../src/text-frame-data.js";
 
 const start = getTextFramesState({ textFrames: [], activeTextFrame: null, text: "A" });
 
@@ -64,6 +66,35 @@ describe("text frames", () => {
       text: "B",
     });
     expect(removeFrame(start, 1)).to.deep.equal({ ...start, text: "" });
+  });
+
+  it("undoes and redoes a change", () => {
+    const two = addFrame(start, { x: 5, y: 6, text: "B" });
+    const moved = moveFrame(two, 1, { x: 50, y: 60 });
+    for (const [before, after] of [
+      [start, two],
+      [two, moved],
+      [two, removeFrame(two, 2)],
+      [two, removeFrame(two, 1)],
+      [start, removeFrame(start, 1)],
+    ]) {
+      const diff = diffStates(before, after);
+      expect(applyDiff(after, diff, false)).to.deep.equal(before);
+      expect(applyDiff(before, diff, true)).to.deep.equal(after);
+    }
+    expect(diffStates(two, activateFrame(two, 1))).to.equal(null);
+  });
+
+  it("leaves other changes alone when undoing", () => {
+    const two = addFrame(start, { x: 5, y: 6, text: "B" });
+    const diff = diffStates(two, removeFrame(two, 2));
+    const state = applyDiff({ ...start, text: "edited" }, diff, false);
+    expect(state.text).to.equal("B");
+    expect(state.frames[0].text).to.equal("edited");
+
+    const move = diffStates(start, moveFrame(start, 1, { x: 9, y: 9 }));
+    const undone = applyDiff({ ...start, text: "edited" }, move, false);
+    expect(undone).to.deep.equal({ ...start, text: "edited" });
   });
 
   it("makes a short label", () => {

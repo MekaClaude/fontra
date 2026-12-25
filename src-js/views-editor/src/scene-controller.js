@@ -837,6 +837,10 @@ export class SceneController {
         break;
       case "editIncremental":
       case "editFinal":
+        // (Undo and redo are sent by the font controller itself)
+        if (editMethodName === "editFinal" && senderID !== this.fontController) {
+          this.textFrames.glyphEditCount++;
+        }
         await this.sceneModel.updateScene();
         this.canvasController.requestUpdate();
         break;
@@ -1562,6 +1566,11 @@ export class SceneController {
   }
 
   getUndoRedoInfo(isRedo) {
+    const glyphInfo = this._getGlyphUndoRedoInfo(isRedo);
+    return this.textFrames.getUndoRedoInfo(isRedo, !!glyphInfo) ?? glyphInfo;
+  }
+
+  _getGlyphUndoRedoInfo(isRedo) {
     const glyphName = this.getSelectedGlyphName();
     if (glyphName === undefined) {
       return;
@@ -1570,12 +1579,18 @@ export class SceneController {
   }
 
   async doUndoRedo(isRedo) {
+    if (this.textFrames.getUndoRedoInfo(isRedo, !!this._getGlyphUndoRedoInfo(isRedo))) {
+      this.textFrames.doUndoRedo(isRedo);
+      return true;
+    }
+    const { glyphEditCount } = this.textFrames;
     const glyphName = this.getSelectedGlyphName();
     if (glyphName === undefined) {
       return;
     }
     const undoInfo = await this.fontController.undoRedoGlyph(glyphName, isRedo);
     if (undoInfo !== undefined) {
+      this.textFrames.glyphEditCount = glyphEditCount + (isRedo ? 1 : -1);
       this.selection = undoInfo.undoSelection;
       if (undoInfo.fontLocation) {
         this.scrollAdjustBehavior = "pin-glyph-origin-once";
@@ -1903,7 +1918,7 @@ function getSceneSettingsDefaults() {
   return {
     ...deepCopyObject(customSceneSettingsDefaults),
     text: "",
-    textFrames: [], // see text-frames.js
+    textFrames: [], // see text-frame-data.js
     activeTextFrame: null,
     align: "center",
     textSize: 0, // dynamic: derives from viewBox, sets viewBox

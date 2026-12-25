@@ -1016,6 +1016,7 @@ export const strings = {
   "text-tool.edit": "Edit Text",
   "text-tool.empty": "Type something",
   "text-tool.line-height": "Line height",
+  "text-tool.move": "Move Text",
   "toggle-fullscreen": "Toggle Fullscreen",
   "tool-hints.back-to-pointer": "back to the pointer",
   "tool-hints.brush.angle": "brush angle",

@@ -754,6 +754,7 @@ export const strings = {
   "text-tool.edit": "Modifier le texte",
   "text-tool.empty": "Écrivez quelque chose",
   "text-tool.line-height": "Interlignage",
+  "text-tool.move": "Déplacer le texte",
   "toggle-fullscreen": "Plein écran",
   "tool-hints.back-to-pointer": "retour à la sélection",
   "tool-hints.brush.angle": "angle du pinceau",

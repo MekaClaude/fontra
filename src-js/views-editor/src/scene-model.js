@@ -41,7 +41,7 @@ import {
   getActiveFrame,
   getCharacterLines,
   getTextFramesState,
-} from "./text-frames.js";
+} from "./text-frame-data.js";
 
 export class SceneModel {
   constructor(
