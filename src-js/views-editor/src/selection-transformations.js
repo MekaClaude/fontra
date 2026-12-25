@@ -36,7 +36,7 @@ const ACTION_TOPIC = "0070-action-topics.selection-transformations";
 // The label of the point-level variants, eg. "Align left (points)". The
 // translation may be missing in languages that have not been updated yet, in
 // which case we fall back to English.
-function getPointsLabel(keyPart) {
+export function getPointsLabel(keyPart) {
   const title = translate(`sidebar.selection-transformation.${keyPart}`);
   const pointsKey = "menu.selection-transformations.points";
   const points = translate(pointsKey);

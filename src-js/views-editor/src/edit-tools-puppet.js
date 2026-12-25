@@ -45,6 +45,7 @@ import {
 } from "@fontra/core/puppet-stroke.js";
 import { BRUSH_MODES, BRUSH_MODE_TO_TOOL_ID } from "@fontra/core/brush-settings.js";
 import { BrushDrawingToolBase, snapshotSettings } from "./brush-tool-base.js";
+import { getToolKey } from "./edit-tools-base.js";
 import { registerVisualizationLayerDefinition } from "./visualization-layer-definitions.js";
 
 const PUPPET_LAYER_IDENTIFIER = "fontra.puppet.skeleton";
@@ -542,7 +543,7 @@ export class PuppetStrokeTool extends BrushDrawingToolBase {
 
   async handleKeyDown(event) {
     if (!this.isActive || !this.sceneModel.selectedGlyph?.isEditing) return;
-    const { key } = event;
+    const key = getToolKey(event);
     if (key === "Escape") {
       if (this.isDrawing) this.cancelStroke();
       event.preventDefault();

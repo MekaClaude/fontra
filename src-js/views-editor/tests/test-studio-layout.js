@@ -15,7 +15,7 @@ describe("studio-layout tests", () => {
       const result = studio.normalizeLayout(value);
       expect(result.left).to.deep.equal([]);
       expect(result.right).to.deep.equal([]);
-      expect(result.toolsOnTop).to.equal(true);
+      expect(result.toolsPlace).to.equal("top");
       expect(result.floating).to.deep.equal({});
     }
     expect(studio.normalizeLayout({ left: ["a", "a"], right: ["a"] })).to.deep.include({
@@ -105,7 +105,55 @@ describe("studio-layout tests", () => {
   });
 });
 
+describe("panel list tests", () => {
+  it("turns panels off and on without losing their place", () => {
+    const off = studio.hidePanel(layout, "b");
+    expect(studio.isPanelShown(off, "b")).to.equal(false);
+    expect(off.left).to.deep.equal(["a", "b", "c"]);
+    expect(studio.showPanel(off, "b")).to.deep.equal(layout);
+    expect(studio.showPanel(layout, "e", "left").left).to.deep.equal([
+      ...layout.left,
+      "e",
+    ]);
+  });
+
+  it("reorders panels, and leaves those that are off, off", () => {
+    const off = studio.hidePanel(layout, "b");
+    const moved = studio.arrangePanel(off, "b", "right", "d");
+    expect(moved.right).to.deep.equal(["b", "d"]);
+    expect(studio.isPanelShown(moved, "b")).to.equal(false);
+    const swapped = studio.arrangePanel(layout, "c", "left", "a");
+    expect(swapped.left).to.deep.equal(["c", "a", "b"]);
+    expect(studio.isPanelShown(swapped, "c")).to.equal(true);
+  });
+
+  it("lists every existing panel once", () => {
+    const sides = new Map([
+      ["a", "left"],
+      ["b", "left"],
+      ["d", "right"],
+      ["e", "left"],
+    ]);
+    const rows = studio.getPanelListRows(studio.hidePanel(layout, "a"), sides);
+    expect(rows).to.deep.equal([
+      { identifier: "a", side: "left", isShown: false },
+      { identifier: "b", side: "left", isShown: true },
+      { identifier: "e", side: "left", isShown: false },
+      { identifier: "d", side: "right", isShown: true },
+    ]);
+  });
+});
+
 describe("floating panel tests", () => {
+  it("finds the place where the tools are dropped", () => {
+    const size = { width: 1000, height: 800 };
+    const place = (x, y) => studio.getToolsPlaceAtPoint({ x, y }, size);
+    expect(place(500, 50)).to.equal("top");
+    expect(place(500, 700)).to.equal("bottom");
+    expect(place(20, 400)).to.equal("left");
+    expect(place(20, 790)).to.equal("bottom");
+  });
+
   const rect = { x: 10, y: 20, width: 300, height: null };
   const area = { x: 40, y: 80, width: 1000, height: 600 };
 

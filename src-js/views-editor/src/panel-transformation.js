@@ -6,6 +6,7 @@ import { Transform } from "@fontra/core/transform.js";
 import { Form } from "@fontra/web-components/ui-form.js";
 import Panel from "./panel.js";
 import {
+  getPointsLabel,
   transformSelection,
   transformationParameters,
 } from "./selection-transformations.js";
@@ -439,6 +440,45 @@ export default class TransformationPanel extends Panel {
         }),
       },
     });
+
+    // The same commands as "Align left (points)" etc. in the context menu: they
+    // move the selected points themselves, instead of the whole contours.
+    formContents.push({ type: "spacer" });
+    formContents.push({
+      type: "header",
+      label: translate("sidebar.selection-transformation.align-points"),
+    });
+
+    const alignPointsRows = [
+      [
+        ["align.left", "vertical-align-left"],
+        ["align.center", "vertical-align-center"],
+        ["align.right", "vertical-align-right"],
+      ],
+      [
+        ["align.top", "horizontal-align-top"],
+        ["align.middle", "horizontal-align-center"],
+        ["align.bottom", "horizontal-align-bottom"],
+      ],
+    ];
+
+    for (const buttons of alignPointsRows) {
+      const row = { type: "universal-row" };
+      buttons.forEach(([keyPart, iconName], index) => {
+        row[`field${index + 1}`] = {
+          type: "auxiliaryElement",
+          key: `${keyPart}.points`,
+          auxiliaryElement: html.createDomElement("icon-button", {
+            "src": `/tabler-icons/${iconName}.svg`,
+            "onclick": (event) => this.doMoveObjects(`${keyPart}.points`),
+            "title": getPointsLabel(keyPart),
+            "class": "ui-form-icon",
+            "data-action": `${keyPart}.points`,
+          }),
+        };
+      });
+      formContents.push(row);
+    }
 
     formContents.push({ type: "spacer" });
     formContents.push({

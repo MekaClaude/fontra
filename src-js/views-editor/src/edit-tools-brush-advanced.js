@@ -29,6 +29,7 @@ import {
   douglasPeucker,
   snapshotSettings,
 } from "./brush-tool-base.js";
+import { getToolKey } from "./edit-tools-base.js";
 import { PuppetStrokeTool } from "./edit-tools-puppet.js";
 
 const STORAGE_PREFIX_V2 = "fontra.brush-v2.";
@@ -392,7 +393,7 @@ export class BrushToolEraser extends BrushStrokeToolBase {
 
   handleKeyDown(event) {
     if (!this.isActive || !this.sceneModel.selectedGlyph?.isEditing) return;
-    const { key } = event;
+    const key = getToolKey(event);
     if (key === "[") {
       this.applySettings({ eraserWidth: this.eraserWidth - 8 });
       this._showToast(`Eraser size: ${Math.round(this.eraserWidth)}`, `e${Math.round(this.eraserWidth)}`);

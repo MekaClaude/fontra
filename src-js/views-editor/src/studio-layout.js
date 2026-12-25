@@ -10,12 +10,16 @@ export const STUDIO_STORAGE_KEY = "fontra-studio-layout";
 
 // Raise this when the built-in workspaces change in a way everyone should see.
 // The workspaces that people saved are kept.
-const STATE_VERSION = 3;
+export const STATE_VERSION = 4;
 
 const MIN_FLOATING_WIDTH = 220;
 const MIN_FLOATING_HEIGHT = 80;
 
 export const SIDES = ["left", "right"];
+
+// The bar with the tools: next to the workspaces, above the hint line, or in a
+// column of its own at the left side
+export const TOOLS_PLACES = ["top", "bottom", "left"];
 
 export const BUILTIN_WORKSPACES = {
   draw: {
@@ -126,9 +130,10 @@ export function normalizeLayout(value) {
     left: unique(source.left),
     right: unique(source.right),
     hidden: unique(source.hidden),
+    off: [...new Set(identifierList(source.off))],
     open: [...new Set(identifierList(source.open))],
     floating: normalizeFloating(source.floating),
-    toolsOnTop: source.toolsOnTop !== false,
+    toolsPlace: TOOLS_PLACES.includes(source.toolsPlace) ? source.toolsPlace : "top",
     toolOptions: source.toolOptions !== false,
     hints: source.hints !== false,
     infoBox: source.infoBox !== false,
@@ -219,6 +224,14 @@ export function keepInView(rect, area) {
   };
 }
 
+// The place for the tools that is closest to where they are dropped
+export function getToolsPlaceAtPoint({ x, y }, { width, height }) {
+  if (x < 100 && y > 100 && y < height - 100) {
+    return "left";
+  }
+  return y < height / 2 ? "top" : "bottom";
+}
+
 // Let a moving panel stick to the edges of `others`, and leave a gap next to them
 export function snapRect(rect, others, { distance = 8, gap = 8 } = {}) {
   const snap = (position, size, start, end) => {
@@ -258,7 +271,43 @@ function withoutPanel(layout, identifier) {
     left: without(layout.left),
     right: without(layout.right),
     hidden: without(layout.hidden),
+    off: without(layout.off),
   };
+}
+
+// A panel is not shown when it is in none of the stacks (`hidden`), or when it
+// was turned off (`off`). In the latter case it keeps its place.
+export const isPanelShown = (layout, identifier) =>
+  SIDES.includes(findPanel(layout, identifier)) && !layout.off.includes(identifier);
+
+export function showPanel(layout, identifier, defaultSide = "right") {
+  return SIDES.includes(findPanel(layout, identifier))
+    ? { ...layout, off: layout.off.filter((item) => item !== identifier) }
+    : movePanel(layout, identifier, defaultSide);
+}
+
+// Move a panel without turning it on when it is off
+export function arrangePanel(layout, identifier, side, beforeIdentifier) {
+  const result = movePanel(layout, identifier, side, beforeIdentifier);
+  return isPanelShown(layout, identifier) ? result : hidePanel(result, identifier);
+}
+
+// All panels in the order in which they are listed to arrange them.
+// `defaultSides` maps the panels that exist to the side they belong to when they
+// have no place yet.
+export function getPanelListRows(layout, defaultSides) {
+  return SIDES.flatMap((side) =>
+    [
+      ...layout[side],
+      ...layout.hidden.filter((item) => defaultSides.get(item) === side),
+    ]
+      .filter((identifier) => defaultSides.has(identifier))
+      .map((identifier) => ({
+        identifier,
+        side,
+        isShown: isPanelShown(layout, identifier),
+      }))
+  );
 }
 
 // Place a panel on a side, before the panel `beforeIdentifier`, or last.
@@ -295,6 +344,9 @@ export function stepPanel(layout, identifier, delta, visibleIdentifiers) {
 }
 
 export function hidePanel(layout, identifier) {
+  if (SIDES.includes(findPanel(layout, identifier))) {
+    return { ...layout, off: [...new Set([...layout.off, identifier])] };
+  }
   const result = withoutPanel(layout, identifier);
   return { ...result, hidden: [...result.hidden, identifier] };
 }

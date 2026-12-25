@@ -98,7 +98,10 @@ export class StudioToolBar {
       }
     });
 
-    this.subToolsElement.hidden = !this.subToolsElement.childElementCount;
+    // No need to offer the sub tools twice
+    this.subToolsElement.hidden =
+      !this.subToolsElement.childElementCount ||
+      this.editorController.isToolbarShowAllTools;
     this.optionsElement.hidden = !options.length;
     this.element.hidden = this.subToolsElement.hidden && this.optionsElement.hidden;
   }

@@ -18,6 +18,14 @@ const KEY_SYMBOLS = {
   ...(isMac ? { Alt: "⌥", Command: "⌘", Shift: "⇧" } : { Alt: "Alt", Command: "Ctrl" }),
 };
 
+// These keys are known by their place, see getToolKey() in edit-tools-base.js
+const KEY_CODES = {
+  ",": "Comma",
+  ".": "Period",
+  "[": "BracketLeft",
+  "]": "BracketRight",
+};
+
 // Shortcuts that always work, at the end of the line
 const GLOBAL_HINTS = [
   ["action.canvas.clean-view-and-hand-tool", "global.move-around"],
@@ -43,6 +51,17 @@ export class StudioHintLine {
       });
     }
     window.addEventListener("blur", () => this.showHeldKeys({}));
+    window.addEventListener("focus", () => this.fetchKeyLabels());
+    this.fetchKeyLabels();
+  }
+
+  // Find out what is printed on the keys. Not every browser can tell.
+  async fetchKeyLabels() {
+    const layoutMap = await navigator.keyboard?.getLayoutMap?.().catch(() => null);
+    this.keyLabels = Object.fromEntries(
+      Object.entries(KEY_CODES).map(([key, code]) => [key, layoutMap?.get(code) ?? key])
+    );
+    this.requestUpdate();
   }
 
   set visible(onOff) {
@@ -71,14 +90,19 @@ export class StudioHintLine {
       textKey,
     })).filter(({ keys }) => keys.length);
 
-    const signature = JSON.stringify([tool.identifier, hints, globalHints]);
+    const signature = JSON.stringify([
+      tool.identifier,
+      hints,
+      globalHints,
+      this.keyLabels,
+    ]);
     if (signature === this._signature) {
       return;
     }
     this._signature = signature;
     this.toolName.textContent = tool.name ?? translate(`editor.${tool.identifier}`);
-    this.hints.replaceChildren(...hints.map(makeHint));
-    this.globalHints.replaceChildren(...globalHints.map(makeHint));
+    this.hints.replaceChildren(...hints.map((hint) => makeHint(hint, this.keyLabels)));
+    this.globalHints.replaceChildren(...globalHints.map((hint) => makeHint(hint)));
   }
 
   showHeldKeys(event) {
@@ -88,11 +112,12 @@ export class StudioHintLine {
   }
 }
 
-function makeHint({ keys, text, textKey }) {
+function makeHint({ keys, text, textKey }, keyLabels = {}) {
   return html.span({ class: "studio-hint" }, [
     ...keys.map((key) => {
       const label =
         KEY_SYMBOLS[key] ??
+        keyLabels[key] ??
         (NAMED_KEYS.includes(key) ? translate(`tool-hints.key.${key}`) : key);
       const element = html.createDomElement("kbd", {}, [label]);
       if (MODIFIERS[key]) {
