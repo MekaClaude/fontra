@@ -70,7 +70,7 @@ jobs:
           python -m pip install --upgrade pip
           sed 's|git+https://github.com/fontra/fontra.git|./fontra|' requirements.txt > requirements-fork.txt
           pip install -r requirements-fork.txt -r requirements-desktop.txt 2>&1 | tee pip_log.txt
-          pip install -r requirements-dev.txt
+          pip install -r requirements-dev.txt tzdata
 
       - name: Make and install universal wheels
         if: ${{ matrix.NAME == 'MacOS' }}
