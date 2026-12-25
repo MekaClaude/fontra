@@ -162,7 +162,7 @@ export const FEATURE_TUTORIALS = {
         done: { layer: "fontra.speedpunk" },
       },
       {
-        text: "Drag “Comb length” to the right until colored lines appear along the curves. Zoom in if they are small.",
+        text: "Look for the colored lines on the outside of the curves. Drag “Comb length” if you want them longer or shorter.",
         target: { panel: "speedpunk-panel" },
       },
       {
