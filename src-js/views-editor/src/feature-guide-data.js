@@ -9,8 +9,10 @@
 // Each entry answers: what it is (summary), how to use it (howToUse), why it
 // exists (intention) and what it is good for (usefulFor), plus where it lives
 // in the UI / CLI / MCP (where) and which entries to read next (related).
+//
+// An entry can have a mini tutorial: see feature-tutorials.js.
 
-export const FEATURE_GUIDE_VERSION = "2026-12-05";
+export const FEATURE_GUIDE_VERSION = "2026-12-25";
 
 export const FEATURE_GUIDE = [
   // ------------------------------------------------------------------
@@ -466,6 +468,227 @@ export const FEATURE_GUIDE = [
     where: ["Glyph editor overlay"],
     related: ["designspace-navigation"],
   },
+  {
+    id: "kerning-manager",
+    title: "Kerning Manager",
+    category: "Editor UI",
+    status: "new",
+    since: "2026-12-16",
+    summary:
+      "One panel for the kerning of the whole font: groups, pairs and exceptions.",
+    howToUse: [
+      "Open the Kerning Manager tab in the right sidebar.",
+      "Filter by glyph or group name.",
+      "Drag a glyph to another group to move it, or delete a pair.",
+      "Click Compress to fold glyph pairs into group pairs where the values do not conflict.",
+    ],
+    intention:
+      "Kerning is easier to keep consistent when you can see all of it at once.",
+    usefulFor: [
+      "Finding exceptions you forgot about.",
+      "Moving a glyph to the right group.",
+      "Making a long list of pairs shorter.",
+    ],
+    where: [
+      "Right sidebar → Kerning Manager",
+    ],
+    related: [
+      "proof-sheet",
+      "metrics-keys",
+    ],
+  },
+  {
+    id: "metrics-keys",
+    title: "Metrics Keys",
+    category: "Editor UI",
+    status: "new",
+    since: "2026-12-16",
+    summary:
+      "Link the spacing of one glyph to another, such as the left side of h to n.",
+    howToUse: [
+      "Open a glyph, then open Selection Info in the right sidebar.",
+      "Type an expression such as =n or =n+10 under “Sidebearing keys” or “Width key”.",
+      "To apply the link, now or after the source glyph changes, select the linked glyphs in the font overview and choose Edit → Update Metrics.",
+    ],
+    intention:
+      "Letters with the same side should have the same space, without typing the number twice.",
+    usefulFor: [
+      "Spacing h, m and r like n.",
+      "Giving accented letters the spacing of their base.",
+    ],
+    where: [
+      "Right sidebar → Selection Info",
+      "Font overview → Edit → Update Metrics",
+    ],
+    related: [
+      "selection-info",
+      "cadence-spacer",
+      "kerning-manager",
+    ],
+  },
+  {
+    id: "outline-checks",
+    title: "Outline Checks",
+    category: "Editor UI",
+    status: "new",
+    since: "2026-12-16",
+    summary:
+      "Marks common outline mistakes on the glyph: missing extremes, wrong direction, tiny segments and open contours.",
+    howToUse: [
+      "Open Settings in the left sidebar and switch on “Outline Checks”.",
+      "Open a glyph and look at the marks.",
+      "Repair many glyphs at once from the Edit menu of the font overview.",
+    ],
+    intention:
+      "Find mistakes while you draw, not after the export.",
+    usefulFor: [
+      "Checking a glyph before you call it finished.",
+      "Cleaning up traced or imported outlines.",
+    ],
+    where: [
+      "Left sidebar → Settings → Glyph editor appearance",
+      "Font overview → list view",
+      "Font overview → Edit menu",
+    ],
+    related: [
+      "compatibility-badges",
+      "triangle-guardian",
+    ],
+  },
+  {
+    id: "compatibility-badges",
+    title: "Interpolation Compatibility",
+    category: "Editor UI",
+    status: "new",
+    since: "2026-12-16",
+    summary:
+      "Shows which glyphs do not interpolate between masters, and what differs.",
+    howToUse: [
+      "Set the font overview to its list view and look for warnings.",
+      "Rest the pointer on a warning to read what differs.",
+      "Open the glyph: contours that do not match are outlined in red.",
+    ],
+    intention:
+      "An incompatible glyph breaks a variable font. It should be easy to find and to understand.",
+    usefulFor: [
+      "Checking a second master before you draw more of it.",
+      "Finding a contour with a missing point.",
+    ],
+    where: [
+      "Font overview → list view",
+      "Glyph editor overlay",
+    ],
+    related: [
+      "designspace-navigation",
+      "outline-checks",
+    ],
+  },
+  {
+    id: "proof-sheet",
+    title: "Proof Sheet",
+    category: "Editor UI",
+    status: "new",
+    since: "2026-12-16",
+    summary:
+      "A printable sheet with your text at several sizes, spacing strings and kerning samples.",
+    howToUse: [
+      "Open Text Entry in the left sidebar and scroll to Proofing.",
+      "Pick a spacing or kerning string, or type your own text.",
+      "Click “Print proof sheet…” and print it or save it as a PDF.",
+    ],
+    intention:
+      "Problems that hide on the screen show up on paper.",
+    usefulFor: [
+      "Judging spacing at small sizes.",
+      "Sharing a sample with somebody.",
+    ],
+    where: [
+      "Left sidebar → Text Entry → Proofing",
+    ],
+    related: [
+      "text-entry-panel",
+      "kerning-manager",
+    ],
+  },
+  {
+    id: "puppet-stroke",
+    title: "Puppet Stroke",
+    category: "Editor UI",
+    status: "new",
+    since: "2026-12-09",
+    summary:
+      "Draw a letter as a line of dots. The outline follows the dots, and each dot has its own thickness.",
+    howToUse: [
+      "Open an empty glyph and choose Puppet Stroke among the brushes.",
+      "Click to place dots along the line of the letter.",
+      "Drag a dot to move it. Hold Alt and drag it to change the thickness.",
+      "An existing outline is replaced, so start with an empty glyph.",
+    ],
+    intention:
+      "Try out the skeleton of a letter before you worry about its outline.",
+    usefulFor: [
+      "Exploring proportions quickly.",
+      "Rounded and hand-drawn styles.",
+    ],
+    where: [
+      "Tools toolbar → brushes → Puppet Stroke",
+      "Right sidebar → Brush Settings",
+    ],
+    related: [
+      "brush-tool",
+      "sketch-layer",
+    ],
+  },
+  {
+    id: "quick-menu",
+    title: "Quick Menu",
+    category: "Editor UI",
+    status: "stable",
+    summary:
+      "A round menu that opens at the pointer, with common editing commands.",
+    howToUse: [
+      "Point at the canvas and press Q.",
+      "Click a command, or press Escape to close the menu.",
+    ],
+    intention:
+      "Keep your eyes on the letter instead of travelling to a menu.",
+    usefulFor: [
+      "Cut, copy, paste and delete.",
+      "Adding anchors and components while drawing.",
+    ],
+    where: [
+      "Glyph editor → Q",
+    ],
+    related: [
+      "toolbar-position",
+    ],
+  },
+  {
+    id: "reference-font",
+    title: "Reference Font",
+    category: "Editor UI",
+    status: "stable",
+    summary:
+      "Shows a letter of another font behind the one you are drawing.",
+    howToUse: [
+      "Open Reference Font in the left sidebar.",
+      "Drop a .ttf, .otf, .woff or .woff2 file on the list and click it.",
+      "Open a glyph. The same letter of the reference appears behind it.",
+    ],
+    intention:
+      "Learn proportions by comparing, letter by letter.",
+    usefulFor: [
+      "Checking the width of a letter.",
+      "Studying how a classic solves a detail.",
+    ],
+    where: [
+      "Left sidebar → Reference Font",
+    ],
+    related: [
+      "related-glyphs",
+      "sketch-layer",
+    ],
+  },
 
   // ------------------------------------------------------------------
   // Automation & export
@@ -526,6 +749,32 @@ export const FEATURE_GUIDE = [
     where: ["File menu", "Project manager"],
     related: ["varc-export", "workflow-cli"],
   },
+  {
+    id: "auto-features",
+    title: "Automatic OpenType Features",
+    category: "Automation & export",
+    status: "new",
+    since: "2026-12-16",
+    summary:
+      "Writes feature code, such as ligatures, small caps and stylistic sets, from the names of your glyphs.",
+    howToUse: [
+      "Name glyphs with a suffix, such as a.ss01 or a.smcp.",
+      "Choose Font → OpenType Features and click “Generate from glyph names”.",
+      "Review the changes and click Apply. Code above “# Automatic Code” is kept.",
+    ],
+    intention:
+      "You should not have to learn feature code to ship an alternate letter.",
+    usefulFor: [
+      "Stylistic sets and small caps.",
+      "Ligatures such as f_i.",
+    ],
+    where: [
+      "Font menu → OpenType Features",
+    ],
+    related: [
+      "export-as",
+    ],
+  },
 
   // ------------------------------------------------------------------
   // Learning & help
@@ -543,6 +792,7 @@ export const FEATURE_GUIDE = [
       "Search by name, description or UI location.",
       "Filter by status (New / Beta / Stable) or category.",
       "Click a related feature to jump to it.",
+      "Start a mini tutorial to follow the steps in the editor.",
     ],
     intention:
       "One maintained inventory of what Fontra can do, so new work is explained and nothing gets built twice.",
@@ -604,10 +854,68 @@ export const FEATURE_GUIDE = [
     where: ["Right sidebar → pro-advice tab", "MCP tools / CLI guide commands"],
     related: ["type-design-school", "plan-recipe"],
   },
+  {
+    id: "sketch-to-release",
+    title: "Sketch to Release",
+    category: "Learning & help",
+    status: "new",
+    since: "2026-12-25",
+    summary:
+      "Twelve stages that carry your own font from the first sketch to a release, with checks that read the open font.",
+    howToUse: [
+      "Open Sketch to Release in the right sidebar.",
+      "Write the brief, then follow the stages in order.",
+      "Use the checks to see what is still to do.",
+    ],
+    intention:
+      "The School teaches the subject. This is the plan for the font you are making.",
+    usefulFor: [
+      "Knowing what to do next.",
+      "Having a working eight-letter font early.",
+    ],
+    where: [
+      "Right sidebar → Sketch to Release",
+      "Plugin: sketch-to-release",
+    ],
+    related: [
+      "type-design-school",
+      "fontra-tutorials",
+    ],
+  },
 
   // ------------------------------------------------------------------
   // Plugins
   // ------------------------------------------------------------------
+  {
+    id: "control-grid",
+    title: "Control Grid",
+    category: "Plugins",
+    status: "new",
+    since: "2026-12-24",
+    summary:
+      "A construction grid behind a glyph, with presets, metric lines, colors and opacity.",
+    howToUse: [
+      "Open Control Grid in the right sidebar and tick “Show grid”.",
+      "Pick a preset, or set the number of columns and rows.",
+      "Tick “Snap to metrics” to follow the font's own lines.",
+      "Save your settings as a preset.",
+    ],
+    intention:
+      "Construct letters on a system you can see.",
+    usefulFor: [
+      "Geometric letters and logos.",
+      "Keeping proportions equal between letters.",
+    ],
+    where: [
+      "Right sidebar → Control Grid",
+      "Ctrl+Shift+G",
+      "Plugin: control-grid",
+    ],
+    related: [
+      "sketch-layer",
+      "triangle-guardian",
+    ],
+  },
   {
     id: "cadence-spacer",
     title: "Cadence Spacer",
@@ -618,7 +926,8 @@ export const FEATURE_GUIDE = [
     howToUse: [
       "Open the Cadence panel in the right sidebar.",
       "Pick or load a CUST table and a beam height.",
-      "Preview the per-glyph result, then apply (undoable).",
+      "Preview the per-glyph result, then apply.",
+      "“Revert last run” takes a whole run back.",
     ],
     intention: "Fast, consistent base spacing before kerning.",
     usefulFor: ["Setting a first rhythm.", "Re-spacing after a design change."],
@@ -667,6 +976,8 @@ export const FEATURE_GUIDE = [
     howToUse: [
       "Press S to toggle drawing mode.",
       "Sketch over the glyph; strokes follow it when you edit or move it.",
+      "Press E for the eraser, Ctrl+Z to undo a stroke and Escape to stop.",
+      "Use Export… in the panel to save your sketches to a file.",
     ],
     intention: "Sketch and outline in the same space.",
     usefulFor: ["Tracing a reference.", "Planning a shape before drawing it."],
@@ -683,6 +994,8 @@ export const FEATURE_GUIDE = [
     howToUse: [
       "Open the Triangle Guardian panel in the right sidebar.",
       "Select a glyph with cubic curves; out-of-bound handles are flagged.",
+      "Click a row to select its curve, or click “Fix all handles”.",
+      "Click “Check all glyphs” to go through the whole font.",
     ],
     intention: "Catch awkward handles early, when they are cheap to fix.",
     usefulFor: ["Improving curve quality.", "Learning where handles belong."],
