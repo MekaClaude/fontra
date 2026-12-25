@@ -70,7 +70,9 @@ export class StudioMasters {
     } else {
       this.popup = null;
       this.items = identifiers.map((sourceIdentifier) => {
-        const canvas = html.createDomElement("canvas");
+        // Until there is a sample, take no room: by default, a canvas is so large that
+        // the tools would wrap, which would move what the user is looking at
+        const canvas = html.createDomElement("canvas", { width: 0, height: 0 });
         const button = html.button(
           {
             type: "button",
