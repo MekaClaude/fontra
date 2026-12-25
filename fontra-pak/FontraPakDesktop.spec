@@ -1,0 +1,129 @@
+# -*- mode: python ; coding: utf-8 -*-
+"""Fontra Pak with its own font windows (Qt WebEngine), for Windows and macOS.
+
+This is an addition to FontraPak.spec, which upstream owns. The differences:
+
+- it includes fontwindow.py, and therefore Qt WebEngine (requirements-desktop.txt);
+- on Windows, it builds a folder instead of a single file. A single file would have
+  to unpack the whole web engine to a temporary folder at every launch;
+- it has a name of its own, so it can be installed next to Fontra Pak.
+
+Build with: pyinstaller FontraPakDesktop.spec -y
+"""
+
+import shutil
+import sys
+from importlib.metadata import PackageNotFoundError
+
+from fontra import __version__ as fontraVersion
+from PyInstaller.utils.hooks import collect_all, copy_metadata
+
+assert sys.platform in {"win32", "darwin"}, "use FontraPak.spec for Linux"
+
+appName = "Fontra Pak Desktop"
+
+
+def buildWindowsVersionResource():
+    from PyInstaller.utils.win32.versioninfo import (
+        FixedFileInfo,
+        StringFileInfo,
+        StringStruct,
+        StringTable,
+        VarFileInfo,
+        VarStruct,
+        VSVersionInfo,
+    )
+
+    versionNumbers = tuple(int(v) for v in fontraVersion.split(".")[:3]) + (0,)
+    return VSVersionInfo(
+        ffi=FixedFileInfo(filevers=versionNumbers, prodvers=versionNumbers),
+        kids=[
+            StringFileInfo(
+                [
+                    StringTable(
+                        "040904B0",
+                        [
+                            StringStruct("CompanyName", "Fontra.xyz"),
+                            StringStruct("FileDescription", appName),
+                            StringStruct("FileVersion", fontraVersion),
+                            StringStruct("InternalName", appName),
+                            StringStruct("LegalCopyright", "© Google LLC, Just van Rossum"),
+                            StringStruct("OriginalFilename", f"{appName}.exe"),
+                            StringStruct("ProductName", appName),
+                            StringStruct("ProductVersion", fontraVersion),
+                        ],
+                    )
+                ]
+            ),
+            VarFileInfo([VarStruct("Translation", [1033, 1200])]),
+        ],
+    )
+
+
+datas = [("icon/FontraIcon.ico", "icon"), ("style/*.qss", "style")]
+binaries = [(shutil.which("sr-aef"), ".")]
+hiddenimports = ["fontwindow"]
+
+for moduleName in [
+    "fontra",
+    "fontra_compile",
+    "fontra_glyphs",
+    "fontra_rcjk",
+    "cffsubr",
+    "openstep_plist",
+    "glyphsLib.data",
+]:
+    moduleDatas, moduleBinaries, moduleImports = collect_all(moduleName)
+    datas += moduleDatas
+    binaries += moduleBinaries
+    hiddenimports += moduleImports
+    try:
+        datas += copy_metadata(moduleName)
+    except PackageNotFoundError:
+        print("no metadata for", moduleName)
+
+a = Analysis(
+    ["FontraPakMain.py"],
+    pathex=[],
+    binaries=binaries,
+    datas=datas,
+    hiddenimports=hiddenimports,
+)
+pyz = PYZ(a.pure)
+exe = EXE(
+    pyz,
+    a.scripts,
+    [],
+    exclude_binaries=True,
+    name=appName,
+    console=False,
+    icon="icon/FontraIcon.ico",
+    target_arch="universal2" if sys.platform == "darwin" else None,
+    version=buildWindowsVersionResource() if sys.platform == "win32" else None,
+)
+coll = COLLECT(exe, a.binaries, a.datas, name=appName)
+
+if sys.platform == "darwin":
+
+    def documentType(extensions, **kwargs):
+        return dict(
+            CFBundleTypeExtensions=extensions, CFBundleTypeRole="Editor", **kwargs
+        )
+
+    app = BUNDLE(
+        coll,
+        name=f"{appName}.app",
+        icon="icon/FontraIcon.icns",
+        bundle_identifier="xyz.fontra.fontra-pak-desktop",
+        version=fontraVersion,
+        info_plist={
+            "CFBundleDocumentTypes": [
+                documentType(
+                    "ttf otf woff woff2 ttx designspace glyphs yaml".split()
+                ),
+                documentType(
+                    "ufo glyphspackage fontra rcjk".split(), LSTypeIsPackage=True
+                ),
+            ],
+        },
+    )

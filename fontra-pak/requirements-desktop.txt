@@ -1,0 +1,6 @@
+# The web engine for Fontra Pak Desktop, in addition to requirements.txt.
+# Keep these in step with the PyQt6 pins there.
+PyQt6-WebEngine==6.7.0 ; sys_platform == "darwin"
+PyQt6-WebEngine-Qt6==6.7.3 ; sys_platform == "darwin"
+PyQt6-WebEngine==6.8.0 ; sys_platform != "darwin"
+PyQt6-WebEngine-Qt6==6.8.2 ; sys_platform != "darwin"

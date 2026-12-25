@@ -1,0 +1,146 @@
+name: Build Fontra Pak Desktop (unsigned)
+
+# Builds Fontra Pak with its own font windows, from *this fork*, for macOS and
+# Windows. The builds are not signed with a certificate, and they are only stored
+# as workflow artifacts: this workflow doesn't publish a release.
+
+on:
+  workflow_dispatch:
+    inputs:
+      fontra_ref:
+        description: "The fontra branch to build"
+        default: "code-review-feedback-42427"
+        required: false
+        type: string
+  # Manual triggers only work once this file is on the default branch
+  push:
+    branches: [desktop-app]
+
+env:
+  FONTRA_REF: ${{ inputs.fontra_ref || 'code-review-feedback-42427' }}
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Intel, for the reasons given in build-macos-fork.yml. The app itself
+          # is universal2: it runs on Apple Silicon and on Intel.
+          - os: macos-15-intel
+            NAME: MacOS
+          - os: windows-latest
+            NAME: Windows
+
+    runs-on: ${{ matrix.os }}
+
+    permissions:
+      contents: read
+
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Git checkout (fontra-pak)
+        uses: actions/checkout@v4
+
+      - name: Git checkout (fontra)
+        uses: actions/checkout@v4
+        with:
+          repository: MekaClaude/fontra
+          ref: ${{ env.FONTRA_REF }}
+          path: fontra
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20.x
+          cache: npm
+          cache-dependency-path: fontra/package-lock.json
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install dependencies
+        run: |
+          set -o pipefail
+          python -m pip install --upgrade pip
+          sed 's|git+https://github.com/fontra/fontra.git|./fontra|' requirements.txt > requirements-fork.txt
+          pip install -r requirements-fork.txt -r requirements-desktop.txt 2>&1 | tee pip_log.txt
+          pip install -r requirements-dev.txt
+
+      - name: Make and install universal wheels
+        if: ${{ matrix.NAME == 'MacOS' }}
+        run: |
+          pip install delocate
+          python macos/ensure_universal_wheels.py pip_log.txt
+          pip install --force build/universal_wheels/*.whl
+
+      - name: Use the client bundle of the fork, and stamp the version
+        # See build-macos-fork.yml: the HTML and the hashed JS files always match
+        # in the committed bundle.
+        run: |
+          python - <<'EOF'
+          import datetime
+          import pathlib
+          import re
+          import shutil
+          import zoneinfo
+
+          import fontra
+
+          package = pathlib.Path(fontra.__file__).parent
+          shutil.rmtree(package / "client")
+          shutil.copytree("fontra/src/fontra/client", package / "client")
+          for page in ["editor", "fontoverview", "fontinfo", "applicationsettings"]:
+              assert (package / "client" / f"{page}.html").exists(), page
+
+          now = datetime.datetime.now(zoneinfo.ZoneInfo("Europe/Paris"))
+          version = f"{now:%Y.%m.%d.%H}"
+          versionTuple = (now.year, now.month, now.day, now.hour)
+          path = package / "_version.py"
+          text = path.read_text(encoding="utf-8")
+          text = re.sub(
+              r"__version__ = version = '[^']*'",
+              f"__version__ = version = '{version}'",
+              text,
+          )
+          text = re.sub(
+              r"__version_tuple__ = version_tuple = \([^)]*\)",
+              f"__version_tuple__ = version_tuple = {versionTuple}",
+              text,
+          )
+          path.write_text(text, encoding="utf-8")
+          EOF
+          python -c "import fontra; print('stamped version:', fontra.__version__)"
+
+      - name: Test the font windows
+        env:
+          FONTRA_TEST_FONT: fontra/test-common/fonts/MutatorSans.fontra
+        run: pytest tests/test_fontwindow.py -v
+
+      - name: Build app with PyInstaller
+        run: pyinstaller FontraPakDesktop.spec -y
+
+      - name: Build the disk image
+        if: ${{ matrix.NAME == 'MacOS' }}
+        run: |
+          codesign --verify --deep --strict "dist/Fontra Pak Desktop.app"
+          python macos/build_dmg.py "dist/Fontra Pak Desktop.app" "dist/FontraPakDesktop-MacOS.dmg"
+
+      - name: Store the disk image
+        if: ${{ matrix.NAME == 'MacOS' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: FontraPakDesktop-MacOS
+          path: dist/*.dmg
+
+      - name: Store the Windows app
+        if: ${{ matrix.NAME == 'Windows' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: FontraPakDesktop-Windows
+          path: dist/Fontra Pak Desktop

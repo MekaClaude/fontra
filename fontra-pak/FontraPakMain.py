@@ -134,6 +134,25 @@ def openURL(url):
 applicationSettings = QSettings("xyz.fontra", "FontraPak")
 
 
+# Set by main() if this build includes Qt WebEngine
+fontWindowManager = None
+
+# Fontra stores its preferences per origin, and that includes the port. Use a port
+# that isn't popular, so our windows are likely to find their preferences again.
+fontWindowStartPort = 28470
+
+
+def shouldOpenFontsInBrowser():
+    return applicationSettings.value("openFontsInBrowser", False, type=bool)
+
+
+def openFontURL(url):
+    if fontWindowManager is None or shouldOpenFontsInBrowser():
+        openURL(url)
+    else:
+        fontWindowManager.openURL(url)
+
+
 class FontraApplication(QApplication):
     fileOpenedSignal = pyqtSignal(str)
 
@@ -368,7 +387,8 @@ class FontraMainWidget(QMainWindow):
                 self.showMainWindow()
             response = showMessageDialog(
                 "There are still open fonts, are you sure you want to quit?",
-                "Quitting Fontra Pak will cause open browser tabs to stop working.",
+                "Quitting Fontra Pak will close its font windows, and will cause "
+                "open browser tabs to stop working.",
                 buttons=QMessageBox.StandardButton.Close
                 | QMessageBox.StandardButton.Cancel,
                 defaultButton=QMessageBox.StandardButton.Cancel,
@@ -698,6 +718,14 @@ class PreferencesWindow(QWidget):
         formLayout.addRow("Plugins folder:", pluginsFolderLayout)
         formLayout.addRow("", self.restartNote)
 
+        if fontWindowManager is not None:
+            openInBrowserCheckBox = QCheckBox("Open fonts in the default web browser")
+            openInBrowserCheckBox.setChecked(shouldOpenFontsInBrowser())
+            openInBrowserCheckBox.toggled.connect(
+                lambda s: applicationSettings.setValue("openFontsInBrowser", s)
+            )
+            formLayout.addRow("", openInBrowserCheckBox)
+
         windowWidth = applicationSettings.value("prefs-width", 600, type=int)
         windowHeight = self.sizeHint().height()
         self.resize(windowWidth, windowHeight)
@@ -853,7 +881,7 @@ def openFile(path, port):
 
     urlParams = urlencode(params, safe="/", quote_via=quote)
     urlFragment = dumpURLFragment({"text": sampleText}) if sampleText else ""
-    openURL(f"http://localhost:{port}/{view}.html?{urlParams}{urlFragment}")
+    openFontURL(f"http://localhost:{port}/{view}.html?{urlParams}{urlFragment}")
 
 
 def showMessageDialog(
@@ -1074,7 +1102,21 @@ class SingleInstanceServer(QObject):
             self.mainWindow.showMainWindow()
 
 
+def importFontWindowManager():
+    # Qt WebEngine is optional: without it, fonts open in the web browser.
+    # This is not imported at the top of the file, because the server process and
+    # the export processes don't need it.
+    try:
+        from fontwindow import FontWindowManager
+    except ImportError as e:
+        print("Qt WebEngine is not available, using the web browser:", e)
+        return None
+    return FontWindowManager
+
+
 def main():
+    global fontWindowManager
+
     os.environ["SSL_CERT_FILE"] = certifi.where()
 
     # macOS already hands files to the running instance itself
@@ -1092,7 +1134,11 @@ def main():
     queue = multiprocessing.Queue()
     parentWatchRead, parentWatchWrite = multiprocessing.Pipe(duplex=False)
     host = "localhost"
-    port = findFreeTCPPort(host=host)
+    FontWindowManager = importFontWindowManager()
+    if FontWindowManager is None or shouldOpenFontsInBrowser():
+        port = findFreeTCPPort(host=host)
+    else:
+        port = findFreeTCPPort(fontWindowStartPort, host=host)
     serverProcess = multiprocessing.Process(
         target=runFontraServer,
         args=(
@@ -1128,6 +1174,11 @@ def main():
             serverProcess.join()
 
     app.aboutToQuit.connect(cleanup)
+
+    if FontWindowManager is not None:
+        fontWindowManager = FontWindowManager(
+            f"http://{host}:{port}/", applicationSettings, openURL
+        )
 
     mainWindow = FontraMainWidget(port, parentWatchWrite)
     app.fileOpenedSignal.connect(lambda path: mainWindow.openFiles([path]))

@@ -1,0 +1,76 @@
+"""Drive the real application: launcher, server process, and font windows.
+
+The scenario runs in a process of its own, because a QApplication can only be
+created once, and needs to be created after importing Qt WebEngine. It doesn't
+touch the settings, the clipboard or the screen of the user.
+"""
+
+import json
+import os
+import pathlib
+import shutil
+import subprocess
+import sys
+
+import pytest
+
+pytest.importorskip("PyQt6.QtWebEngineWidgets")
+
+pakRoot = pathlib.Path(__file__).resolve().parent.parent
+testFont = pathlib.Path(
+    os.environ.get("FONTRA_TEST_FONT")
+    or pakRoot.parent / "test-common" / "fonts" / "MutatorSans.fontra"
+).resolve()
+
+if not testFont.exists():
+    pytest.skip("the Fontra test fonts are not available", allow_module_level=True)
+
+
+@pytest.fixture(scope="module")
+def results(tmp_path_factory):
+    tmpPath = tmp_path_factory.mktemp("fontwindow")
+    fontPath = tmpPath / "Test.fontra"
+    shutil.copytree(testFont, fontPath)
+    resultPath = tmpPath / "result.json"
+    process = subprocess.run(
+        [
+            sys.executable,
+            pathlib.Path(__file__).parent / "fontwindow_scenario.py",
+            fontPath,
+            resultPath,
+        ],
+        env=os.environ
+        | {
+            "QT_QPA_PLATFORM": "offscreen",
+            "QTWEBENGINE_CHROMIUM_FLAGS": "--disable-gpu",
+        },
+        capture_output=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=120,
+    )
+    print(process.stdout)
+    print(process.stderr)
+    assert resultPath.exists(), "the scenario didn't finish"
+    return json.loads(resultPath.read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize(
+    "check",
+    [
+        "opens the font overview",
+        "shows the font name in the title",
+        "opens a glyph in a second window",
+        "handles keyboard input",
+        "saves an edit to disk",
+        "copies and pastes",
+        "reuses named windows",
+        "opens a proof window",
+        "opens websites in the browser",
+        "remembers client settings",
+        "closes a window",
+        "server knows the font was closed",
+    ],
+)
+def test_fontwindow(results, check):
+    assert results.get(check) is True, results
