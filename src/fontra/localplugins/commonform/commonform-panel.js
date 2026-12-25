@@ -6,6 +6,7 @@
 // one glyph to the next — the bowl of b/d/p/q, the arm of R and k. A typeface
 // built from common forms is a typeface whose parts agree with each other.
 //
+import { controlStyles } from "../_shared/controls.js";
 import {
   DEFAULT_SIGNATURE_COUNT,
   DEFAULT_TOLERANCE_FACTOR,
@@ -48,8 +49,9 @@ export default class CommonformPanel extends Panel {
   inlineSVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="currentColor"><path d="M71.59,61.47a8,8,0,0,0-15.18,0l-40,120A8,8,0,0,0,24,192h80a8,8,0,0,0,7.59-10.53ZM35.1,176,64,89.3,92.9,176ZM208,76a52,52,0,1,0-52,52A52.06,52.06,0,0,0,208,76Zm-88,0a36,36,0,1,1,36,36A36,36,0,0,1,120,76Zm104,68H136a8,8,0,0,0-8,8v56a8,8,0,0,0,8,8h88a8,8,0,0,0,8-8V152A8,8,0,0,0,224,144Zm-8,56H144V160h72Z"/></svg>`;
 
   static styles = `
-    #cf-panel { padding: 12px; display: flex; flex-direction: column; gap: 12px; font-size: 12px; }
-    .cf-section { display: flex; flex-direction: column; gap: 6px; }
+    ${controlStyles}
+    #cf-panel { padding: 4px 12px 12px; display: flex; flex-direction: column; gap: 10px; font-size: 12px; }
+    .cf-section { display: flex; flex-direction: column; gap: 5px; }
     .cf-section-title {
       font-size: 11px; font-weight: 500; text-transform: uppercase;
       letter-spacing: .05em; color: var(--ui-element-foreground-color);
@@ -75,7 +77,7 @@ export default class CommonformPanel extends Panel {
     .cf-table td { padding: 2px 4px; text-align: right; font-variant-numeric: tabular-nums; }
     .cf-table tr.cf-bad td { color: var(--fontra-red, #E24B4A); }
     .cf-table tr.cf-near td { color: #B8860B; }
-    .cf-glyph-button { background: none; border: none; padding: 0; font: inherit; color: #185FA5;
+    .cf-glyph-button { height: auto; background: none; border: none; padding: 0; font: inherit; color: #185FA5;
       cursor: pointer; text-decoration: underline; }
     .cf-tier { font-size: 10px; letter-spacing: .03em; text-transform: uppercase; opacity: .7; }
     .cf-number { width: 64px; }

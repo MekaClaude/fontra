@@ -3,8 +3,8 @@ import { translate } from "@fontra/core/localization.js";
 import { clamp, hyphenatedToLabel } from "@fontra/core/utils.ts";
 import { isStudioEnabled } from "./studio.js";
 
-export const MIN_SIDEBAR_WIDTH = 200;
-export const MAX_SIDEBAR_WIDTH = 500;
+export const MIN_SIDEBAR_WIDTH = 240;
+export const MAX_SIDEBAR_WIDTH = 720;
 
 export class Sidebar {
   constructor(identifier) {
@@ -157,6 +157,14 @@ export class Sidebar {
     );
   }
 
+  // Go back to the width from the style sheet
+  resetWidth() {
+    localStorage.removeItem(`fontra-sidebar-width-${this.identifier}`);
+    document.documentElement.style.removeProperty(
+      `--sidebar-content-width-${this.identifier}`
+    );
+  }
+
   getStoredWidth() {
     const sidebarWidth = localStorage.getItem(
       `fontra-sidebar-width-${this.identifier}`
@@ -199,6 +207,7 @@ export class Sidebar {
     };
     const onPointerUp = () => {
       this.applyWidth(width, true);
+      width = undefined; // A click without a move must not bring an old width back
       sidebarResizing.classList.add("animating");
       sidebarResizing = undefined;
       initialWidth = undefined;

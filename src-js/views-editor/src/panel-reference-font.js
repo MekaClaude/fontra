@@ -702,7 +702,7 @@ export default class ReferenceFontPanel extends Panel {
               "panel-section panel-section--flex panel-section--noscroll reference-font-section",
           },
           [
-            div({ class: "title" }, [translate("sidebar.reference-font")]),
+            div({ class: "title panel-title" }, [translate("sidebar.reference-font")]),
             div({}, [translate("sidebar.reference-font.info")]),
             this.filesUIList,
             addRemoveButtons,

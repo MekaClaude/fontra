@@ -20,6 +20,13 @@ import { UIList } from "@fontra/web-components/ui-list.js";
 import Panel from "./panel.js";
 import { equalGlyphSelection } from "./scene-controller.js";
 
+// Lets the width of a column depend on the width of the list, with the unit cqw
+const LIST_CONTAINER_STYLE = `
+  :host {
+    container-type: inline-size;
+  }
+`;
+
 export default class CharactersGlyphsPanel extends Panel {
   identifier = "characters-glyphs";
   inlineSVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="currentColor"><path d="M222.16,153.26a8,8,0,0,1-1,11.25c-17.36,14.38-32.86,19.49-47,19.49-18.58,0-34.82-8.81-49.93-17-25.35-13.75-47.24-25.63-79.07.74a8,8,0,1,1-10.22-12.3c40.17-33.27,70.32-16.92,96.93-2.48,25.35,13.75,47.24,25.62,79.07-.75A8,8,0,0,1,222.16,153.26Zm-177-49.46c31.83-26.37,53.72-14.5,79.07-.75,15.11,8.2,31.35,17,49.93,17,14.14,0,29.64-5.11,47-19.49a8,8,0,1,0-10.22-12.3c-31.83,26.37-53.72,14.49-79.07.74-26.61-14.43-56.76-30.79-96.93,2.48A8,8,0,0,0,45.11,103.8Z"/></svg>`;
@@ -83,7 +90,7 @@ export default class CharactersGlyphsPanel extends Panel {
       {
         key: "codePoint",
         title: translate("sidebar.selection-info.unicode"),
-        width: "5em",
+        width: "4.4em",
         get: (item) =>
           item.codePoint
             ? makeUPlusStringFromCodePoint(item.codePoint)
@@ -92,8 +99,8 @@ export default class CharactersGlyphsPanel extends Panel {
       {
         key: "unicodeName",
         title: translate("sidebar.characters-glyphs.unicode-name"),
-        width: 170,
-        minWidth: 80,
+        width: "clamp(70px, 100cqw - 14.6em, 320px)", // What the other columns leave
+        minWidth: 70,
         get: (item) =>
           item.codePoint
             ? getGlyphInfoFromCodePoint(item.codePoint)?.description?.toLowerCase()
@@ -102,17 +109,18 @@ export default class CharactersGlyphsPanel extends Panel {
       {
         key: "script",
         title: translate("sidebar.text-entry.script"),
-        width: "4em",
+        width: "3em",
         get: (item) =>
           item.codePoint ? getGlyphInfoFromCodePoint(item.codePoint)?.script : "",
       },
       {
         key: "index",
         title: translate("sidebar.characters-glyphs.index"),
-        width: "3em",
+        width: "2.6em",
       },
     ];
     this.characterList = new UIList();
+    this.characterList.appendStyle(LIST_CONTAINER_STYLE);
     this.characterList.columnDescriptions = characterListColumnDescriptions;
     this.characterList.showHeader = true;
     this.characterList.minHeight = "5em";
@@ -170,6 +178,7 @@ export default class CharactersGlyphsPanel extends Panel {
     });
 
     this.glyphList = new UIList();
+    this.glyphList.appendStyle(LIST_CONTAINER_STYLE);
     this.glyphList.columnDescriptions = this._getGlyphListColumnDescriptions();
     this.glyphList.showHeader = true;
     this.glyphList.minHeight = "5em";
@@ -186,6 +195,7 @@ export default class CharactersGlyphsPanel extends Panel {
     );
 
     this.shapingDebuggerList = new UIList();
+    this.shapingDebuggerList.appendStyle(LIST_CONTAINER_STYLE);
     this.shapingDebuggerList.minHeight = "5em";
     this.shapingDebuggerList.settingsStorageKey = "chars-glyphs-shaping-debugger-list";
     this.shapingDebuggerList.addEventListener("listSelectionChanged", (event) =>
@@ -199,7 +209,7 @@ export default class CharactersGlyphsPanel extends Panel {
       {
         key: "formattedMessage",
         title: "Message",
-        width: 250,
+        width: "clamp(150px, 100cqw - 9em, 400px)",
         minWidth: 100,
       },
       {
@@ -346,7 +356,7 @@ export default class CharactersGlyphsPanel extends Panel {
       {
         key: "glyphName",
         title: translate("action-topics.menu.glyph"),
-        width: 100,
+        width: "clamp(50px, 100cqw - 17em, 200px)",
         minWidth: 50,
       },
       {

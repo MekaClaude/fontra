@@ -60,6 +60,13 @@ import Panel from "./panel.js";
 const FONTRA_STATUS_KEY = "fontra.development.status";
 const FONTRA_STATUS_DEFINITIONS_KEY = "fontra.sourceStatusFieldDefinitions";
 
+// Lets the width of a column depend on the width of the list, with the unit cqw
+const LIST_CONTAINER_STYLE = `
+  :host {
+    container-type: inline-size;
+  }
+`;
+
 const LIST_HEADER_ANIMATION_STYLE = `
 .clickable-icon-header {
   transition: 150ms;
@@ -340,6 +347,7 @@ export default class DesignspaceNavigationPanel extends Panel {
 
     this.sourcesList = this.accordion.querySelector("#sources-list");
     this.sourcesList.appendStyle(LIST_HEADER_ANIMATION_STYLE);
+    this.sourcesList.appendStyle(LIST_CONTAINER_STYLE);
     this.sourcesList.appendStyle(`
       .bold {
         font-weight: bold;
@@ -424,9 +432,10 @@ export default class DesignspaceNavigationPanel extends Panel {
 
     this.sourceLayersList = this.accordion.querySelector("#layers-list");
     this.sourceLayersList.appendStyle(LIST_HEADER_ANIMATION_STYLE);
+    this.sourceLayersList.appendStyle(LIST_CONTAINER_STYLE);
     this.sourceLayersList.showHeader = true;
     this.sourceLayersList.columnDescriptions = [
-      { title: "layer name", key: "shortName", width: "15em" },
+      { title: "layer name", key: "shortName", width: "clamp(8em, 100cqw - 5em, 24em)" },
       {
         title: makeClickableIconHeader("/tabler-icons/eye.svg", (event) => {
           const addLayers = !this.sourceLayersList.items.some((item) => item.visible);
@@ -545,7 +554,7 @@ export default class DesignspaceNavigationPanel extends Panel {
       {
         key: "formattedName",
         title: translate("sidebar.designspace-navigation.glyph-sources.name"),
-        width: "12em",
+        width: "clamp(7em, 100cqw - 9em, 24em)",
       },
       {
         title: makeClickableIconHeader("/tabler-icons/eye.svg", (event) =>

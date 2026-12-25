@@ -1,3 +1,4 @@
+import { controlStyles } from "../_shared/controls.js";
 import { el } from "../_shared/dom.js";
 import { isPanelShown, Panel } from "../_shared/panel.js";
 import { openGlyph, visitGlyphs } from "../_shared/scene.js";
@@ -70,8 +71,9 @@ export default class TriangleGuardianPanel extends Panel {
   inlineSVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="currentColor"><path d="M236.8,188.09,149.35,36.22a24.76,24.76,0,0,0-42.7,0L19.2,188.09a23.51,23.51,0,0,0,0,23.72A24.34,24.34,0,0,0,40.55,224h174.9a24.34,24.34,0,0,0,21.33-12.19A23.51,23.51,0,0,0,236.8,188.09ZM222.93,203.8a8.5,8.5,0,0,1-7.48,4.2H40.55a8.5,8.5,0,0,1-7.48-4.2,7.59,7.59,0,0,1,0-7.72L120.52,44.21a8.75,8.75,0,0,1,15,0l87.45,151.87A7.59,7.59,0,0,1,222.93,203.8Z"/></svg>`;
 
   static styles = `
-    #tg-panel { padding: 12px; display: flex; flex-direction: column; gap: 12px; }
-    .tg-section { display: flex; flex-direction: column; gap: 6px; }
+    ${controlStyles}
+    #tg-panel { padding: 4px 12px 12px; display: flex; flex-direction: column; gap: 8px; }
+    .tg-section { display: flex; flex-direction: column; gap: 4px; }
     .tg-section-title {
       font-size: 11px; font-weight: 500; text-transform: uppercase;
       letter-spacing: .05em; color: var(--ui-element-foreground-color);
@@ -79,10 +81,12 @@ export default class TriangleGuardianPanel extends Panel {
       border-bottom: 0.5px solid var(--ui-element-background-color);
     }
     .tg-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .tg-row > input[type="range"] { flex: 1; min-width: 0; margin: 0; }
+    .tg-row > input[type="checkbox"] { flex: none; margin: 1px 0; }
     .tg-label { font-size: 12px; color: var(--ui-element-foreground-color); }
-    .tg-violation-list { min-height: 80px; max-height: 320px; overflow: auto; }
+    .tg-violation-list { min-height: 1.5em; max-height: 320px; overflow: auto; }
     .tg-item {
-      display: flex; gap: 8px; width: 100%; text-align: left; padding: 3px 4px;
+      display: flex; gap: 8px; width: 100%; text-align: left; height: auto; padding: 3px 4px;
       background: none; border: none; border-radius: 4px; cursor: pointer;
       font: inherit; font-size: 12px; color: var(--ui-element-foreground-color);
     }
@@ -92,7 +96,7 @@ export default class TriangleGuardianPanel extends Panel {
     .tg-info { opacity: .7; }
     .tg-actions { display: flex; gap: 6px; flex-wrap: wrap; }
     .tg-hint { font-size: 11px; opacity: .6; line-height: 1.4; }
-    .tg-empty { font-size: 11px; opacity: .5; padding: 8px 0; text-align: center; }
+    .tg-empty { font-size: 11px; opacity: .5; padding: 2px 0; }
   `;
 
   getContentElement() {

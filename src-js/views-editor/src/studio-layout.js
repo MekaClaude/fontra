@@ -169,6 +169,26 @@ function normalizeFloating(value) {
 export const isFloating = (layout, identifier) =>
   Object.hasOwn(layout.floating, identifier);
 
+// The width at which nothing in a panel is cut off or needs to be scrolled
+// sideways. A docked panel can be narrower.
+const COMFORTABLE_WIDTHS = {
+  "cadence-spacer-panel-plugin": 340,
+  "characters-glyphs": 460,
+  "designspace-navigation": 340,
+  "glyph-search": 340,
+  "kerning-manager": 420,
+  "opentype-course": 480,
+  "related-glyphs": 340,
+  "settings": 340,
+  "sketch-to-release": 480,
+  "type-design-course": 420,
+  "variable-components": 480,
+};
+
+export function getComfortableWidth(identifier) {
+  return COMFORTABLE_WIDTHS[identifier] ?? 300;
+}
+
 // Take a panel out of its stack, or move it when it floats already
 export function floatPanel(layout, identifier, rect) {
   return {

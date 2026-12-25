@@ -866,7 +866,7 @@ export default class TextEntryPanel extends Panel {
 
       #shaping-options-contents {
         display: grid;
-        grid-template-columns: min-content auto;
+        grid-template-columns: min-content minmax(0, 1fr);
         align-items: center;
         gap: 0.5em;
       }

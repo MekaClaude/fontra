@@ -17,6 +17,7 @@ import {
   explodePanels,
   findPanel,
   floatPanel,
+  getComfortableWidth,
   getToolsPlaceAtPoint,
   hidePanel,
   isFloating,
@@ -78,6 +79,11 @@ export class Studio {
       document.querySelector(`.sidebar-container.${side}`).append(this.stacks[side]);
       this.rails[side] = document.querySelector(`.tab-overlay-container.${side}`);
       this.rails[side].append(this.makeArrangeButton());
+      const gutter = document.querySelector(
+        `.sidebar-container.${side} .sidebar-resize-gutter`
+      );
+      gutter.title = translate("studio.resize-side");
+      gutter.addEventListener("dblclick", () => this.toggleSideWidth(side));
     }
     this.parking = html.div({ hidden: true });
     document.querySelector(".editor-container").append(this.parking);
@@ -310,7 +316,7 @@ export class Studio {
 
     const header = html.div({ class: "studio-panel-header" }, [
       tab.firstElementChild.cloneNode(true),
-      html.span({ class: "studio-panel-title" }, [title]),
+      html.span({ class: "studio-panel-title", title }, [title]),
       html.button(
         {
           type: "button",
@@ -349,8 +355,29 @@ export class Studio {
     }
 
     this.panels.set(identifier, { tab, section, panel, title, side, isOpen: false });
+    // Some plug-ins give their tab a proper title only after adding their panel
+    new MutationObserver(() => this.updatePanelTitle(identifier)).observe(tab, {
+      attributeFilter: ["title"],
+    });
     this.makeFloatable(section, identifier);
     this.setLayout(this.layout);
+  }
+
+  updatePanelTitle(identifier) {
+    const item = this.panels.get(identifier);
+    const { title } = item.tab;
+    if (!title || title === item.title) {
+      return;
+    }
+    item.title = title;
+    item.section.setAttribute("aria-label", title);
+    const [titleElement, optionsButton, closeButton] = item.section.querySelectorAll(
+      ".studio-panel-header > :is(.studio-panel-title, button)"
+    );
+    titleElement.textContent = titleElement.title = title;
+    optionsButton.setAttribute("aria-label", translate("studio.panel-options", title));
+    closeButton.setAttribute("aria-label", translate("studio.close-panel", title));
+    this.panelList.update();
   }
 
   // The panels of a side that exist, in order
@@ -586,9 +613,34 @@ export class Studio {
     };
   }
 
+  // A docked panel has to do with the width of its side. Once it is taken out, it
+  // gets the width that its content asks for.
   getPanelWidth(identifier) {
     const { section } = this.panels.get(identifier);
-    return section.offsetWidth || 300;
+    const width = section.offsetWidth;
+    return isFloating(this.layout, identifier) && width
+      ? width
+      : Math.max(width, getComfortableWidth(identifier));
+  }
+
+  // Double-click on the edge of a side: make it wide enough for the panels that are
+  // open there, or go back to the normal width when it is that wide already.
+  toggleSideWidth(side) {
+    const sidebar = this.editorController.sidebars.find((s) => s.identifier === side);
+    const isOpenOnSide = (identifier) =>
+      this.isOpen(identifier) && !isFloating(this.layout, identifier);
+    const wanted = Math.max(
+      ...this.getPanelsOnSide(side).filter(isOpenOnSide).map(getComfortableWidth)
+    );
+    const available = document.querySelector(".main-container").offsetWidth;
+    const current = this.stacks[side].offsetWidth;
+    // Leave at least half of the canvas
+    const width = Math.round(Math.min(wanted, current + available / 2));
+    if (width > current + 4) {
+      sidebar.applyWidth(width, true);
+    } else {
+      sidebar.resetWidth();
+    }
   }
 
   // Panels that show a list fill the height they get, so they need one

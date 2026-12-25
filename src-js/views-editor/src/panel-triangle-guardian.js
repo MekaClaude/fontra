@@ -21,8 +21,8 @@ export default class TriangleGuardianPanel extends Panel {
   iconPath = "/phosphor-icons/triangle.svg";
 
   static styles = `
-    #tg-panel { padding: 12px; display: flex; flex-direction: column; gap: 12px; }
-    .tg-section { display: flex; flex-direction: column; gap: 6px; }
+    #tg-panel { padding: 4px 12px 12px; display: flex; flex-direction: column; gap: 8px; }
+    .tg-section { display: flex; flex-direction: column; gap: 4px; }
     .tg-section-title {
       font-size: 11px; font-weight: 500; text-transform: uppercase;
       letter-spacing: .05em; color: var(--ui-element-foreground-color);
@@ -30,9 +30,11 @@ export default class TriangleGuardianPanel extends Panel {
       border-bottom: 0.5px solid var(--ui-element-background-color);
     }
     .tg-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .tg-row > input[type="range"] { flex: 1; min-width: 0; margin: 0; }
+    .tg-row > input[type="checkbox"] { flex: none; margin: 1px 0; }
     .tg-label { font-size: 12px; color: var(--ui-element-foreground-color); }
-    .tg-violation-list { min-height: 80px; }
-    .tg-empty { font-size: 11px; opacity: .5; padding: 8px 0; text-align: center; }
+    .tg-violation-list { min-height: 1.5em; }
+    .tg-empty { font-size: 11px; opacity: .5; padding: 2px 0; }
     .tg-violation-item {
       display: flex; align-items: center; gap: 4px; padding: 3px 0;
       cursor: pointer; font-size: 11px;
@@ -127,11 +129,10 @@ export default class TriangleGuardianPanel extends Panel {
   }
 
   _buildEnableSection() {
-    const title = div({ class: "tg-section-title" }, "Activation");
     this._enableBtn = input({
       type: "button",
       value: this._controller.model.enabled ? "ON" : "OFF",
-      style: `width: 100%; padding: 6px 0; font-size: 13px; font-weight: 600; cursor: pointer;
+      style: `width: 100%; padding: 3px 0; font-size: 12px; font-weight: 600; cursor: pointer;
         border: 1px solid var(--ui-element-background-color); border-radius: 4px;
         background: ${this._controller.model.enabled
           ? "var(--fontra-green, #1D9E75)"
@@ -141,7 +142,7 @@ export default class TriangleGuardianPanel extends Panel {
     this._enableBtn.addEventListener("click", () => {
       this._controller.setItem("enabled", !this._controller.model.enabled, { senderID: "panel" });
     });
-    return div({ class: "tg-section" }, [title, this._enableBtn]);
+    return div({ class: "tg-section" }, [this._enableBtn]);
   }
 
   _updateEnableButton() {

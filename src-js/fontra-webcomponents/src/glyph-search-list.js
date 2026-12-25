@@ -57,7 +57,7 @@ export class GlyphSearchList extends SimpleElement {
       {
         key: "glyphName",
         title: "glyph name",
-        width: "10em",
+        width: "clamp(6em, 100cqw - 11em, 16em)",
         isIdentifierKey: true,
         get: (item) => item.glyphName,
         cellFactory: (item, description) => this._cellFactory(item, description),
@@ -71,6 +71,9 @@ export class GlyphSearchList extends SimpleElement {
     ];
     const glyphNamesList = new UIList();
     glyphNamesList.appendStyle(`
+      :host {
+        container-type: inline-size;
+      }
       .dimmed {
         color: #999;
       }

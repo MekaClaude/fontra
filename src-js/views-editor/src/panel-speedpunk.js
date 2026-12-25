@@ -10,31 +10,23 @@ export default class SpeedPunkPanel extends Panel {
   inlineSVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="currentColor"><path d="M128,24A104,104,0,1,0,232,128,104.11,104.11,0,0,0,128,24Zm0,192a88,88,0,1,1,88-88A88.1,88.1,0,0,1,128,216Zm16-120a8,8,0,0,1,0,16H112a8,8,0,0,1,0-16Zm0,48H112a8,8,0,0,1,0-16h32A8,8,0,0,1,144,144Z"/></svg>`;
 
   static styles = `
-    .sp-section { margin: 8px 0; padding: 0 4px; }
-    .sp-title {
-      font-size: 11px; font-weight: 500; text-transform: uppercase;
-      letter-spacing: .05em; color: var(--ui-element-foreground-color);
-      opacity: .55; padding-bottom: 2px;
-      border-bottom: 0.5px solid var(--ui-element-background-color);
-      margin-bottom: 6px;
-    }
-    .sp-row { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
-    .sp-label { flex: 0 0 110px; font-size: 11px; color: var(--ui-element-foreground-color); }
-    .sp-slider { flex: 1; }
-    .sp-value { width: 30px; text-align: right; font-size: 11px; }
+    .sp-section { margin: 0 0 8px; padding: 0 1em; }
+    .sp-row { display: flex; align-items: center; gap: 8px; margin: 2px 0; }
+    .sp-label { flex: 0 1 85px; min-width: 60px; color: var(--ui-element-foreground-color); }
+    .sp-slider { flex: 1; min-width: 0; margin: 0; }
+    .sp-value { flex: none; width: 26px; text-align: right; }
     .sp-btn {
-      width: 100%; padding: 6px 0; font-size: 13px; font-weight: 600;
+      width: 100%; padding: 3px 0; font-size: 12px; font-weight: 600;
       cursor: pointer; border: 1px solid var(--ui-element-background-color);
       border-radius: 4px; color: white;
     }
     .sp-btn-on { background: var(--fontra-green, #1D9E75); }
     .sp-btn-off { background: var(--fontra-red, #E24B4A); }
     .sp-legend {
-      margin: 8px 0; padding: 8px; border-radius: 6px;
-      background: var(--ui-element-background-color);
+      margin: 0;
     }
     .sp-gradient {
-      width: 100%; height: 16px; border-radius: 4px;
+      width: 100%; height: 10px; border-radius: 4px;
       background: linear-gradient(to right, hsl(280, 90%, 60%), hsl(210, 90%, 60%), hsl(140, 90%, 60%), hsl(70, 90%, 60%), hsl(0, 90%, 60%));
     }
     .sp-legend-labels { display: flex; justify-content: space-between; font-size: 10px; margin-top: 2px; color: var(--ui-element-foreground-color); opacity: .6; }
@@ -101,7 +93,6 @@ export default class SpeedPunkPanel extends Panel {
   }
 
   _buildEnableSection() {
-    const title = div({ class: "sp-title" }, "Activation");
     this._enableBtn = input({
       type: "button",
       class: `sp-btn ${this.controller.model.enabled ? "sp-btn-on" : "sp-btn-off"}`,
@@ -110,7 +101,7 @@ export default class SpeedPunkPanel extends Panel {
     this._enableBtn.addEventListener("click", () => {
       this.controller.model.enabled = !this.controller.model.enabled;
     });
-    return div({ class: "sp-section" }, [title, this._enableBtn]);
+    return div({ class: "sp-section" }, [this._enableBtn]);
   }
 
   _updateEnableBtn() {
@@ -121,8 +112,6 @@ export default class SpeedPunkPanel extends Panel {
   }
 
   _buildControlsSection() {
-    const title = div({ class: "sp-title" }, "Controls");
-
     const controls = [
       { key: "combLengthScale", label: "Comb length", min: 0.1, max: 5.0, step: 0.1 },
       { key: "combDensity", label: "Comb density", min: 5, max: 50, step: 1 },
@@ -154,13 +143,11 @@ export default class SpeedPunkPanel extends Panel {
       ]);
     });
 
-    return div({ class: "sp-section" }, [title, ...rows]);
+    return div({ class: "sp-section" }, rows);
   }
 
   _buildLegendSection() {
-    const title = div({ class: "sp-title" }, "Legend");
     return div({ class: "sp-section" }, [
-      title,
       div({ class: "sp-legend" }, [
         div({ class: "sp-gradient" }),
         div({ class: "sp-legend-labels" }, [

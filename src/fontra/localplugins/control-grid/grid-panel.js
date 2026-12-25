@@ -6,6 +6,7 @@
 // here, and the DOM helpers come from the shared _shared/dom.js module,
 // mirroring the sketch-layer plugin.
 
+import { controlStyles } from "../_shared/controls.js";
 import { el } from "../_shared/dom.js";
 import {
   applyPreset,
@@ -70,29 +71,21 @@ export default class ControlGridPanel extends Panel {
   inlineSVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round"><path d="M24 24h208v208H24zM24 96h208M24 160h208M96 24v208M160 24v208"/></svg>`;
 
   static styles = `
-    #control-grid-panel { padding: 12px; display: flex; flex-direction: column; gap: 12px; }
-    .cg-section { display: flex; flex-direction: column; gap: 6px; }
+    ${controlStyles}
+    #control-grid-panel { padding: 4px 12px 12px; display: flex; flex-direction: column; gap: 10px; }
+    .cg-section { display: flex; flex-direction: column; gap: 4px; }
+    /* Short settings sit side by side */
+    .cg-pairs { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 4px 14px; }
     .cg-section-title {
       font-size: 11px; font-weight: 500; text-transform: uppercase;
       letter-spacing: .05em; color: var(--ui-element-foreground-color);
       opacity: .55; padding-bottom: 2px;
       border-bottom: 0.5px solid var(--ui-element-background-color);
     }
-    .cg-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-    .cg-label { font-size: 12px; color: var(--ui-element-foreground-color); }
+    .cg-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+    .cg-label { white-space: nowrap; font-size: 12px; color: var(--ui-element-foreground-color); }
     .cg-hint { font-size: 11px; opacity: .55; line-height: 1.5; }
     .cg-status { font-size: 11px; opacity: .6; }
-    .cg-button {
-      background-color: var(--ui-element-background-color);
-      color: var(--ui-element-foreground-color);
-      border: 1px solid var(--border-color, #8888);
-      border-radius: 6px;
-      padding: 3px 10px;
-      font-size: 12px;
-      cursor: pointer;
-      font-family: inherit;
-    }
-    .cg-button:hover { border-color: var(--ui-element-foreground-color); }
     .cg-color {
       width: 44px;
       height: 22px;
@@ -103,16 +96,7 @@ export default class ControlGridPanel extends Panel {
       cursor: pointer;
     }
     .cg-select { flex: 1; min-width: 0; font: inherit; font-size: 12px; }
-    .cg-number {
-      width: 72px;
-      background-color: var(--ui-element-background-color);
-      color: var(--ui-element-foreground-color);
-      border: 1px solid var(--border-color, #8888);
-      border-radius: 4px;
-      padding: 2px 6px;
-      font-family: inherit;
-      font-size: 12px;
-    }
+    input.cg-number { width: 44px; padding-right: 2px; }
   `;
 
   getContentElement() {
@@ -170,26 +154,26 @@ export default class ControlGridPanel extends Panel {
 
     return div({ id: "control-grid-panel" }, [
       this._buildPresetSection(),
-      this._section("Grid", [
+      this._pairs("Grid", [
         this._row("Columns", this._checkbox("showColumns")),
         this._row("Column lines", this._numberInput("columnLines", { min: 2 })),
         this._row("Rows", this._checkbox("showRows")),
         this._row("Row lines", this._numberInput("rowLines", { min: 2 })),
-        this._row("Major line every", this._numberInput("majorEvery", { min: 0 })),
+        this._row("Major every", this._numberInput("majorEvery", { min: 0 })),
         this._row("Letter box", letterBoxCheckbox),
         this._row("Padding", this._numberInput("padding", { min: 0 })),
         this._row("Snap to metrics", this._checkbox("snap")),
-        this._row("Snap points to the grid", this._checkbox("snapPoints")),
+        this._row("Snap points", this._checkbox("snapPoints")),
         ...this._spacingRows,
       ]),
-      this._section("Colors", [
+      this._pairs("Colors", [
         this._row("Grid box", this._colorInput("boxColor")),
         this._row("Columns", this._colorInput("columnColor")),
         this._row("Rows", this._colorInput("rowColor")),
         this._row("Major lines", this._colorInput("majorColor")),
         this._row("Opacity (%)", this._numberInput("opacity", { min: 5, max: 100 })),
       ]),
-      this._section("Origin offset", [
+      this._pairs("Origin offset", [
         this._row("X", this._numberInput("offsetX", { min: -1000000 })),
         this._row("Y", this._numberInput("offsetY", { min: -1000000 })),
       ]),
@@ -363,6 +347,11 @@ export default class ControlGridPanel extends Panel {
       label({ class: "cg-label" }, labelText),
       control,
     ]);
+  }
+
+  // Two settings to a line when there is room for it
+  _pairs(title, rows) {
+    return this._section(title, [div({ class: "cg-pairs" }, rows)]);
   }
 
   _section(title, children) {

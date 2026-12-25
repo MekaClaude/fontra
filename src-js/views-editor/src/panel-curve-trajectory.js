@@ -48,10 +48,10 @@ export default class CurveTrajectoryPanel extends Panel {
     }
 
     #ct-panel {
-      padding: 12px;
+      padding: 4px 12px 12px;
       display: flex;
       flex-direction: column;
-      gap: 14px;
+      gap: 10px;
       font-size: 12px;
       color: var(--ui-element-foreground-color);
     }
@@ -59,7 +59,7 @@ export default class CurveTrajectoryPanel extends Panel {
     .ct-section {
       display: flex;
       flex-direction: column;
-      gap: 7px;
+      gap: 5px;
     }
 
     .ct-section-title {
@@ -82,7 +82,7 @@ export default class CurveTrajectoryPanel extends Panel {
 
     .ct-toggle {
       width: 100%;
-      padding: 7px 0;
+      padding: 3px 0;
       font-size: 12px;
       font-weight: 600;
       letter-spacing: .04em;
@@ -124,6 +124,13 @@ export default class CurveTrajectoryPanel extends Panel {
       font-weight: 600;
       background: var(--ui-element-background-color);
       box-shadow: 0 1px 3px rgba(0, 0, 0, .18);
+    }
+
+    /* Two to a line when there is room for it */
+    .ct-rows {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+      gap: 4px 18px;
     }
 
     .ct-row {
@@ -330,7 +337,7 @@ export default class CurveTrajectoryPanel extends Panel {
     this._displayRows = {};
     const displaySection = div({ class: "ct-section" }, [
       div({ class: "ct-section-title" }, translate("sidebar.curve-trajectory-panel.display")),
-      ...[
+      div({ class: "ct-rows" }, [
         ["showTrajectory", "trajectory", "t"],
         ["showCircle", "circle", "c"],
         ["showRibbon", "ribbon", "r"],
@@ -339,7 +346,7 @@ export default class CurveTrajectoryPanel extends Panel {
         ["showLabels", "labels", "l"],
       ].map(([key, labelKey, shortcut]) =>
         this._buildCheckbox(key, labelKey, shortcut)
-      ),
+      )),
       this._buildCheckbox(
         "onlySelected",
         "sidebar.curve-trajectory-panel.only-selected",

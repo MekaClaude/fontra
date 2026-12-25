@@ -82,6 +82,8 @@ export default class SelectionInfoPanel extends Panel {
 
   getContentElement() {
     this.infoForm = new Form();
+    // As wide as the longest label, so that none of them is cut off
+    this.infoForm.labelWidth = "max-content";
     return html.div(
       {
         class: "panel",

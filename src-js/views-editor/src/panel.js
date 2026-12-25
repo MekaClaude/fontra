@@ -6,10 +6,14 @@ export default class Panel extends SimpleElement {
       display: flex;
       flex-direction: column;
       height: 100%;
-      gap: 0.5em;
+      gap: var(--panel-gap, 0.5em);
     }
     .panel-section {
-      padding: 1em;
+      padding: var(--panel-section-padding, 1em);
+    }
+    /* Where a panel has a header with its name, there is no need to say it twice */
+    .panel-title {
+      display: var(--panel-title-display, block);
     }
     .panel-section--flex {
       flex: 1;

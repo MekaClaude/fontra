@@ -45,9 +45,9 @@ export default class StrokePanel extends Panel {
   inlineSVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-linecap="round"><path d="M40,56H216" stroke-width="10"/><path d="M40,112H216" stroke-width="24"/><path d="M40,184H216" stroke-width="44"/></svg>`;
 
   static styles = `
-    .stroke-panel { display: flex; flex-direction: column; gap: 1em; }
+    .stroke-panel { display: flex; flex-direction: column; gap: 0.5em; }
     .title { font-weight: bold; }
-    .row { display: grid; grid-template-columns: 4.5em 1fr auto; gap: 0.6em; align-items: center; }
+    .row { display: grid; grid-template-columns: minmax(4em, max-content) minmax(0, 1fr) auto; gap: 0.6em; align-items: center; }
     .row input[type="range"] { width: 100%; min-width: 0; accent-color: var(--fontra-red-color, #f11759); }
     .row input[type="number"] {
       width: 4em; box-sizing: border-box; padding: 0.3em 0.5em; border: none; border-radius: 0.3em;
@@ -58,11 +58,11 @@ export default class StrokePanel extends Panel {
       font: inherit; color: inherit; cursor: pointer; border: none; border-radius: 0.4em;
       padding: 0.4em 0.5em; background-color: var(--text-input-background-color);
     }
-    .choices button { flex: 1; display: grid; place-items: center; }
+    .choices button { flex: 1; min-width: 0; display: grid; place-items: center; padding: 0.15em; }
     button:focus-visible, input:focus-visible { outline: 2px solid var(--fontra-red-color, #f11759); }
     button[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--fontra-red-color, #f11759); }
     button:disabled { opacity: 0.4; cursor: default; }
-    .convert { padding: 0.7em; font-weight: bold; }
+    .convert { padding: 0.45em; font-weight: bold; }
     .hint { opacity: 0.65; font-size: 0.9em; line-height: 1.4; }
   `;
 
@@ -144,7 +144,9 @@ export default class StrokePanel extends Panel {
         { class: "panel-section panel-section--flex panel-section--scrollable" },
         [
           html.div({ class: "stroke-panel" }, [
-            html.div({ class: "title" }, [translate("sidebar.stroke-weight")]),
+            html.div({ class: "title panel-title" }, [
+              translate("sidebar.stroke-weight"),
+            ]),
             html.div({ class: "row" }, [
               html.span({}, [translate("sidebar.stroke-weight.weight")]),
               this.slider,
