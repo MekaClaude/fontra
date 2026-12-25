@@ -1,0 +1,10 @@
+{
+  "name": "Variable Components",
+  "description": "A short course and a workshop about designing with variable components: draw one adjustable stroke, then build a whole word from it. With live strokes to adjust, exercises that are checked, and a look at the parts in your own font.",
+  "identifier": "com.fontra.plugins.variable-components",
+  "version": "1.0.0",
+  "author": "Meka Claude",
+  "license": "MIT",
+  "init": "init.js",
+  "function": "init"
+}
