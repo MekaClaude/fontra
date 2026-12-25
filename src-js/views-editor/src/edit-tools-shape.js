@@ -2,6 +2,7 @@ import * as rectangle from "@fontra/core/rectangle.ts";
 import { commandKeyProperty, range } from "@fontra/core/utils.ts";
 import { VarPackedPath, packContour } from "@fontra/core/var-path.js";
 import { BaseTool, shouldInitiateDrag } from "./edit-tools-base.js";
+import { getSnapping } from "./snapping.js";
 import {
   glyphSelector,
   registerVisualizationLayerDefinition,
@@ -29,6 +30,10 @@ export class ShapeToolRect extends BaseTool {
       return;
     }
     this.setCursor();
+    getSnapping(this.sceneController).snapPoint(
+      this.sceneController.selectedGlyphPoint(event),
+      event
+    );
   }
 
   async handleDrag(eventStream, initialEvent) {
@@ -37,7 +42,11 @@ export class ShapeToolRect extends BaseTool {
       return;
     }
 
-    const initialPoint = this.sceneController.selectedGlyphPoint(initialEvent);
+    const snapping = getSnapping(this.sceneController);
+    const initialPoint = snapping.snapPoint(
+      this.sceneController.selectedGlyphPoint(initialEvent),
+      initialEvent
+    );
 
     if (!(await shouldInitiateDrag(eventStream, initialEvent))) {
       // TODO: open dialog for numeric size input
@@ -48,7 +57,10 @@ export class ShapeToolRect extends BaseTool {
     let eventTemp;
     for await (const event of eventStream) {
       eventTemp = event;
-      const point = this.sceneController.selectedGlyphPoint(event);
+      const point = snapping.snapPoint(
+        this.sceneController.selectedGlyphPoint(event),
+        event
+      );
       if (point.x === undefined) {
         // We can receive non-pointer events like keyboard events: ignore
         continue;
@@ -66,6 +78,7 @@ export class ShapeToolRect extends BaseTool {
       this.canvasController.requestUpdate();
     }
 
+    snapping.clear();
     delete this.sceneModel.shapeToolShapePath;
     delete this.sceneModel.shapeToolShowFill;
     this.canvasController.requestUpdate();
@@ -113,6 +126,7 @@ export class ShapeToolRect extends BaseTool {
 
   deactivate() {
     super.deactivate();
+    getSnapping(this.sceneController).clear();
     this.canvasController.requestUpdate();
   }
 

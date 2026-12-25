@@ -32,11 +32,12 @@ import {
 import { copyBackgroundImage, copyComponent } from "@fontra/core/var-glyph.js";
 import { VarPackedPath } from "@fontra/core/var-path.js";
 import * as vector from "@fontra/core/vector.js";
-import { EditBehaviorFactory } from "./edit-behavior.js";
+import { constrainHorVerDiag, EditBehaviorFactory } from "./edit-behavior.js";
 import { BaseTool, getStepDirection, shouldInitiateDrag } from "./edit-tools-base.js";
 import { handlesEqual } from "./edit-tools-pen.js";
 import { getPinPoint } from "./selection-transformations.js";
 import { equalGlyphSelection } from "./scene-controller.js";
+import { getSnapping } from "./snapping.js";
 import {
   glyphSelector,
   registerVisualizationLayerDefinition,
@@ -393,6 +394,12 @@ export class PointerTool extends BaseTool {
 
       layerInfo[0].isPrimaryLayer = true;
 
+      const snapDrag = getSnapping(sceneController).startDrag({
+        path: layerInfo[0].layerGlyph.path,
+        selection: sceneController.selection,
+        clickedPointIndex: sceneController.sceneModel.initialClickedPointIndex,
+      });
+
       this.sceneController.scrollAdjustBehavior = "pin-glyph-origin";
       let editChange;
 
@@ -412,10 +419,14 @@ export class PointerTool extends BaseTool {
           await sendIncrementalChange(consolidateChanges(rollbackChanges));
         }
         const currentPoint = sceneController.selectedGlyphPoint(event);
-        const delta = {
-          x: currentPoint.x - initialPoint.x,
-          y: currentPoint.y - initialPoint.y,
-        };
+        const delta = snapDrag.snap(
+          {
+            x: currentPoint.x - initialPoint.x,
+            y: currentPoint.y - initialPoint.y,
+          },
+          event,
+          event.shiftKey ? constrainHorVerDiag : undefined
+        );
 
         const deepEditChanges = [];
         for (const layer of layerInfo) {
@@ -431,6 +442,7 @@ export class PointerTool extends BaseTool {
 
         await sendIncrementalChange(editChange, true); // true: "may drop"
       }
+      snapDrag.end();
       let changes = ChangeCollector.fromChanges(
         editChange,
         consolidateChanges(
@@ -556,14 +568,44 @@ export class PointerTool extends BaseTool {
           altPinPointSelectedLayer: altPinPointSelectedLayer,
           selectionWidth: layerBounds.xMax - layerBounds.xMin,
           selectionHeight: layerBounds.yMax - layerBounds.yMin,
+          layerBounds,
         };
+      });
+
+      const [firstLayer] = layerInfo;
+      const snapDrag = getSnapping(sceneController).startResize({
+        path: firstLayer.layerGlyph.path,
+        selection,
+        // The side or corner that is being dragged
+        source: {
+          x: clickedHandle.includes("left")
+            ? firstLayer.layerBounds.xMin
+            : firstLayer.layerBounds.xMax,
+          y: clickedHandle.includes("bottom")
+            ? firstLayer.layerBounds.yMin
+            : firstLayer.layerBounds.yMax,
+        },
+        axes: [
+          ...(clickedHandle.includes("center") ? [] : ["x"]),
+          ...(clickedHandle.includes("middle") ? [] : ["y"]),
+        ],
       });
 
       this.sceneController.scrollAdjustBehavior = "pin-glyph-origin";
       let editChange;
 
       for await (const event of eventStream) {
-        const currentPoint = sceneController.selectedGlyphPoint(event);
+        let currentPoint = sceneController.selectedGlyphPoint(event);
+        if (!rotation && !event.altKey && !event.shiftKey) {
+          currentPoint = vector.addVectors(
+            initialPoint,
+            snapDrag.snap(vector.subVectors(currentPoint, initialPoint), event)
+          );
+        } else {
+          // Rotating, and scaling both axes at once, do not follow the pointer
+          // one to one.
+          getSnapping(sceneController).clear();
+        }
 
         const deepEditChanges = [];
         for (const layer of layerInfo) {
@@ -624,6 +666,7 @@ export class PointerTool extends BaseTool {
         editChange = consolidateChanges(deepEditChanges);
         await sendIncrementalChange(editChange, true); // true: "may drop"
       }
+      snapDrag.end();
 
       let changes = ChangeCollector.fromChanges(
         editChange,

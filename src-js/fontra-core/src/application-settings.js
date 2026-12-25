@@ -10,6 +10,11 @@ export const applicationSettingsController = new ObservableController({
   shapingDebuggerShowIneffectiveItems: false,
   editorLayout: "studio", // studio, classic
   toolsMenuPosition: "top",
+  snapping: true,
+  snapToMetrics: true, // line metrics, overshoot and side bearings
+  snapToPoints: true,
+  snapToGuides: true,
+  shapeCoachHiddenKinds: [], // findings the user does not want to see
   showAllTools: false,
   outputGlyphsShowKerningForAdvance: true,
   arrowKeyNudgeValue: 1,

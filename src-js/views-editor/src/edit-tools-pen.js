@@ -12,6 +12,7 @@ import { VarPackedPath } from "@fontra/core/var-path.js";
 import * as vector from "@fontra/core/vector.js";
 import { constrainHorVerDiag } from "./edit-behavior.js";
 import { BaseTool, shouldInitiateDrag } from "./edit-tools-base.js";
+import { getSnapping } from "./snapping.js";
 
 export class PenTool {
   identifier = "pen-tool";
@@ -34,6 +35,19 @@ export class PenToolCubic extends BaseTool {
     const prevTargetPoint = this.sceneModel.pathConnectTargetPoint;
     const prevDanglingOffCurve = this.sceneModel.pathDanglingOffCurve;
     const prevCanDragOffCurve = this.sceneModel.pathCanDragOffCurve;
+
+    // Show where a new point would land, unless the click does something else.
+    const snapping = getSnapping(this.sceneController);
+    if (
+      insertHandles ||
+      targetPoint?.x !== undefined ||
+      danglingOffCurve ||
+      canDragOffCurve
+    ) {
+      snapping.clear();
+    } else {
+      snapping.snapPoint(this.sceneController.selectedGlyphPoint(event), event);
+    }
 
     if (
       !handlesEqual(insertHandles, prevInsertHandles) ||
@@ -64,6 +78,7 @@ export class PenToolCubic extends BaseTool {
     delete this.sceneModel.pathConnectTargetPoint;
     delete this.sceneModel.pathDanglingOffCurve;
     delete this.sceneModel.pathCanDragOffCurve;
+    getSnapping(this.sceneController).clear();
   }
 
   setCursor() {
@@ -253,6 +268,7 @@ export class PenToolCubic extends BaseTool {
         });
         this.sceneController.selection = primaryBehavior.selection;
       }
+      getSnapping(this.sceneController).clear();
       await sendIncrementalChange(dragChanges.change);
 
       const finalChanges = initialChanges.concat(preDragChanges, dragChanges);
@@ -358,7 +374,13 @@ function getPenToolBehavior(sceneController, initialEvent, path, curveType) {
     }
   }
 
-  const getPointFromEvent = (event) => sceneController.selectedGlyphPoint(event);
+  const snapping = getSnapping(sceneController);
+  const getPointFromEvent = (event, anchorPoint) => {
+    const point = sceneController.selectedGlyphPoint(event);
+    return anchorPoint
+      ? snapping.snapHandle(point, anchorPoint, event)
+      : snapping.snapPoint(point, event);
+  };
 
   return new PenToolBehavior(getPointFromEvent, appendInfo, behaviorFuncs, curveType);
 }
@@ -394,7 +416,7 @@ class PenToolBehavior {
   }
 
   drag(path, event) {
-    const point = this.getPointFromEvent(event);
+    const point = this.getPointFromEvent(event, this.context.anchorPoint);
     this.behaviorFuncs.drag?.(this.context, path, point, event.shiftKey);
   }
 

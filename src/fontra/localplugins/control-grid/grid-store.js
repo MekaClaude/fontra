@@ -19,6 +19,8 @@ export function defaultSettings() {
     // Magnetize grid lines onto the font's metric lines (baseline,
     // x-height, cap height, ascender, descender) when they are close.
     snap: false,
+    // Let points snap to the grid lines while drawing and dragging.
+    snapPoints: false,
     // Canvas mode: the grid covers the whole view, spaced in font units.
     columnSpacing: 100,
     rowSpacing: 100,

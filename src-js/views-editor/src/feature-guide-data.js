@@ -407,6 +407,23 @@ export const FEATURE_GUIDE = [
     related: ["glyph-search-panel"],
   },
   {
+    id: "shape-coach",
+    title: "Shape Coach and snapping",
+    category: "Editor UI",
+    status: "stable",
+    summary: "Shows which lines, curves and handles can be better, and explains how.",
+    howToUse: [
+      "Open the Shape Coach tab in the right sidebar and edit a glyph.",
+      "Green lines sit on the baseline or another line; orange ones miss it.",
+      "Select a marked point to read a short tip, or press Fix it for me.",
+      "Points and handles snap while you drag. Hold Ctrl or Cmd to move freely.",
+    ],
+    intention: "Learn to see small drawing mistakes while you draw.",
+    usefulFor: ["Getting stems onto the baseline.", "Learning where handles belong."],
+    where: ["Right sidebar → Shape Coach tab"],
+    related: ["speedpunk"],
+  },
+  {
     id: "speedpunk",
     title: "Speed Punk (curvature)",
     category: "Editor UI",

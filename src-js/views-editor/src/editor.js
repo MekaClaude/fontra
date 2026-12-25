@@ -147,6 +147,7 @@ import GlyphSearchPanel from "./panel-glyph-search.js";
 import ReferenceFontPanel from "./panel-reference-font.js";
 import RelatedGlyphsPanel from "./panel-related-glyphs.js";
 import ProAdvicePanel from "./panel-pro-advice.js";
+import ShapeCoachPanel from "./panel-shape-coach.js";
 import SpeedPunkPanel from "./panel-speedpunk.js";
 import SelectionInfoPanel from "./panel-selection-info.js";
 import TextEntryPanel from "./panel-text-entry.js";
@@ -1638,6 +1639,7 @@ export class EditorController extends ViewController {
     this.addSidebarPanel(new RelatedGlyphsPanel(this), "right");
     this.addSidebarPanel(new ProAdvicePanel(this), "right");
     this.addSidebarPanel(new CharactersGlyphsPanel(this), "right");
+    this.addSidebarPanel(new ShapeCoachPanel(this), "right");
     this.addSidebarPanel(new SpeedPunkPanel(this), "right");
     this.addSidebarPanel(new BrushPanel(this), "right");
     this.addSidebarPanel(new StrokePanel(this), "right");

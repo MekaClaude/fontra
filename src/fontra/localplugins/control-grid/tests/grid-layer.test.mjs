@@ -110,3 +110,27 @@ test("a layer the user switched off stays off", () => {
   });
   assert.deepEqual(toggles, [false]);
 });
+
+test("grid lines are offered for snapping only when asked for", async () => {
+  const { getSnapLines } = await import("../grid-layer.js");
+  const { state, defaultSettings } = await import("../grid-store.js");
+  const info = {
+    positionedGlyph: { glyphName: "a", x: 0, y: 0, glyph: { xAdvance: 600 } },
+    model: { fontSourceInstance: null },
+  };
+  state.settings = defaultSettings();
+  assert.equal(getSnapLines(info), null);
+  state.settings = {
+    ...defaultSettings(),
+    snapPoints: true,
+    letterBox: false,
+    columnSpacing: 100,
+    rowSpacing: 500,
+  };
+  const { x, y } = getSnapLines(info);
+  assert.ok(x.includes(300) && x.includes(600));
+  assert.deepEqual(y, [-1000, -500, 0, 500, 1000, 1500, 2000]);
+  state.settings.glyphStates = { a: false };
+  assert.equal(getSnapLines(info), null);
+  state.settings = defaultSettings();
+});

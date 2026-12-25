@@ -179,6 +179,7 @@ export default class ControlGridPanel extends Panel {
         this._row("Letter box", letterBoxCheckbox),
         this._row("Padding", this._numberInput("padding", { min: 0 })),
         this._row("Snap to metrics", this._checkbox("snap")),
+        this._row("Snap points to the grid", this._checkbox("snapPoints")),
         ...this._spacingRows,
       ]),
       this._section("Colors", [
