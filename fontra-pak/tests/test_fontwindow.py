@@ -61,6 +61,7 @@ def results(tmp_path_factory):
         "opens the font overview",
         "shows the font name in the title",
         "opens a glyph in a second tab",
+        "calls the glyph page Type Design",
         "uses one window",
         "handles keyboard input",
         "saves an edit to disk",

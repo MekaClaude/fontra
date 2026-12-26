@@ -176,14 +176,13 @@ def isSamePage(url: QUrl, other: QUrl) -> bool:
 
 
 def splitTitle(title: str) -> tuple[str, str]:
-    """Turn "Fontra Font Overview — C:\\Fonts\\My.fontra" into a short title for the
-    tab, "My.fontra – Font Overview", and a tool tip."""
-    view, separator, path = title.partition(" — ")
+    """Turn "Fontra Font Overview — My" into a short title for the tab,
+    "My – Font Overview", and the title of the window."""
+    view, separator, name = title.partition(" — ")
     if view != "Fontra":
         view = view.removeprefix("Fontra ")
     if not separator:
         return view, title
-    name = path.replace("\\", "/").rstrip("/").rsplit("/", 1)[-1]
     return f"{name} – {view}", title
 
 
@@ -603,6 +602,15 @@ class PageView(QWebEngineView):
         self.hasNewMenus = False
         self.openMenuChanged.emit(-1)
 
+    @property
+    def pageTitle(self) -> str:
+        title = self.title()
+        # Until a page has a title, the web engine uses its address, which contains
+        # the path of the font
+        if title.startswith((self.manager.serverURL.authority(), "http://")):
+            title = ""
+        return title or "Fontra"
+
     def pageLoaded(self, ok):
         self.updateZoom()
         if not self.hasNewMenus and (self.menus or self.project):
@@ -872,7 +880,7 @@ class PageTabs(QWidget):
         view = self.widget(index)
         if not isinstance(view, PageView) or view.isClosing:
             return
-        title, toolTip = splitTitle(view.title() or "Fontra")
+        title, toolTip = splitTitle(view.pageTitle)
         self.tabBar().setTabText(index - 1, title.replace("&", "&&"))
         self.tabBar().setTabToolTip(index - 1, html.escape(toolTip))
         if index == self.currentIndex():
@@ -984,9 +992,9 @@ class PopupWindow(QMainWindow):
         self.resize(1100, 760)
         self.setCentralWidget(view)
         view.show()
-        self.setWindowTitle(view.title() or "Fontra")
+        self.updateTitle()
         styleNativeTitleBar(self, manager.appearance)
-        view.titleChanged.connect(self.setWindowTitle)
+        view.titleChanged.connect(self.updateTitle)
         view.fullScreenToggled.connect(self.setFullScreen)
         view.page().geometryChangeRequested.connect(self.setPageGeometry)
         addPageShortcuts(self, lambda: self.view, lambda view: view.requestClose())
@@ -997,6 +1005,9 @@ class PopupWindow(QMainWindow):
             menu = self.menuBar().addMenu("&Window")
             menu.addAction("Move to a tab", lambda: manager.moveToTab(self.view))
             menu.addAction("Close", self.close)
+
+    def updateTitle(self):
+        self.setWindowTitle(self.view.pageTitle)
 
     def setPageGeometry(self, geometry):
         if geometry.width() > 100 and geometry.height() > 100:
@@ -1014,7 +1025,7 @@ class PopupWindow(QMainWindow):
         view, self.view = self.view, None
         if view is None:
             return
-        view.titleChanged.disconnect(self.setWindowTitle)
+        view.titleChanged.disconnect(self.updateTitle)
         view.fullScreenToggled.disconnect(self.setFullScreen)
         view.page().geometryChangeRequested.disconnect(self.setPageGeometry)
         self.takeCentralWidget()

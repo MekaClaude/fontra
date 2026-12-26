@@ -101,8 +101,8 @@ def main():
         check(
             "shows the font name in the title",
             lambda: (
-                tabs.tabText(1) == "Test.fontra – Font Overview"
-                and mainWindow().windowTitle().endswith("Test.fontra")
+                tabs.tabText(1) == "Test – Font Overview"
+                and mainWindow().windowTitle() == "Fontra Font Overview — Test"
             )
             or [tabs.tabText(1), mainWindow().windowTitle()],
         )
@@ -140,6 +140,15 @@ def main():
 
         check("opens a glyph in a second tab", openGlyph)
         editor = views[1]
+
+        check(
+            "calls the glyph page Type Design",
+            lambda: (
+                tabs.tabText(2) == "Test – Type Design"
+                and mainWindow().windowTitle() == "Type Design — Test"
+            )
+            or [tabs.tabText(2), mainWindow().windowTitle()],
+        )
 
         def visibleWindows():
             return [w for w in QApplication.topLevelWidgets() if w.isVisible()]
