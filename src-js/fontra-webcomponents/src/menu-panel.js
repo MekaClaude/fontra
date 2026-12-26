@@ -44,11 +44,11 @@ export class MenuPanel extends SimpleElement {
   }
 
   static colors = {
-    "background-color": ["#f0f0f0", "#333"],
-    "foreground-color": ["black", "white"],
-    "background-active-color": ["var(--fontra-red-color)", "var(--fontra-red-color)"],
-    "foreground-active-color": ["white", "white"],
-    "background-color-with-open-submenu": ["#dedede", "#555"],
+    "background-color": ["var(--ui-popup-color)", "var(--ui-popup-color)"],
+    "foreground-color": ["var(--ui-foreground-color)", "var(--ui-foreground-color)"],
+    "background-active-color": ["var(--accent-color)", "var(--accent-color)"],
+    "foreground-active-color": ["var(--accent-foreground-color)", "var(--accent-foreground-color)"],
+    "background-color-with-open-submenu": ["var(--ui-pressed-color)", "var(--ui-pressed-color)"],
   };
 
   static styles = `
@@ -59,10 +59,10 @@ export class MenuPanel extends SimpleElement {
       z-index: 10000;
       color: var(--foreground-color);
       background-color: var(--background-color);
-      border-radius: 6px;
-      border: solid gray 0.5px;
+      border-radius: var(--ui-radius-l);
+      border: 1px solid var(--ui-border-color);
       outline: none;
-      box-shadow: 2px 3px 10px #00000020;
+      box-shadow: var(--ui-shadow-popup);
       font-size: 1rem;
       user-select: none;
       cursor: default;
@@ -71,14 +71,14 @@ export class MenuPanel extends SimpleElement {
     }
 
     .menu-container {
-      margin: 0.2em 0em 0.3em 0em; /* top, right, bottom, left */
+      margin: 0.3em;
     }
 
     .menu-item-divider {
       border: none;
-      border-top: 1px solid #80808080;
+      border-top: 1px solid var(--ui-border-color);
       height: 1px;
-      margin: 0.3em 0 0.2em 0;
+      margin: 0.3em 0.5em;
     }
 
     .context-menu-item {
@@ -86,8 +86,9 @@ export class MenuPanel extends SimpleElement {
       grid-template-columns: 1em auto;
       align-items: center;
       gap: 0em;
-      padding: 0.1em 0.8em 0.1em 0.5em; /* top, right, bottom, left */
-      color: #8080a0;
+      padding: 0.25em 0.8em 0.25em 0.5em; /* top, right, bottom, left */
+      border-radius: var(--ui-radius-m);
+      color: color-mix(in srgb, var(--ui-foreground-color) 45%, transparent);
     }
 
     .has-open-submenu {

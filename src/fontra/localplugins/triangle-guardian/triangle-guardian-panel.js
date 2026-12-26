@@ -87,12 +87,12 @@ export default class TriangleGuardianPanel extends Panel {
     .tg-violation-list { min-height: 1.5em; max-height: 320px; overflow: auto; }
     .tg-item {
       display: flex; gap: 8px; width: 100%; text-align: left; height: auto; padding: 3px 4px;
-      background: none; border: none; border-radius: 4px; cursor: pointer;
+      background: none; border: none; border-radius: var(--ui-radius-s); cursor: pointer;
       font: inherit; font-size: 12px; color: var(--ui-element-foreground-color);
     }
     .tg-item:hover, .tg-item:focus-visible { background: var(--ui-element-background-color); }
     .tg-item > :last-child { margin-left: auto; }
-    .tg-issue { color: var(--fontra-red, #E24B4A); }
+    .tg-issue { color: var(--ui-error-color); }
     .tg-info { opacity: .7; }
     .tg-actions { display: flex; gap: 6px; flex-wrap: wrap; }
     .tg-hint { font-size: 11px; opacity: .6; line-height: 1.4; }

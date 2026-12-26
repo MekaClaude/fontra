@@ -65,11 +65,11 @@ export default class CadenceSpacerPanel extends Panel {
     .cs-label { color: var(--ui-element-foreground-color); }
     .cs-hint { color: var(--ui-element-foreground-color); opacity: .55; font-size: 11px; line-height: 1.35; }
     .cs-error {
-      color: var(--fontra-red, #E24B4A); font-size: 11px; line-height: 1.35;
+      color: var(--ui-error-color); font-size: 11px; line-height: 1.35;
       white-space: pre-wrap;
     }
-    .cs-warning { color: #B8860B; font-size: 11px; line-height: 1.35; white-space: pre-wrap; }
-    .cs-ok { color: #1D9E75; font-size: 11px; }
+    .cs-warning { color: var(--ui-warning-color); font-size: 11px; line-height: 1.35; white-space: pre-wrap; }
+    .cs-ok { color: var(--ui-ok-color); font-size: 11px; }
     .cs-actions { display: flex; gap: 6px; flex-wrap: wrap; }
     .cs-actions button { flex: 1 1 auto; }
     .cs-table-wrap { max-height: 260px; overflow: auto; border: 0.5px solid var(--ui-element-background-color); }
@@ -78,7 +78,7 @@ export default class CadenceSpacerPanel extends Panel {
       background: var(--ui-element-background-color); color: var(--ui-element-foreground-color); opacity: .8; }
     .cs-table th:first-child, .cs-table td:first-child { text-align: left; }
     .cs-table td { padding: 2px 4px; text-align: right; font-variant-numeric: tabular-nums; }
-    .cs-table tr.cs-bad td { color: var(--fontra-red, #E24B4A); }
+    .cs-table tr.cs-bad td { color: var(--ui-error-color); }
     .cs-editor { max-height: 300px; overflow: auto; display: flex; flex-direction: column; gap: 2px; }
     .cs-editor-row { display: flex; align-items: center; gap: 4px; }
     .cs-editor-row input { min-width: 0; }
@@ -87,7 +87,7 @@ export default class CadenceSpacerPanel extends Panel {
     .cs-editor-row .cs-side { flex: 0 1 54px; padding: 0 2px; }
     .cs-editor-row .cs-del { flex: 0 0 22px; padding: 0; }
     .cs-progress { height: 4px; background: var(--ui-element-background-color); border-radius: 2px; overflow: hidden; }
-    .cs-progress-bar { height: 100%; width: 0; background: #1D9E75; transition: width .1s linear; }
+    .cs-progress-bar { height: 100%; width: 0; background: var(--ui-ok-color); transition: width .1s linear; }
     .cs-summary { font-size: 11px; line-height: 1.4; white-space: pre-wrap; }
   `;
 

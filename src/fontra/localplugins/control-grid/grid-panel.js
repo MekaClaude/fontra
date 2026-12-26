@@ -91,8 +91,8 @@ export default class ControlGridPanel extends Panel {
       width: 44px;
       height: 22px;
       padding: 0;
-      border: 1px solid var(--border-color, #8888);
-      border-radius: 4px;
+      border: 1px solid var(--ui-border-color);
+      border-radius: var(--ui-radius-s);
       background: none;
       cursor: pointer;
     }

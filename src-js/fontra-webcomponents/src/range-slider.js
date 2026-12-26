@@ -3,13 +3,13 @@ import { clamp, round } from "@fontra/core/utils.ts";
 import { themeColorCSS } from "./theme-support.js";
 
 const colors = {
-  "thumb-color": ["#333", "#ddd"],
-  "thumb-color-at-default": ["#ccc", "#777"],
-  "track-color": ["#ccc", "#222"],
-  "disabled-thumb-color": ["#b8b8b8", "#aaa"],
-  "disabled-thumb-color-at-default": ["#e5e5e5", "#666"],
-  "disabled-track-color": ["#e5e5e5", "#363636"],
-  "disabled-text-color": ["#999", "#aaa"],
+  "thumb-color": ["var(--accent-color)", "var(--accent-color)"],
+  "thumb-color-at-default": ["var(--ui-muted-solid-color)", "var(--ui-muted-solid-color)"],
+  "track-color": ["var(--ui-pressed-color)", "var(--ui-pressed-color)"],
+  "disabled-thumb-color": ["var(--ui-muted-solid-color)", "var(--ui-muted-solid-color)"],
+  "disabled-thumb-color-at-default": ["var(--ui-muted-solid-color)", "var(--ui-muted-solid-color)"],
+  "disabled-track-color": ["var(--ui-hover-color)", "var(--ui-hover-color)"],
+  "disabled-text-color": ["var(--ui-muted-color)", "var(--ui-muted-color)"],
 };
 
 export class RangeSlider extends html.UnlitElement {

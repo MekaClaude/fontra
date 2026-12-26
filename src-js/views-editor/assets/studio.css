@@ -10,8 +10,8 @@
 }
 
 .studio-layout {
-  --studio-border-color: color-mix(in srgb, currentColor 18%, transparent);
-  --studio-hover-color: color-mix(in srgb, currentColor 10%, transparent);
+  --studio-border-color: var(--ui-border-color);
+  --studio-hover-color: var(--ui-hover-color);
   --studio-toolbar-height: 2.9rem;
   /* The cards have a margin that the panels of the classic layout don't have */
   --sidebar-content-width-left: 20.8em;
@@ -23,8 +23,49 @@
   grid-template-rows: auto auto minmax(0, 1fr) auto auto;
 }
 
+/* One bar for the menus, the workspaces, the name of the font and the masters */
+
 .studio-layout .top-bar-container {
   grid-column: 1 / -1;
+  display: flex;
+  gap: 0.6rem;
+  justify-content: start;
+  padding: 0 0.5rem;
+  box-sizing: border-box;
+}
+
+.studio-layout .top-bar-container > * {
+  flex: none;
+}
+
+.studio-layout .top-bar-container > .studio-workspaces {
+  padding-left: 0.6rem;
+  border-left: 1px solid var(--studio-border-color);
+}
+
+.studio-layout .top-bar-container > .studio-masters {
+  margin-left: auto;
+}
+
+.studio-layout #fontra-project-name {
+  order: 1;
+  margin: 0;
+}
+
+.studio-layout .top-bar-container > .studio-masters ~ .studio-side-button {
+  order: 2;
+}
+
+/* If there is little room, only show the current workspace: the others are in the
+   menu next to it */
+@media (max-width: 1100px) {
+  .studio-workspaces > button[aria-pressed="false"]:not([class]) {
+    display: none;
+  }
+
+  .studio-font-map-button > span {
+    display: none;
+  }
 }
 
 .studio-layout .main-container {
@@ -47,14 +88,12 @@
 
 /* Toolbar */
 
-.studio-layout #studio-toolbar:not(.overlay-layer-hidden) {
+.studio-layout #studio-toolbar:not([hidden], .overlay-layer-hidden) {
   grid-column: 1 / -1;
   grid-row: 2;
   z-index: 110; /* the sub tools drop down over the panels and the canvas */
   display: grid;
-  grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr);
-  align-items: center;
-  gap: 1em;
+  place-items: center;
   min-height: var(--studio-toolbar-height);
   padding: 0 0.8em;
   box-sizing: border-box;
@@ -97,7 +136,7 @@
   padding: 0 0.6rem 0 0.2rem;
   background-color: var(--ui-element-background-color);
   border: 1px solid var(--studio-border-color);
-  border-radius: 0.8rem;
+  border-radius: var(--ui-radius-l);
   box-shadow: 0 2px 10px #0002;
 }
 
@@ -149,7 +188,7 @@
 
 .studio-tools-slot #edit-tools.tools-item--show-all .tool-button:not(.multi-tool),
 .studio-tools-slot #edit-tools.tools-item--show-all .subtool-button {
-  border-radius: 0.4em;
+  border-radius: var(--ui-radius-m);
 }
 
 .studio-tools-slot .tools-item--show-all .subtool-button:hover:not(.selected) {
@@ -259,7 +298,7 @@
 
 #studio-tools .tool-button,
 #studio-tools .subtool-button {
-  border-radius: 0.4em !important;
+  border-radius: var(--ui-radius-m) !important;
 }
 
 #studio-tools #edit-tools:not(.tools-item--show-all) {
@@ -314,20 +353,10 @@
   display: none;
 }
 
-.studio-toolbar-start,
-.studio-toolbar-end {
-  display: flex;
-  align-items: center;
-  gap: 0.5em;
-}
-
-.studio-toolbar-end {
-  justify-self: end;
-}
-
 .studio-workspaces {
   display: flex;
-  gap: 0.2em;
+  align-items: center;
+  gap: 0.15em;
 }
 
 .studio-side-button,
@@ -338,7 +367,7 @@
   color: inherit;
   background: none;
   border: none;
-  border-radius: 0.4em;
+  border-radius: var(--ui-radius-m);
   cursor: pointer;
 }
 
@@ -347,9 +376,9 @@
   white-space: nowrap;
 }
 
+/* Where you are has a soft color, and what you work with a strong one */
 .studio-workspaces > button[aria-pressed="true"] {
-  color: var(--background-color);
-  background-color: var(--editor-tool-button-selected-background-color);
+  background-color: var(--accent-soft-color);
 }
 
 .studio-side-button {
@@ -391,8 +420,8 @@
 .studio-masters > button {
   display: grid;
   place-items: center;
-  min-width: 2.3rem;
-  height: 2.2rem;
+  min-width: 2.2rem;
+  height: 2rem;
   padding: 0 0.3em;
 }
 
@@ -436,7 +465,7 @@
   margin: 0.4rem;
   padding: 0.2rem;
   background-color: var(--ui-element-background-color);
-  border-radius: 0.55rem;
+  border-radius: var(--ui-radius-l);
 }
 
 .studio-tab-list {
@@ -454,7 +483,7 @@
   color: inherit;
   background: none;
   border: none;
-  border-radius: 0.4rem;
+  border-radius: var(--ui-radius-m);
   cursor: pointer;
 }
 
@@ -479,12 +508,12 @@
 }
 
 .studio-tab-list > button[aria-selected="true"] {
-  background-color: color-mix(in srgb, currentColor 16%, transparent);
+  background-color: var(--accent-soft-color);
   opacity: 1;
 }
 
 .studio-tab-list > button.drop-target {
-  outline: 2px solid var(--fontra-red-color, #f0f);
+  outline: 2px solid var(--accent-color);
   outline-offset: -2px;
 }
 
@@ -492,7 +521,7 @@
   width: 4px;
   height: 1.8rem;
   border-radius: 2px;
-  background-color: var(--fontra-red-color, #f0f);
+  background-color: var(--accent-color);
   pointer-events: none;
 }
 
@@ -510,7 +539,7 @@
   flex: none;
   height: 2.1rem;
   border: 1px dashed color-mix(in srgb, currentColor 35%, transparent);
-  border-radius: 0.55rem;
+  border-radius: var(--ui-radius-l);
   opacity: 0.7;
 }
 
@@ -548,7 +577,7 @@
 .studio-panel {
   flex: none;
   background-color: var(--ui-element-background-color);
-  border-radius: 0.55rem;
+  border-radius: var(--ui-radius-l);
 }
 
 .studio-panel[hidden] {
@@ -589,6 +618,10 @@
   background: none;
   box-shadow: none;
   animation: none;
+}
+
+.studio-panel-header > .sidebar-tab.selected {
+  color: var(--accent-color);
 }
 
 .studio-panel-header > .sidebar-tab > * {
@@ -722,7 +755,7 @@
   color: var(--ui-element-foreground-color);
   background-color: var(--ui-element-background-color);
   border: 1px solid var(--studio-border-color);
-  border-radius: 0.7em;
+  border-radius: var(--ui-radius-l);
   box-shadow: 0 4px 18px #0003;
   pointer-events: auto;
 }
@@ -767,9 +800,9 @@
   position: absolute;
   z-index: 100000;
   box-sizing: border-box;
-  border: 2px solid var(--fontra-red-color, #f0f);
-  border-radius: 0.7em;
-  background-color: color-mix(in srgb, var(--fontra-red-color, #f0f) 8%, transparent);
+  border: 2px solid var(--accent-color);
+  border-radius: var(--ui-radius-l);
+  background-color: color-mix(in srgb, var(--accent-color) 8%, transparent);
 }
 
 .studio-workspaces > :is(.studio-build-button, .studio-explode-button) {
@@ -810,7 +843,7 @@
   font: inherit;
   color: inherit;
   border: 1px solid transparent;
-  border-radius: 0.45rem;
+  border-radius: var(--ui-radius-m);
   box-sizing: border-box;
 }
 
@@ -820,7 +853,7 @@
 }
 
 .studio-builder :is(button, input, .studio-builder-row):focus-visible {
-  outline: 2px solid var(--fontra-red-color, #f0f);
+  outline: 2px solid var(--accent-color);
   outline-offset: 1px;
 }
 
@@ -895,7 +928,7 @@
 }
 
 .studio-builder .studio-builder-choice[aria-pressed="true"] {
-  border-color: var(--fontra-red-color, #f0f);
+  border-color: var(--accent-color);
 }
 
 .studio-builder-choice:disabled {
@@ -925,11 +958,11 @@
   padding: 0.35rem;
   background-color: var(--ui-element-background-color);
   border: 2px solid transparent;
-  border-radius: 0.65rem;
+  border-radius: var(--ui-radius-l);
 }
 
 .studio-builder-tab.target {
-  border-color: var(--fontra-red-color, #f0f);
+  border-color: var(--accent-color);
 }
 
 .studio-builder-tab-header {
@@ -972,7 +1005,7 @@
   gap: 0.5rem;
   height: 2rem;
   padding: 0 0 0 0.4rem;
-  border-radius: 0.45rem;
+  border-radius: var(--ui-radius-m);
   cursor: grab;
 }
 
@@ -1004,7 +1037,7 @@
 }
 
 .studio-builder .drop-before {
-  box-shadow: 0 -3px 0 var(--fontra-red-color, #f0f);
+  box-shadow: 0 -3px 0 var(--accent-color);
 }
 
 .studio-builder-middle {
@@ -1031,7 +1064,7 @@
 }
 
 .studio-builder-places > button[aria-pressed="true"] {
-  border-color: var(--fontra-red-color, #f0f);
+  border-color: var(--accent-color);
 }
 
 .studio-builder-tools {
@@ -1041,7 +1074,7 @@
   align-self: center;
   padding: 0.5rem;
   background-color: var(--ui-element-background-color);
-  border-radius: 0.65rem;
+  border-radius: var(--ui-radius-l);
 }
 
 .studio-builder-canvas {
@@ -1050,7 +1083,7 @@
   place-items: center;
   min-height: 4rem;
   border: 1px solid var(--studio-border-color);
-  border-radius: 0.65rem;
+  border-radius: var(--ui-radius-l);
   opacity: 0.6;
 }
 
@@ -1065,7 +1098,7 @@
 .studio-builder-status {
   padding: 0.5rem 0.7rem;
   background-color: var(--ui-element-background-color);
-  border-radius: 0.65rem;
+  border-radius: var(--ui-radius-l);
 }
 
 .studio-builder-status > label {
@@ -1110,8 +1143,8 @@
 
 .studio-builder .studio-builder-primary {
   font-weight: 600;
-  color: #fff;
-  background-color: #d0104c;
+  color: var(--accent-foreground-color);
+  background-color: var(--accent-color);
 }
 
 @media (max-width: 1100px) {
@@ -1149,7 +1182,7 @@
   min-width: 2em;
   height: 4px;
   border-radius: 2px;
-  background-color: var(--fontra-red-color, #f0f);
+  background-color: var(--accent-color);
   pointer-events: none;
 }
 
@@ -1238,7 +1271,7 @@
 }
 
 .studio-tool-bar button[aria-pressed="true"] {
-  color: var(--background-color);
+  color: var(--accent-foreground-color);
   background-color: var(--editor-tool-button-selected-background-color);
 }
 
@@ -1276,7 +1309,7 @@
   color: inherit;
   background-color: var(--studio-hover-color);
   border: none;
-  border-radius: 0.4em;
+  border-radius: var(--ui-radius-m);
 }
 
 .studio-tool-bar input[type="text"] {
@@ -1375,9 +1408,40 @@ panel-tool-hints .studio-hint > kbd {
   overflow: hidden;
 }
 
-#studio-hint-line .studio-hints:last-child {
+#studio-hint-line .studio-hints + .studio-hints {
   flex: none;
   margin-left: auto;
+}
+
+/* The size of the interface, at the end */
+.studio-interface-size {
+  flex: none;
+  display: flex;
+  align-items: center;
+  align-self: center;
+  margin-left: auto;
+}
+
+panel-tool-hints .studio-interface-size {
+  align-self: start;
+  margin-left: 0;
+}
+
+.studio-interface-size > button {
+  min-width: 1.7rem;
+  height: 1.6rem;
+  padding: 0;
+  background: none;
+  border: none;
+}
+
+.studio-interface-size > button:hover:not(:disabled) {
+  background-color: var(--studio-hover-color);
+}
+
+.studio-interface-size > .studio-interface-size-value {
+  min-width: 3.2rem;
+  font-variant-numeric: tabular-nums;
 }
 
 .studio-hint {
@@ -1397,17 +1461,12 @@ panel-tool-hints .studio-hint > kbd {
 }
 
 .studio-hint > kbd.held {
-  color: var(--background-color);
+  color: var(--accent-foreground-color);
   background-color: var(--editor-tool-button-selected-background-color);
 }
 
 /* On a narrow window the tools get the room */
 @media (max-width: 900px) {
-  .studio-layout #studio-toolbar:not(.overlay-layer-hidden) {
-    gap: 0.4em;
-    padding: 0 0.3em;
-  }
-
   .studio-masters {
     display: none;
   }
@@ -1556,7 +1615,7 @@ panel-tool-hints .studio-hint > kbd {
   cursor: default;
   background-color: var(--ui-element-background-color);
   border: 1px solid var(--studio-border-color);
-  border-radius: 0.8rem;
+  border-radius: var(--ui-radius-l);
   box-shadow: 0 2px 10px #0002;
 }
 
@@ -1565,7 +1624,7 @@ panel-tool-hints .studio-hint > kbd {
   color: inherit;
   background: none;
   border: none;
-  border-radius: 0.4em;
+  border-radius: var(--ui-radius-m);
   padding: 0.4em 0.8em;
   white-space: nowrap;
   cursor: pointer;
@@ -1580,7 +1639,7 @@ panel-tool-hints .studio-hint > kbd {
 }
 
 .font-map-bar > button[aria-pressed="true"] {
-  color: var(--background-color);
+  color: var(--accent-foreground-color);
   background-color: var(--editor-tool-button-selected-background-color);
 }
 

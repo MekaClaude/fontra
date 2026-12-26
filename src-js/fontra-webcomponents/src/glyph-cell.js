@@ -19,11 +19,11 @@ import { InlineSVG } from "./inline-svg.js";
 import { themeColorCSS } from "./theme-support.js";
 
 const colors = {
-  "cell-background-color": ["#ECECEC", "#585858"],
+  "cell-background-color": ["var(--ui-cell-color)", "var(--ui-cell-color)"],
   "cell-missing-color": ["#0000", "#0000"],
-  "cell-hover-color": ["#E5E5E5", "#606060"],
-  "cell-active-color": ["#D8D8D8", "#6F6F6F"],
-  "cell-selected-color": ["#C8C8C8", "#8F8F8F"],
+  "cell-hover-color": ["var(--ui-cell-hover-color)", "var(--ui-cell-hover-color)"],
+  "cell-active-color": ["var(--ui-cell-active-color)", "var(--ui-cell-active-color)"],
+  "cell-selected-color": ["var(--ui-cell-selected-color)", "var(--ui-cell-selected-color)"],
   "glyph-shape-placeholder-color": ["#AAA", "#AAA"],
 };
 
@@ -77,7 +77,7 @@ export class GlyphCell extends UnlitElement {
     background-color: var(--this-background-color);
     display: inline-block;
     margin: 1px;
-    border-radius: 0.3rem;
+    border-radius: var(--ui-radius-m);
     overflow: hidden;
     transition: 100ms;
     cursor: pointer;

@@ -1,3 +1,6 @@
+/* What all views, web components and plug-in panels have in common. The colors
+   and sizes are defined in design.css. */
+
 *,
 *::before,
 *::after {
@@ -8,14 +11,72 @@
   display: none;
 }
 
+/* The common controls. `:where()` has no specificity, so that anything with a
+   style of its own can simply override this. */
+
+:where(button, select, textarea, input) {
+  font: inherit;
+  color: inherit;
+}
+
+:where(
+    button,
+    select,
+    textarea,
+    input:is([type="text"], [type="search"], [type="number"], [type="password"])
+  ) {
+  background-color: var(--ui-field-color);
+  border: 1px solid transparent;
+  border-radius: var(--ui-radius-s);
+}
+
+:where(button) {
+  border-radius: var(--ui-radius-m);
+  cursor: pointer;
+}
+
+:where(select) {
+  min-height: var(--ui-control-height);
+  padding: 0 0.4em;
+}
+
+:where(button:hover:not(:disabled), select:hover:not(:disabled)) {
+  background-color: color-mix(
+    in srgb,
+    var(--ui-field-color),
+    var(--ui-foreground-color) 8%
+  );
+}
+
+:where(button, select, input, textarea):where(:disabled) {
+  opacity: 0.45;
+  cursor: default;
+}
+
+:where(select, input, textarea):where(:focus-visible) {
+  outline: 2px solid var(--accent-color);
+  outline-offset: -1px;
+}
+
+:where(*) {
+  scrollbar-width: thin;
+}
+
+:where(option) {
+  color: var(--ui-foreground-color);
+  background-color: var(--ui-popup-color);
+}
+
 .fontra-button {
   cursor: pointer;
-  background-color: #ddd;
+  color: var(--ui-foreground-color);
+  background-color: var(--ui-field-color);
 
-  border-radius: 1em;
-  padding: 0.35em 2em 0.35em 2em;
+  border-radius: var(--ui-radius-m);
+  min-height: 2em;
+  padding: 0.35em 1.2em 0.35em 1.2em;
 
-  border: none;
+  border: 1px solid var(--ui-border-color);
   font-family: fontra-ui-regular, sans-serif;
   font-size: 1em;
   text-align: center;
@@ -23,11 +84,11 @@
 }
 
 .fontra-button:hover {
-  background-color: #ccc;
+  border-color: var(--ui-strong-border-color);
 }
 
 .fontra-button:active {
-  background-color: #bbb;
+  background-color: var(--ui-pressed-color);
 }
 
 /*

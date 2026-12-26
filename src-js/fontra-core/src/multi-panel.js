@@ -23,22 +23,22 @@ export class MultiPanelController {
     this.headerAccordion.appendStyle(`
       .multi-panel-header {
         cursor: pointer;
-        font-size: 1.15em;
-        font-weight: bold;
-        text-underline-offset: 0.15em;
+        padding: 0.45em 0.7em;
+        border-radius: var(--ui-radius-m);
       }
 
       .multi-panel-header:hover {
-        text-decoration: underline dotted;
+        background-color: var(--ui-hover-color);
       }
 
       .multi-panel-header.selected {
-        text-decoration: underline;
+        font-weight: 600;
+        background-color: var(--accent-soft-color);
       }
 
       #multi-panel-header-items {
         display: grid;
-        gap: 0.5em;
+        gap: 0.15em;
       }
     `);
 
@@ -46,7 +46,7 @@ export class MultiPanelController {
       {
         label: "",
         content: headerItems,
-        open: localStorage.getItem(this.foldingStateLocalStorageKey) === "true",
+        open: localStorage.getItem(this.foldingStateLocalStorageKey) !== "false",
       },
     ];
 

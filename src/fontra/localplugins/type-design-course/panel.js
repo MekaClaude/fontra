@@ -58,9 +58,9 @@ p { margin: 0 0 .6em; line-height: 1.4; }
 p.intro { opacity: .75; font-size: .9em; }
 .eyebrow { font-size: .78em; text-transform: uppercase; letter-spacing: .08em;
   opacity: .6; margin: 0 0 .2em; }
-.bar { height: 5px; border-radius: 3px; background: var(--horizontal-rule-color, #aaa4);
+.bar { height: 5px; border-radius: 3px; background: var(--ui-border-color);
   overflow: hidden; margin: .3em 0 .2em; }
-.bar > i { display: block; height: 100%; background: #f11759; }
+.bar > i { display: block; height: 100%; background: var(--accent-color); }
 .progress-line { font-size: .82em; opacity: .7; }
 .row { display: flex; flex-wrap: wrap; gap: .5em 1em; align-items: center;
   font-size: .88em; }
@@ -69,14 +69,14 @@ p.intro { opacity: .75; font-size: .9em; }
 .row button:hover { opacity: 1; text-decoration: underline; }
 button.item { display: flex; gap: .55em; align-items: flex-start; width: 100%;
   text-align: left; padding: .5em .55em; margin: 0 0 .3em;
-  border: 1px solid var(--horizontal-rule-color, #aaa4); border-radius: 6px;
+  border: 1px solid var(--ui-border-color); border-radius: var(--ui-radius-m);
   background: transparent; color: inherit; font: inherit; cursor: pointer; }
-button.item:hover, button.item:focus-visible { border-color: #f11759; outline: none; }
-.item .mark { width: 1.1em; flex: none; text-align: center; color: #f11759; font-weight: bold; }
+button.item:hover, button.item:focus-visible { border-color: var(--accent-color); outline: none; }
+.item .mark { width: 1.1em; flex: none; text-align: center; color: var(--accent-color); font-weight: bold; }
 .item .text { flex: 1; min-width: 0; line-height: 1.3; }
 .item .text b { display: block; font-weight: 600; }
 .item .text small { display: block; opacity: .7; font-size: .86em; }
-hr { border: none; border-top: 1px solid var(--horizontal-rule-color, #aaa4); margin: .9em 0; }
+hr { border: none; border-top: 1px solid var(--ui-border-color); margin: .9em 0; }
 .principle { margin: 0 0 .7em; }
 .principle b { display: block; margin-bottom: .12em; }
 .principle p { margin: 0; opacity: .92; }
@@ -89,7 +89,7 @@ li { margin: .15em 0; line-height: 1.35; }
 .pitfall { margin: .25em 0; padding-left: .9em; position: relative; line-height: 1.35; }
 .pitfall::before { content: "\\26A0"; position: absolute; left: 0; font-size: .85em; }
 .coach { background: var(--ui-element-background-color, #f5f5f5);
-  border-radius: 6px; padding: .55em .65em; margin: .2em 0 .7em; font-size: .88em; }
+  border-radius: var(--ui-radius-m); padding: .55em .65em; margin: .2em 0 .7em; font-size: .88em; }
 .coach b { display: block; margin-bottom: .15em; }
 .coach p { margin: 0 0 .3em; line-height: 1.35; }
 .coach .meta { opacity: .65; font-size: .84em; }
@@ -99,7 +99,7 @@ li { margin: .15em 0; line-height: 1.35; }
 .glossary dt { font-weight: 600; margin-top: .5em; }
 .glossary dd { margin: 0 0 .1em; opacity: .9; line-height: 1.35; }
 .glossary .also { opacity: .6; font-size: .85em; }
-.step { border: 1px solid var(--horizontal-rule-color, #aaa4); border-radius: 6px;
+.step { border: 1px solid var(--ui-border-color); border-radius: var(--ui-radius-m);
   padding: .5em .6em; margin: 0 0 .45em; }
 .step.done { opacity: .7; }
 .step .check { margin: 0 0 .2em; font-weight: 600; }

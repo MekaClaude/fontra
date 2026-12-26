@@ -5,7 +5,7 @@ import { MenuPanel } from "./menu-panel.js";
 import { themeColorCSS } from "./theme-support.js";
 
 const colors = {
-  "menu-bar-link-hover": ["#e1e1e1", "rgb(47, 47, 47)"],
+  "menu-bar-link-hover": ["var(--ui-hover-color)", "var(--ui-hover-color)"],
 };
 
 export class MenuBar extends SimpleElement {
@@ -36,7 +36,7 @@ export class MenuBar extends SimpleElement {
   .menu-item.hovered,
   .menu-item.current {
     background: var(--menu-bar-link-hover);
-    border-radius: 5px;
+    border-radius: var(--ui-radius-m);
   }
 
   .menu-item-bold {

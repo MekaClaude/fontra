@@ -5,8 +5,8 @@ import { showMenu } from "./menu-panel.js";
 import { themeColorCSS } from "./theme-support.js";
 
 const colors = {
-  "border-color": ["#0004", "#FFF4"],
-  "hover-color": ["#ccc", "#444"],
+  "border-color": ["var(--ui-border-color)", "var(--ui-border-color)"],
+  "hover-color": ["var(--ui-pressed-color)", "var(--ui-pressed-color)"],
 };
 
 export class PopupMenu extends UnlitElement {
@@ -18,8 +18,8 @@ export class PopupMenu extends UnlitElement {
     }
 
     #popup-menu {
-      background-color: var(--text-input-background-color);
-      border-radius: 0.25em;
+      background-color: var(--ui-field-color);
+      border-radius: var(--ui-radius-s);
       padding: 0.1em 0.4em;
       display: grid;
       grid-template-columns: auto max-content;

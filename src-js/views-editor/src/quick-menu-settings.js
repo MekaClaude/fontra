@@ -89,7 +89,7 @@ const SETTINGS_CSS = `
   }
 
   .quickmenu-settings .qm-cell.selected {
-    outline: 2px solid var(--fontra-red-color, #e22);
+    outline: 2px solid var(--accent-color);
     outline-offset: 1px;
   }
 

@@ -46,8 +46,8 @@ export default class SketchLayerPanel extends Panel {
     .sk-button {
       background-color: var(--ui-element-background-color);
       color: var(--ui-element-foreground-color);
-      border: 1px solid var(--border-color, #8888);
-      border-radius: 6px;
+      border: 1px solid var(--ui-border-color);
+      border-radius: var(--ui-radius-m);
       padding: 3px 10px;
       font-size: 12px;
       cursor: pointer;
@@ -57,15 +57,15 @@ export default class SketchLayerPanel extends Panel {
     .sk-status { font-size: 11px; opacity: .6; }
     .sk-status.sk-status-error {
       opacity: 1;
-      color: var(--fontra-red-color, #e22);
+      color: var(--ui-error-color);
       font-weight: 600;
     }
     .sk-tool {
       flex: 1;
       background-color: var(--ui-element-background-color);
       color: var(--ui-element-foreground-color);
-      border: 1px solid var(--border-color, #8888);
-      border-radius: 6px;
+      border: 1px solid var(--ui-border-color);
+      border-radius: var(--ui-radius-m);
       padding: 3px 8px;
       font-size: 12px;
       cursor: pointer;

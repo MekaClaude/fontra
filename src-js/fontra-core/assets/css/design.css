@@ -1,0 +1,297 @@
+/*
+ * The design language of the application.
+ *
+ * Every page loads this after the themes. A theme only chooses colors (see
+ * core.css and the *-theme.css files); everything below follows from those, so
+ * that the views, the web components and the plug-ins look like one family.
+ *
+ * Custom properties are inherited by shadow roots: panels and plug-ins can use
+ * these directly. See also shared.css, which has the common controls.
+ */
+
+:root {
+  /* === Accent: chosen by the user (see theme-settings.js), or
+     else by the theme === */
+  --accent-color-light: var(--fontra-theme-marker) var(--theme-accent-light, #d0104c);
+  --accent-color-dark: var(--theme-accent-dark, #ff5c85);
+  --accent-foreground-light: var(--fontra-theme-marker)
+    var(--theme-accent-foreground-light, #fff);
+  --accent-foreground-dark: var(--theme-accent-foreground-dark, #2b0610);
+
+  --accent-color: var(--accent-color-light, var(--accent-color-dark));
+  --accent-foreground-color: var(
+    --accent-foreground-light,
+    var(--accent-foreground-dark)
+  );
+  --accent-soft-color: color-mix(in srgb, var(--accent-color) 18%, transparent);
+
+  /* === Surfaces and lines, derived from the theme === */
+  --ui-foreground-color: var(--ui-element-foreground-color);
+  --ui-surface-color: var(--ui-element-background-color);
+  --ui-sunken-color: color-mix(in srgb, var(--ui-element-background-color), black 7%);
+  --ui-popup-color: color-mix(
+    in srgb,
+    var(--ui-element-background-color),
+    var(--ui-element-foreground-color) 4%
+  );
+  --ui-field-color: color-mix(
+    in srgb,
+    var(--ui-element-background-color),
+    var(--ui-element-foreground-color) 7%
+  );
+  --ui-hover-color: color-mix(
+    in srgb,
+    var(--ui-element-foreground-color) 9%,
+    transparent
+  );
+  --ui-pressed-color: color-mix(
+    in srgb,
+    var(--ui-element-foreground-color) 16%,
+    transparent
+  );
+  --ui-border-color: color-mix(
+    in srgb,
+    var(--ui-element-foreground-color) 14%,
+    transparent
+  );
+  --ui-strong-border-color: color-mix(
+    in srgb,
+    var(--ui-element-foreground-color) 30%,
+    transparent
+  );
+  --ui-muted-color: color-mix(
+    in srgb,
+    var(--ui-element-foreground-color) 68%,
+    transparent
+  );
+
+  /* Opaque, for things that lie on top of a line */
+  --ui-muted-solid-color: color-mix(
+    in srgb,
+    var(--ui-element-background-color),
+    var(--ui-element-foreground-color) 45%
+  );
+  --ui-list-color: var(--ui-element-background-color);
+  --ui-cell-color: var(--ui-element-background-color);
+  --ui-cell-hover-color: var(--ui-field-color);
+  --ui-cell-active-color: color-mix(
+    in srgb,
+    var(--ui-element-background-color),
+    var(--ui-element-foreground-color) 14%
+  );
+  --ui-cell-selected-color: color-mix(
+    in srgb,
+    var(--ui-element-background-color),
+    var(--accent-color) 32%
+  );
+
+  /* === Status === */
+  --ui-ok-color-light: var(--fontra-theme-marker) #187a4b;
+  --ui-ok-color-dark: #3ecf8e;
+  --ui-ok-color: var(--ui-ok-color-light, var(--ui-ok-color-dark));
+  --ui-warning-color-light: var(--fontra-theme-marker) #96610a;
+  --ui-warning-color-dark: #f0b04f;
+  --ui-warning-color: var(--ui-warning-color-light, var(--ui-warning-color-dark));
+  --ui-error-color-light: var(--fontra-theme-marker) #c62436;
+  --ui-error-color-dark: #ff7480;
+  --ui-error-color: var(--ui-error-color-light, var(--ui-error-color-dark));
+  --fontra-red: var(--ui-error-color); /* the name that some plug-ins use */
+
+  /* === Shape === */
+  --ui-corner-scale: 1;
+  --ui-radius-s: calc(4px * var(--ui-corner-scale));
+  --ui-radius-m: calc(6px * var(--ui-corner-scale));
+  --ui-radius-l: calc(10px * var(--ui-corner-scale));
+  --ui-control-height: 26px;
+  --ui-shadow-raised: 0 2px 10px #0003;
+  --ui-shadow-popup: 0 8px 28px #0004, 0 1px 3px #0003;
+
+  /* === The names from before, for everything that uses them === */
+  --border-color: var(--ui-border-color);
+  --horizontal-rule-color: var(--ui-border-color);
+  --border-radius-sm: var(--ui-radius-s);
+  --border-radius-md: var(--ui-radius-m);
+  --border-radius-lg: var(--ui-radius-l);
+  --editor-tool-button-hover-background-color: var(--ui-hover-color);
+  --editor-tool-button-active-background-color: var(--ui-pressed-color);
+  --editor-tool-button-selected-background-color: var(--accent-color);
+  --editor-mini-console-background-color: var(--ui-popup-color);
+  --editor-mini-console-foreground-color: var(--ui-foreground-color);
+
+  /* These are inherited by all shadow roots, so also by the plug-ins */
+  --ui-color-scheme-light: var(--fontra-theme-marker) light;
+  --ui-color-scheme: var(--ui-color-scheme-light, dark);
+  color-scheme: var(--ui-color-scheme);
+  accent-color: var(--accent-color);
+  scrollbar-color: var(--ui-strong-border-color) transparent;
+}
+
+/* The names above are also set by the themes, which are more specific */
+:root:is(
+  .figma-theme,
+  .deep-dark-theme,
+  .clean-light-theme,
+  .dark-theme,
+  .light-theme
+) {
+  --border-color: var(--ui-border-color);
+  --horizontal-rule-color: var(--ui-border-color);
+  --editor-tool-button-hover-background-color: var(--ui-hover-color);
+  --editor-tool-button-active-background-color: var(--ui-pressed-color);
+  --editor-tool-button-selected-background-color: var(--accent-color);
+  --editor-mini-console-background-color: var(--ui-popup-color);
+  --editor-mini-console-foreground-color: var(--ui-foreground-color);
+}
+
+:root[data-corners="square"] {
+  --ui-corner-scale: 0.25;
+}
+
+:root[data-corners="round"] {
+  --ui-corner-scale: 1.7;
+}
+
+::selection {
+  background-color: color-mix(in srgb, var(--accent-color) 35%, transparent);
+}
+
+/* === The bar at the top of every view === */
+
+:root {
+  --top-bar-height: 40px;
+}
+
+.top-bar-container {
+  border-bottom: 1px solid var(--ui-border-color);
+  box-shadow: none;
+}
+
+.top-bar-container > menu-bar {
+  height: 100%;
+}
+
+/* The folder of the font; its tool tip has the path */
+#fontra-project-name {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  height: 30px;
+  margin: 0 0.4rem 0 0;
+  padding: 0 0.4rem;
+  font-size: 1rem;
+  background: none;
+  border: none;
+  cursor: default;
+}
+
+#fontra-project-name.clickable {
+  cursor: pointer;
+}
+
+#fontra-project-name.clickable:hover {
+  background-color: var(--ui-hover-color);
+}
+
+#fontra-project-name > inline-svg {
+  display: block;
+  width: 1.3rem;
+  height: 1.3rem;
+  transform: none;
+}
+
+/* === Bordered parts of the editor === */
+
+.tool-button,
+.subtool-button {
+  border-radius: var(--ui-radius-m);
+}
+
+.sidebar-tab {
+  border-radius: var(--ui-radius-m);
+}
+
+.sidebar-container {
+  border-right: none;
+}
+
+.tools-item,
+#mini-console {
+  border: 1px solid var(--ui-border-color);
+  box-shadow: var(--ui-shadow-raised);
+}
+
+.tools-item {
+  border-radius: var(--ui-radius-l);
+}
+
+#mini-console {
+  border-radius: var(--ui-radius-s);
+}
+
+input:is([type="text"], [type="number"], [type="password"], [type="search"]) {
+  background-color: var(--ui-field-color);
+  border-radius: var(--ui-radius-s);
+}
+
+input:is(
+    [type="text"],
+    [type="number"],
+    [type="password"],
+    [type="search"]
+  ):focus-visible {
+  outline: 2px solid var(--accent-color);
+  outline-offset: -1px;
+}
+
+/* === Views with a list of panels: the settings and the font info === */
+
+:root #multi-panel-header-container {
+  min-width: 15rem;
+  padding: 1rem 0.8rem;
+  background-color: var(--ui-surface-color);
+  border-right: 1px solid var(--ui-border-color);
+}
+
+:root .multi-panel-panel {
+  padding: 1.6rem 2rem 3rem;
+}
+
+/* === The welcome tour. It is a plug-in with a look of its own; this makes it
+   follow the theme without touching it. === */
+
+:root .fontra-tour {
+  color: var(--ui-foreground-color);
+  background: var(--ui-popup-color);
+  border: 1px solid var(--ui-border-color);
+  border-radius: var(--ui-radius-l);
+  box-shadow: var(--ui-shadow-popup);
+}
+
+:root .fontra-tour :is(p, h3) {
+  color: inherit;
+}
+
+:root .fontra-tour :is(p.where, .count, button.link) {
+  color: var(--ui-muted-color);
+}
+
+:root .fontra-tour :is(p.where b, p.more a) {
+  color: var(--accent-color);
+}
+
+:root .fontra-tour button:not(.plain, .waiting, .link) {
+  font-weight: 600;
+  color: var(--accent-foreground-color);
+  background: var(--accent-color);
+  border-radius: var(--ui-radius-m);
+}
+
+:root .fontra-tour button:is(.plain, .waiting) {
+  color: inherit;
+  border-color: var(--ui-strong-border-color);
+  border-radius: var(--ui-radius-m);
+}
+
+:root .fontra-tour .arrow {
+  background: var(--ui-popup-color);
+}

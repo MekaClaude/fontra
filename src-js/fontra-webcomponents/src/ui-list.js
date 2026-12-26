@@ -8,11 +8,11 @@ import { themeColorCSS } from "./theme-support.js";
 const LIST_CHUNK_SIZE = 200; // the amount of items added to the list at a time
 
 const colors = {
-  "border-color": ["#aaa", "#777"],
-  "row-border-color": ["#ddd", "#333"],
-  "row-foreground-color": ["black", "white"],
-  "row-background-color": ["white", "#333"],
-  "row-selected-background-color": ["#ddd", "#555"],
+  "border-color": ["var(--ui-border-color)", "var(--ui-border-color)"],
+  "row-border-color": ["var(--ui-border-color)", "var(--ui-border-color)"],
+  "row-foreground-color": ["var(--ui-foreground-color)", "var(--ui-foreground-color)"],
+  "row-background-color": ["var(--ui-list-color)", "var(--ui-list-color)"],
+  "row-selected-background-color": ["var(--accent-soft-color)", "var(--accent-soft-color)"],
 };
 
 export class UIList extends UnlitElement {
@@ -34,12 +34,13 @@ export class UIList extends UnlitElement {
       height: 100%;
       width: 100%;
       border: solid 1px var(--border-color);
+      border-radius: var(--ui-radius-m);
       background-color: var(--row-background-color);
     }
 
     .rows-container.drop-target {
       border-radius: 0.1px;
-      outline: 6px solid #BBB8;
+      outline: 6px solid var(--accent-soft-color);
     }
 
     .contents {

@@ -595,18 +595,18 @@ body {
 .selected .subtool-button:first-child,
 .tool-button.selected {
   background-color: var(--editor-tool-button-selected-background-color);
-  fill: var(--background-color);
+  fill: var(--accent-foreground-color);
   /* Phosphor icons are filled with `fill="currentColor"`, so the inherited
      `color` -- not `fill` -- is what actually recolors them. */
-  color: var(--background-color);
+  color: var(--accent-foreground-color);
 }
 
 .tool-button.selected .icon-tabler {
-  stroke: var(--background-color);
+  stroke: var(--accent-foreground-color);
 }
 
 .multi-tool.selected::after {
-  border-right: 5px solid var(--background-color);
+  border-right: 5px solid var(--accent-foreground-color);
 }
 
 .subtool-button:not(:first-child) .icon-tabler {
@@ -684,12 +684,12 @@ body {
 /* Per-subtool selection highlight in flat mode (wrappers stay unselected) */
 #edit-tools.tools-item--show-all .subtool-button.selected {
   background-color: var(--editor-tool-button-selected-background-color);
-  fill: var(--background-color);
-  color: var(--background-color);
+  fill: var(--accent-foreground-color);
+  color: var(--accent-foreground-color);
 }
 
 #edit-tools.tools-item--show-all .subtool-button.selected .icon-tabler {
-  stroke: var(--background-color);
+  stroke: var(--accent-foreground-color);
 }
 
 #mini-console {

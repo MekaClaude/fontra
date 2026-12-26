@@ -1,7 +1,7 @@
 import { applicationSettingsController } from "@fontra/core/application-settings.js";
-import { themeController } from "@fontra/core/theme-settings.js";
 import * as html from "@fontra/core/html-utils.js";
 import { translate } from "@fontra/core/localization.js";
+import "@fontra/web-components/appearance-settings.js";
 import Panel from "./panel.js";
 import { isStudioEnabled, setStudioEnabled } from "./studio.js";
 
@@ -38,15 +38,8 @@ export default class SettingsPanel extends Panel {
       return res === key ? fallback : res;
     };
 
-    // ── Section: Theme ──────────────────────────────────────────────────
-    this._container.appendChild(this._makeHeader(t("sidebar.settings.theme", "Theme")));
-    this._container.appendChild(
-      this._makeThemeSelect(
-        "setting-theme",
-        t("sidebar.settings.theme.select", "Theme"),
-        themeController.model.theme
-      )
-    );
+    // ── Section: Appearance ─────────────────────────────────────────────
+    this._container.appendChild(html.createDomElement("appearance-settings"));
 
     // ── Section: Layout ─────────────────────────────────────────────────
     this._container.appendChild(
@@ -172,7 +165,7 @@ export default class SettingsPanel extends Panel {
     return html.div(
       {
         style:
-          "font-weight: 600; font-size: 0.75em; text-transform: uppercase; letter-spacing: 0.05em; opacity: 0.6; margin-top: 1.2em; margin-bottom: 0.4em;",
+          "font-weight: 600; margin-top: 1.4em; margin-bottom: 0.5em;",
       },
       [title]
     );
@@ -192,44 +185,6 @@ export default class SettingsPanel extends Panel {
       { class: "panel-section--checkbox", style: "margin-bottom: 0.35em;" },
       [checkbox, lbl]
     );
-  }
-
-  _makeThemeSelect(id, label, value) {
-    const t = (key, fallback) => {
-      const res = translate(key);
-      return res === key ? fallback : res;
-    };
-
-    const options = [
-      ["automatic", t("sidebar.user-settings.theme.auto", "Automatic")],
-      ["light", t("sidebar.user-settings.theme.light", "Light")],
-      ["dark", t("sidebar.user-settings.theme.dark", "Dark")],
-      ["figma", t("sidebar.user-settings.theme.figma", "Figma")],
-      ["deep-dark", t("sidebar.user-settings.theme.deep-dark", "Deep Dark")],
-      [
-        "clean-light",
-        t("sidebar.user-settings.theme.clean-light", "Clean Light"),
-      ],
-    ].map(([key, displayName]) =>
-      html.option({ value: key, selected: key === value }, [displayName])
-    );
-
-    const select = html.select(
-      {
-        id,
-        ariaLabel: label,
-        style:
-          "width: 100%; box-sizing: border-box; padding: 0.25em 0.4em; border-radius: 0.35em;" +
-          "border: 1px solid var(--border-color, #aaa8); background-color: var(--text-input-background-color);" +
-          "color: var(--text-input-foreground-color); font-family: inherit; font-size: 100%;",
-        onchange: (e) => {
-          themeController.model.theme = e.target.value;
-        },
-      },
-      options
-    );
-
-    return html.div({ style: "display: flex; flex-direction: column;" }, [select]);
   }
 }
 

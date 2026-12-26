@@ -7,6 +7,7 @@ import { FontMap } from "./font-map.js";
 import { StudioBuilder } from "./studio-builder.js";
 import { StudioHintLine } from "./studio-hint-line.js";
 import { StudioInfoBox } from "./studio-info-box.js";
+import { StudioInterfaceSize } from "./studio-interface-size.js";
 import {
   addTab,
   adoptPanel,
@@ -120,7 +121,9 @@ export class Studio {
   // To be called when the scene, the tools and the core panels exist. Panels do
   // not hear that they are open before this.
   start() {
-    const toolbar = document.querySelector("#studio-toolbar");
+    // The menus, the workspaces and the masters share one bar. The tools only have a
+    // bar if they are at the top.
+    const topBar = document.querySelector(".top-bar-container");
     this.toolsOverlay = document.querySelector("#tools-draggable");
 
     this.workspaceBar = html.div({
@@ -129,7 +132,7 @@ export class Studio {
       ariaLabel: translate("studio.workspace"),
     });
     this.toolsSlots = {
-      top: html.div(),
+      top: document.querySelector("#studio-toolbar"),
       bottom: document.querySelector("#studio-bottom-tools"),
       left: document.querySelector("#studio-tools"),
     };
@@ -141,22 +144,15 @@ export class Studio {
     this.sideButtons = Object.fromEntries(
       SIDES.map((side) => [side, this.makeSideButton(side)])
     );
-    toolbar.append(
-      html.div({ class: "studio-toolbar-start" }, [
-        this.sideButtons.left,
-        this.workspaceBar,
-      ]),
-      this.toolsSlots.top,
-      html.div({ class: "studio-toolbar-end" }, [
-        this.masters.element,
-        this.sideButtons.right,
-      ])
-    );
+    topBar.prepend(this.sideButtons.left);
+    topBar.append(this.workspaceBar, this.masters.element, this.sideButtons.right);
 
     this.builder = new StudioBuilder(this);
     this.toolBar = new StudioToolBar(this.editorController);
     this.hintLine = new StudioHintLine(this.editorController);
     this.hintLine.element.prepend(this.makeStatusGrip(), this.toolBar.element);
+    this.interfaceSize = new StudioInterfaceSize();
+    this.hintLine.element.append(this.interfaceSize.element);
     this.infoBox = new StudioInfoBox(this.editorController);
 
     // The setting that the classic layout has for this
@@ -261,8 +257,9 @@ export class Studio {
     if (this.toolsOverlay.parentElement !== slot) {
       slot.append(this.toolsOverlay);
     }
-    this.toolsSlots.bottom.hidden = toolsPlace !== "bottom";
-    this.toolsSlots.left.hidden = toolsPlace !== "left";
+    for (const [place, slot] of Object.entries(this.toolsSlots)) {
+      slot.hidden = place !== toolsPlace;
+    }
     applicationSettingsController.model.toolsMenuPosition =
       toolsPlace === "bottom" ? "bottom" : "top";
   }
