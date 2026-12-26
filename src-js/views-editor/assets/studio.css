@@ -96,19 +96,6 @@
 
 /* Toolbar */
 
-.studio-layout #studio-toolbar:not([hidden], .overlay-layer-hidden) {
-  grid-column: 1 / -1;
-  grid-row: 2;
-  z-index: 110; /* the sub tools drop down over the panels and the canvas */
-  display: grid;
-  place-items: center;
-  min-height: var(--studio-toolbar-height);
-  padding: 0 0.8em;
-  box-sizing: border-box;
-  background-color: var(--ui-element-background-color);
-  border-bottom: 1px solid var(--studio-border-color);
-}
-
 .studio-tools-slot {
   min-width: 0;
 }
@@ -128,24 +115,33 @@
   box-shadow: none;
 }
 
-/* Only as wide as the tools, so that the canvas can be seen on both sides */
-.studio-layout #studio-bottom-tools:not([hidden], .overlay-layer-hidden) {
+/* At the top and at the bottom, the tools float over the canvas. The bar is only as
+   wide as the tools, so that the canvas can be seen on both sides. */
+.studio-layout
+  :is(#studio-toolbar, #studio-bottom-tools):not([hidden], .overlay-layer-hidden) {
   grid-column: 3;
   grid-row: 3;
-  align-self: end;
   justify-self: center;
   z-index: 110; /* the sub tools open over the panels and the canvas */
   display: grid;
   place-items: center;
   box-sizing: border-box;
-  max-width: calc(100% - 7.5rem); /* the panel tabs are at both sides */
+  max-width: calc(100% - 1.2rem);
   min-height: var(--studio-toolbar-height);
-  margin-bottom: 0.6rem;
+  margin: 0.6rem 0;
   padding: 0 0.6rem 0 0.2rem;
   background-color: var(--ui-element-background-color);
   border: 1px solid var(--studio-border-color);
   border-radius: var(--ui-radius-l);
   box-shadow: 0 2px 10px #0002;
+}
+
+.studio-layout #studio-toolbar {
+  align-self: start;
+}
+
+.studio-layout #studio-bottom-tools {
+  align-self: end;
 }
 
 /* At the bottom, the sub tools open upwards */
@@ -1865,6 +1861,7 @@ panel-tool-hints .studio-interface-size {
   display: none;
 }
 
-.studio-layout.font-map-open #studio-bottom-tools:not([hidden], .overlay-layer-hidden) {
+.studio-layout.font-map-open
+  :is(#studio-toolbar, #studio-bottom-tools):not([hidden], .overlay-layer-hidden) {
   display: none;
 }

@@ -156,8 +156,7 @@ export class Studio {
   }
 
   start() {
-    // The menus, the workspaces and the masters share one bar. The tools only have a
-    // bar if they are at the top.
+    // The menus, the workspaces and the masters share one bar
     const topBar = document.querySelector(".top-bar-container");
     this.toolsOverlay = document.querySelector("#tools-draggable");
 
@@ -394,7 +393,7 @@ export class Studio {
     const { y, height } = this.floatingArea;
     const { innerWidth } = window;
     return {
-      top: { x: innerWidth * 0.2, y: y - 44, width: innerWidth * 0.6, height: 44 },
+      top: { x: innerWidth * 0.2, y: y + 10, width: innerWidth * 0.6, height: 44 },
       bottom: {
         x: innerWidth * 0.2,
         y: y + height - 54,
@@ -732,6 +731,7 @@ export class Studio {
       }
     }
 
+    this.placeTools(); // first, as the panels stay clear of the tools
     this.placeFloatingPanels();
 
     // Tell the panels only when everything is in place, as they may measure
@@ -740,7 +740,6 @@ export class Studio {
       panel.toggle?.(isOpen, focus);
     }
 
-    this.placeTools();
     this.placeStatusBar();
     this.editorController.setHiddenTools(this.layout.hiddenTools);
     this.updateWorkspaceBar();
@@ -765,20 +764,33 @@ export class Studio {
     return { x: 0, y: top, width: window.innerWidth, height: bottom - top };
   }
 
-  // The tools at the bottom float over the canvas. A panel can be next to them,
-  // but not behind them.
+  // The tools float over the canvas, unless they have a column of their own
+  get floatingTools() {
+    const { toolsPlace } = this.layout;
+    const rect =
+      toolsPlace !== "left" && this.toolsSlots[toolsPlace].getBoundingClientRect();
+    return rect?.width ? { place: toolsPlace, rect } : null;
+  }
+
+  // A panel can be next to the floating tools, but not behind them
   keepPanelInView(rect) {
     const area = this.floatingArea;
     const inView = keepInView(rect, area);
-    const tools = this.toolsSlots.bottom.getBoundingClientRect();
+    const tools = this.floatingTools;
     if (
-      !tools.width ||
-      inView.x >= tools.right ||
-      inView.x + inView.width <= tools.left
+      !tools ||
+      inView.x >= tools.rect.right ||
+      inView.x + inView.width <= tools.rect.left
     ) {
       return inView;
     }
-    return keepInView(rect, { ...area, height: tools.top - area.y });
+    const { top, bottom } = tools.rect;
+    return keepInView(
+      rect,
+      tools.place === "top"
+        ? { ...area, y: bottom, height: area.y + area.height - bottom }
+        : { ...area, height: top - area.y }
+    );
   }
 
   placeFloatingPanels() {
