@@ -96,8 +96,7 @@ export class UnlitElement extends SimpleElement {
   }
 
   async _render() {
-    this.shadowRoot.innerHTML = "";
-    this._attachStyles();
+    this._resetShadowRoot();
 
     // If we are asked to render again while waiting, for example because the
     // element moved to another place in the document, the last one wins.
@@ -116,6 +115,27 @@ export class UnlitElement extends SimpleElement {
     elements = elements.flat();
     for (const element of elements) {
       this.shadowRoot.append(element);
+    }
+  }
+
+  _resetShadowRoot() {
+    // Remove everything except our style elements: attaching those again makes the
+    // browser load and parse the style sheets for every update of every element.
+    const numStyles = this._additionalStyles.length;
+    if (
+      this._styleElements?.numStyles !== numStyles ||
+      this._styleElements.some((element) => element.parentNode !== this.shadowRoot)
+    ) {
+      this.shadowRoot.innerHTML = "";
+      this._attachStyles();
+      this._styleElements = [...this.shadowRoot.childNodes];
+      this._styleElements.numStyles = numStyles;
+      return;
+    }
+    for (const node of [...this.shadowRoot.childNodes]) {
+      if (!this._styleElements.includes(node)) {
+        node.remove();
+      }
     }
   }
 }

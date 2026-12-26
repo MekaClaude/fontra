@@ -69,6 +69,7 @@ export class GlyphCell extends UnlitElement {
 
   :host {
     display: inline-block;
+    contain: paint; /* a cell that changes doesn't make the others paint again */
     --glyph-cell-scale-factor: calc(var(--glyph-cell-scale-factor-override, 1));
   }
 
@@ -193,6 +194,23 @@ export class GlyphCell extends UnlitElement {
   }
   `;
 
+  // There can be thousands of cells: let them share one style sheet, instead of each
+  // loading its own, because each of those makes the browser update the layout. The
+  // first rule is what we need from shared.css.
+  static _getSharedStyleSheet() {
+    if (!this._sharedStyleSheet) {
+      this._sharedStyleSheet = new CSSStyleSheet();
+      this._sharedStyleSheet.replaceSync(
+        `*, *::before, *::after { box-sizing: border-box; } ${this.styles}`
+      );
+    }
+    return this._sharedStyleSheet;
+  }
+
+  _attachStyles() {
+    this.shadowRoot.adoptedStyleSheets = [this.constructor._getSharedStyleSheet()];
+  }
+
   constructor(fontController, glyphName, codePoints, locationController, locationKey) {
     super();
     this.title = formatGlyphInfoForTooltip(glyphName, codePoints);
@@ -245,6 +263,7 @@ export class GlyphCell extends UnlitElement {
       this._outlineCheck = null;
       this._glyphNote = "";
       this._glyphNotExported = false;
+      this._contentKey = null;
       return;
     }
 
@@ -267,7 +286,7 @@ export class GlyphCell extends UnlitElement {
         varGlyph,
         glyphController.sourceIndex
       );
-      this.requestUpdate();
+      this._requestUpdateIfNeeded(null, null);
       return;
     }
 
@@ -292,20 +311,23 @@ export class GlyphCell extends UnlitElement {
       ((1 + 2 * this.marginSide) * size * glyphController.xAdvance) / unitsPerEm
     );
 
+    const pathString = svgPath.getPath();
+    const viewBox = svg.viewBox(
+      -this.marginSide * unitsPerEm,
+      -(ascender + this.marginTop * unitsPerEm),
+      Math.max(glyphController.xAdvance + 2 * this.marginSide * unitsPerEm, 1), // a width of 0 is problematic
+      ascender - descender + (this.marginTop + this.marginBottom) * unitsPerEm
+    );
+
     const svgElement = svg.svg(
       {
-        viewBox: svg.viewBox(
-          -this.marginSide * unitsPerEm,
-          -(ascender + this.marginTop * unitsPerEm),
-          Math.max(glyphController.xAdvance + 2 * this.marginSide * unitsPerEm, 1), // a width of 0 is problematic
-          ascender - descender + (this.marginTop + this.marginBottom) * unitsPerEm
-        ),
+        viewBox,
         width: "100%",
         height: "100%",
       },
       [
         svg.path({
-          d: svgPath.getPath(),
+          d: pathString,
           transform: new Transform(1, 0, 0, -1, 0, 0),
         }),
       ]
@@ -317,10 +339,29 @@ export class GlyphCell extends UnlitElement {
       glyphController.sourceIndex
     );
     this._glyphSVG = svgElement;
-    this.requestUpdate();
+    this._requestUpdateIfNeeded(pathString, viewBox);
+  }
+
+  _requestUpdateIfNeeded(pathString, viewBox) {
+    // We get here each time the cell scrolls into view. Building the same contents
+    // again would make the browser lay out and paint all cells of the section.
+    this._contentKey = JSON.stringify([
+      pathString,
+      viewBox,
+      this.width,
+      this._glyphStatusColor,
+      this._glyphNote,
+      this._glyphNotExported,
+      this._compatibilityReport,
+      this._outlineCheck,
+    ]);
+    if (this._contentKey !== this._renderedContentKey) {
+      this.requestUpdate();
+    }
   }
 
   render() {
+    this._renderedContentKey = this._contentKey;
     const fallbackFontSize = this.height / 2;
     this._glyphCellContent = html.div(
       {

@@ -27,7 +27,17 @@
         min-height: 100%;
       }
 
+      /* core.css makes pages that fill the window, and scroll only parts of it.
+         This page is a document: the page itself scrolls. */
+      html {
+        overflow: hidden auto;
+        touch-action: auto;
+      }
+
       body {
+        height: auto;
+        overflow: visible;
+        touch-action: auto;
         background-color: var(--background-color, #1e1e1e);
         color: var(--foreground-color, inherit);
       }
@@ -333,7 +343,7 @@
     </header>
     <main class="guide-main" id="guide-main"></main>
   </body>
-  <script type="module" src="js/fontra-core.b3175e9c.js"></script>
-<script type="module" src="js/views-editor.6d7675c1.js"></script>
+  <script type="module" src="js/fontra-core.f868de45.js"></script>
+<script type="module" src="js/views-editor.90993d11.js"></script>
 <script type="module" src="js/featureguide.1433f497.js"></script>
 </html>
