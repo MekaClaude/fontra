@@ -66,6 +66,101 @@ export const FEATURE_TUTORIALS = {
   },
 
   // Editor UI
+  "studio": {
+    minutes: 3,
+    goal: "Arrange the editor for the work you do today.",
+    steps: [
+      {
+        text: "Click Space in the top bar, then Draw. See how the tabs and the tools change.",
+        tip: "Each workspace remembers its own arrangement.",
+        target: { selector: ".studio-workspaces" },
+      },
+      {
+        text: "Click the arrow of a card to fold it, and again to unfold it.",
+      },
+      {
+        text: "Drag a card by its title to another place in the tab, or to another tab.",
+        tip: "Prefer a menu? Click the … button of the card.",
+      },
+      {
+        text: "Click “Build your studio” and look around. Type a workspace name and save it, or click Cancel.",
+        tip: "Come back to this card when you have closed that screen.",
+        target: { selector: ".studio-build-button" },
+      },
+      {
+        text: "Click the canvas and press Tab to hide everything else. Press Tab again to bring it back.",
+        tip: "Lost a panel? Open “Workspace options” (…) in the top bar and choose Reset.",
+      },
+    ],
+  },
+  "font-map": {
+    minutes: 2,
+    goal: "Find out which letter to draw next.",
+    steps: [
+      {
+        text: "Click Map in the top bar.",
+        target: { selector: ".studio-font-map-button" },
+      },
+      {
+        text: "Choose Lowercase, Capitals or Figures.",
+        tip: "The two large letters come first. They decide the shapes of the others.",
+      },
+      {
+        text: "Look at the families around them. Grey letters are not drawn yet.",
+      },
+      {
+        text: "Click a letter. The map closes and the letter is on the canvas.",
+        tip: "To close the map without choosing, press Escape.",
+      },
+    ],
+  },
+  "screenshots": {
+    minutes: 1,
+    goal: "Make a clean picture of a word.",
+    steps: [
+      openPanel("text-entry", "Open Text Entry and type a word."),
+      {
+        text: "Click the camera in the status bar, at the bottom right. Choose Preview, then “Save…”, or click beside the picture to close it.",
+        tip: "Preview shows the word without points and guides. Canvas shows them.",
+        target: { selector: ".studio-screenshot-button" },
+      },
+    ],
+  },
+  "stroke-weight": {
+    minutes: 3,
+    goal: "Draw a line, make it thick, and turn it into a shape.",
+    steps: [
+      {
+        text: "Double-click a letter to open it for editing. An empty glyph is best.",
+        done: { editing: true },
+      },
+      {
+        text: "Choose the Pen Tool and click three or four places. Leave the line open.",
+        target: { tool: "pen-tool-cubic" },
+        done: { edited: 2 },
+      },
+      {
+        text: "Choose the Stroke Weight tool in the toolbar.",
+        target: { tool: "stroke-weight-tool" },
+        done: { tool: "stroke-weight-tool" },
+      },
+      {
+        text: "Drag away from the line until you like the thickness.",
+        done: { edited: 1 },
+      },
+      openPanel(
+        "stroke-weight",
+        "Open Stroke Weight in the right sidebar, and try other ends and corners.",
+        "You can still move the points of the line with the Pointer Tool."
+      ),
+      {
+        text: "Click “Convert Stroke to Shape”, or press Enter on the canvas.",
+        tip: "Do this before you export. Ctrl+Z (Cmd+Z on a Mac) brings the line back.",
+        target: { panel: "stroke-weight" },
+        done: { edited: 1 },
+      },
+    ],
+  },
   "text-entry-panel": {
     minutes: 1,
     goal: "Put a test word on the canvas and judge letters next to each other.",
@@ -410,6 +505,48 @@ export const FEATURE_TUTORIALS = {
         text: "Look at the checks in each stage. They read your font and never change it.",
         tip: "“Look” is advice. Only “To do” holds a stage back.",
         target: { panel: "sketch-to-release" },
+      },
+    ],
+  },
+  "opentype-course": {
+    minutes: 3,
+    goal: "Change a line of feature code and see what it does.",
+    requires: "opentype-course",
+    steps: [
+      openPanel("opentype-course", "Open OpenType Features."),
+      {
+        text: "On Course, open the first lesson and read it.",
+        target: { panel: "opentype-course" },
+      },
+      {
+        text: "Under “Try it”, change the text or the code and watch the result.",
+        tip: "This is a practice font. Your own font does not change.",
+        target: { panel: "opentype-course" },
+      },
+      {
+        text: "Click “My font” at the top of the panel to see which features your font has.",
+        target: { panel: "opentype-course" },
+      },
+    ],
+  },
+  "variable-components-course": {
+    minutes: 3,
+    goal: "Shape a letter with sliders instead of points.",
+    requires: "variable-components",
+    steps: [
+      openPanel("variable-components", "Open Variable Components."),
+      {
+        text: "On Course, open the first lesson and read it.",
+        target: { panel: "variable-components" },
+      },
+      {
+        text: "Click Workshop and choose a letter, such as o.",
+        target: { panel: "variable-components" },
+      },
+      {
+        text: "Move the sliders. Click “Show the example” to compare.",
+        tip: "Nothing changes in your font until you click “Put this letter in my font”.",
+        target: { panel: "variable-components" },
       },
     ],
   },

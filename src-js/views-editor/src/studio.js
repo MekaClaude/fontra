@@ -291,6 +291,7 @@ export class Studio {
     return html.button(
       {
         type: "button",
+        class: "studio-screenshot-button",
         title,
         ariaLabel: title,
         onclick: () => this.screenshot.open(),

@@ -118,6 +118,18 @@ describe("feature tutorials", () => {
       }
     }
   });
+
+  it("point at buttons that exist", () => {
+    const studio = readFileSync(new URL("studio.js", srcURL), "utf-8");
+    for (const { name, step } of steps) {
+      if (step.target?.selector) {
+        const className = step.target.selector.replace(/^\./, "");
+        expect(studio.includes(`"${className}"`), `${name}: ${className}`).to.equal(
+          true
+        );
+      }
+    }
+  });
 });
 
 describe("tutorial progress", () => {
