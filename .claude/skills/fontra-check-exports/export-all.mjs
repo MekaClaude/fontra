@@ -48,9 +48,12 @@ for (const format of formats) {
     await sleep(1500);
     const now = size(file) || size(ufoFolder);
     const windows = (await app.agent("state")).split("\n")[0].split(" ; ");
-    if (/(^|; |\n)(OK|Close)( ;|\n|$)/.test(await app.agent("names"))) {
-      const texts = (await app.agent("texts")).split(/ ; |\n/);
-      message = texts
+    // One line per window. The main window has a Close button too: don't press that.
+    const texts = (await app.agent("texts")).split("\n");
+    const dialog = texts.find((line) => /(^| )Button:OK( |$)/.test(line));
+    if (dialog) {
+      message = dialog
+        .split(" ; ")
         .filter((t) => /^(Text|Edit|Document):./.test(t))
         .map((t) => t.replace(/^\w+:/, ""))
         .join(" ");
@@ -69,7 +72,7 @@ for (const format of formats) {
       : `${path.basename(written)}, size ${size(written)}, ${seconds} s`;
   console.log(format, title, message.slice(0, 1200));
   if (message) {
-    await app.agent("button|^(OK|Close)$");
+    await app.agent("button|^OK$");
     await sleep(700);
   }
 }

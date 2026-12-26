@@ -62,7 +62,7 @@ for (const [menu, item, url] of [
     await page.waitFor("textOf().length > 100");
     check(item, true);
     await page.shot(item.replaceAll(" ", "-"));
-    await app.agent("tab|Glyph Editor");
+    await app.agent("tab|Type Design");
   });
 }
 console.log(await app.agent("shot|window"));
