@@ -244,6 +244,62 @@ def main():
 
         check("takes a picture of the window", capturesWindow)
 
+        def titleBar():
+            tabs.setCurrentWidget(editor)
+            bar = tabs.titleBar
+            if "Glyph" not in [button.text() for button in bar.menuButtons]:
+                return [button.text() for button in bar.menuButtons]
+            QTest.mouseClick(bar.menuButtons[0], Qt.MouseButton.LeftButton)
+            if not waitFor(lambda: bar.openMenuIndex == 0, 3):
+                return "the menu didn't open"
+            QTest.mouseClick(bar.menuButtons[0], Qt.MouseButton.LeftButton)
+            if not waitFor(lambda: bar.openMenuIndex == -1, 3):
+                return "the menu didn't close"
+            if bar.folderButton.isHidden() or "Test.fontra" not in (
+                bar.folderButton.toolTip()
+            ):
+                return "no folder button"
+            QTest.mouseClick(bar.homeButton, Qt.MouseButton.LeftButton)
+            if tabs.currentIndex() != 0:
+                return "the icon doesn't lead to the home screen"
+            titles = [button.text() for button in bar.menuButtons]
+            tabs.setCurrentWidget(editor)
+            return titles == ["File", "Settings", "Help"] or titles
+
+        check("shows the menus of the page in the title bar", titleBar)
+
+        def showsFolder():
+            shown = []
+            pak.showInFolder = shown.append
+            js(editor, "window.fontraPak.showFontInFolder()")
+            waitFor(lambda: shown, 3)
+            return shown == [fontPath] or str(shown)
+
+        check("shows the font in its folder", showsFolder)
+
+        def appearance():
+            def setSize(size):
+                js(
+                    editor,
+                    """window.fontraPak.setAppearance({isDark: true, corners: "round",
+                      interfaceSize: %s, colors: {accent: "#123456", bar: "nonsense"}});
+                    """
+                    % size,
+                )
+
+            setSize(130)
+            if not waitFor(lambda: abs(overview.zoomFactor() - 1.3) < 0.01, 3):
+                return overview.zoomFactor()
+            colors = manager.appearance.colors
+            if colors["accent"] != "#123456" or colors["bar"] != "#3c3c3c":
+                return colors
+            if pak.loadAppearance(pak.applicationSettings) != manager.appearance:
+                return "not saved"
+            setSize(100)
+            return bool(waitFor(lambda: abs(overview.zoomFactor() - 1) < 0.01, 3))
+
+        check("follows the appearance settings", appearance)
+
         def namedWindows():
             for _ in range(2):
                 js(

@@ -9,6 +9,7 @@ Qt WebEngine requires that.
 """
 
 import base64
+import html
 import json
 import os
 import pathlib
@@ -17,6 +18,7 @@ import secrets
 from PyQt6.QtCore import (
     QBuffer,
     QIODevice,
+    QPoint,
     QSettings,
     QStandardPaths,
     Qt,
@@ -41,10 +43,19 @@ from PyQt6.QtWidgets import (
     QMainWindow,
     QMenu,
     QMessageBox,
+    QStackedWidget,
     QTabBar,
-    QTabWidget,
-    QToolButton,
+    QVBoxLayout,
+    QWidget,
 )
+
+from appearance import (
+    Appearance,
+    loadAppearance,
+    saveAppearance,
+    styleNativeTitleBar,
+)
+from titlebar import TitleBar
 
 try:
     from PyQt6.QtWebEngineCore import QWebEnginePermission
@@ -98,7 +109,7 @@ CAPTURE_MESSAGE = f"fontra-pak-capture-{secrets.token_hex(8)}"
 CAPTURE_SCRIPT = """
 (() => {
   let finish = null;
-  window.fontraPak = {
+  window.fontraPak = Object.assign(window.fontraPak ?? {}, {
     captureWindow() {
       return new Promise((resolve, reject) => {
         finish?.("");
@@ -110,15 +121,45 @@ CAPTURE_SCRIPT = """
       finish?.(url);
       finish = null;
     },
-  };
+  });
 })();
 """ % json.dumps(CAPTURE_MESSAGE)
+
+# What a page can tell us, or ask from us. Only Fontra itself is shown in our pages,
+# but we still check everything we get: see Page.handleShellMessage().
+SHELL_MESSAGE = f"fontra-pak-shell-{secrets.token_hex(8)}:"
+SHELL_SCRIPT = """
+(() => {
+  const send = (name) => (value) =>
+    console.debug(%s + JSON.stringify([name, value ?? null]));
+  window.fontraPak = Object.assign(window.fontraPak ?? {}, {
+    setAppearance: send("setAppearance"),
+    setMenus: send("setMenus"),
+    menuChanged: send("menuChanged"),
+    setProject: send("setProject"),
+    showFontInFolder: send("showFontInFolder"),
+    command: send("command"),
+  });
+})();
+""" % json.dumps(SHELL_MESSAGE)
+IN_TAB_SCRIPT = (
+    "window.fontraPak = Object.assign(window.fontraPak ?? {}, { isInTab: %s });"
+)
 
 
 def setChromiumFlags() -> None:
     """Call this before creating the QApplication"""
     name = "QTWEBENGINE_CHROMIUM_FLAGS"
     os.environ[name] = " ".join([os.environ.get(name, ""), *CHROMIUM_FLAGS]).strip()
+
+
+def makeScript(sourceCode: str, name: str = "") -> QWebEngineScript:
+    script = QWebEngineScript()
+    script.setName(name)
+    script.setSourceCode(sourceCode)
+    script.setInjectionPoint(QWebEngineScript.InjectionPoint.DocumentCreation)
+    script.setWorldId(QWebEngineScript.ScriptWorldId.MainWorld)
+    return script
 
 
 def isSameOrigin(url: QUrl, other: QUrl) -> bool:
@@ -163,10 +204,15 @@ class FontWindowManager:
         self.settings = settings
         self.openExternalURL = openExternalURL
         self.openLocalFile = None
+        self.showFontInFolder = lambda url: None
         self.tabs: PageTabs | None = None
         self.views: list[PageView] = []
         self.popups: list[PopupWindow] = []
         self.allClosedCallback = None
+        # What a page can ask for: name -> function
+        self.commands = {}
+        self.appearance: Appearance = loadAppearance(settings)
+        self.appearanceCallback = None
 
         # A named profile is stored on disk, so that the user's Fontra settings
         # (theme, shortcuts, enabled plug-ins) are remembered between launches.
@@ -175,12 +221,8 @@ class FontWindowManager:
         self.profile.setHttpCacheType(QWebEngineProfile.HttpCacheType.MemoryHttpCache)
         self.profile.downloadRequested.connect(self.downloadRequested)
 
-        for sourceCode in [FOCUS_SCRIPT, CAPTURE_SCRIPT]:
-            script = QWebEngineScript()
-            script.setSourceCode(sourceCode)
-            script.setInjectionPoint(QWebEngineScript.InjectionPoint.DocumentCreation)
-            script.setWorldId(QWebEngineScript.ScriptWorldId.MainWorld)
-            self.profile.scripts().insert(script)
+        for sourceCode in [FOCUS_SCRIPT, CAPTURE_SCRIPT, SHELL_SCRIPT]:
+            self.profile.scripts().insert(makeScript(sourceCode))
 
         webSettings = self.profile.settings()
         attributes = QWebEngineSettings.WebAttribute
@@ -212,6 +254,31 @@ class FontWindowManager:
             scheme = QGuiApplication.styleHints().colorScheme()
             color = QColor(*[int(part) for part in parts])
             self.settings.setValue(f"{BACKGROUND_KEY}-{scheme.name}", color.name())
+
+    def setAppearance(self, appearance: Appearance) -> None:
+        if appearance == self.appearance:
+            return
+        self.appearance = appearance
+        saveAppearance(self.settings, appearance)
+        self.appearanceWasChanged()
+
+    def colorSchemeChanged(self) -> None:
+        self.appearance = loadAppearance(self.settings)
+        self.appearanceWasChanged()
+
+    def appearanceWasChanged(self) -> None:
+        for view in self.views:
+            view.updateZoom()
+        for popup in self.popups:
+            styleNativeTitleBar(popup, self.appearance)
+        if self.appearanceCallback is not None:
+            self.appearanceCallback()
+
+    def runCommand(self, name: str) -> None:
+        command = self.commands.get(name)
+        if command is not None:
+            # Commands can show a dialog: let the page continue first
+            QTimer.singleShot(0, command)
 
     def isInternalURL(self, url: QUrl) -> bool:
         if url.isEmpty() or url.scheme() in {"about", "blob", "data"}:
@@ -346,6 +413,10 @@ class FontWindowManager:
 class Page(QWebEnginePage):
     focusRequested = pyqtSignal()
     captureRequested = pyqtSignal()
+    menusReceived = pyqtSignal(list)
+    openMenuReceived = pyqtSignal(int)
+    projectReceived = pyqtSignal(dict)
+    folderRequested = pyqtSignal()
 
     def __init__(self, manager: FontWindowManager, parent):
         super().__init__(manager.profile, parent)
@@ -360,8 +431,37 @@ class Page(QWebEnginePage):
             self.focusRequested.emit()
         elif message == CAPTURE_MESSAGE:
             self.captureRequested.emit()
+        elif message.startswith(SHELL_MESSAGE):
+            self.handleShellMessage(message.removeprefix(SHELL_MESSAGE))
         else:
             super().javaScriptConsoleMessage(level, message, lineNumber, sourceID)
+
+    def handleShellMessage(self, message):
+        if not isSameOrigin(self.url(), self.manager.serverURL):
+            return
+        try:
+            name, value = json.loads(message)
+        except (TypeError, ValueError):
+            return
+        if name == "setAppearance":
+            appearance = Appearance.fromDict(value)
+            if appearance is not None:
+                self.manager.setAppearance(appearance)
+        elif name == "setMenus" and isinstance(value, list):
+            self.menusReceived.emit([str(title) for title in value])
+        elif name == "menuChanged" and isinstance(value, int):
+            self.openMenuReceived.emit(value)
+        elif name == "setProject" and isinstance(value, dict):
+            self.projectReceived.emit(
+                {
+                    "title": str(value.get("title", "")),
+                    "isReadOnly": value.get("isReadOnly") is True,
+                }
+            )
+        elif name == "showFontInFolder":
+            self.folderRequested.emit()
+        elif name == "command" and isinstance(value, str):
+            self.manager.runCommand(value)
 
     def acceptNavigationRequest(self, url, navigationType, isMainFrame):
         if isMainFrame and not self.manager.isInternalURL(url):
@@ -401,6 +501,8 @@ class Page(QWebEnginePage):
 
 class PageView(QWebEngineView):
     fullScreenToggled = pyqtSignal(bool)
+    menusChanged = pyqtSignal()
+    openMenuChanged = pyqtSignal(int)
 
     def __init__(self, manager: FontWindowManager, url: QUrl):
         super().__init__()
@@ -410,6 +512,9 @@ class PageView(QWebEngineView):
         self.isClosed = False
         self.reloadWhenShown = False
         self.devToolsView = None
+        self.menus: list[str] = []
+        self.project: dict | None = None
+        self.hasNewMenus = False
 
         # If the page doesn't respond, close it anyway
         self.closeTimer = QTimer(self)
@@ -426,7 +531,19 @@ class PageView(QWebEngineView):
         self.setPage(page)
         # Without this, new pages flash white
         page.setBackgroundColor(manager.backgroundColor)
+        page.loadStarted.connect(self.pageStarted)
         page.loadFinished.connect(self.pageLoaded)
+        page.menusReceived.connect(self.setMenus)
+        page.openMenuReceived.connect(self.openMenuChanged)
+        page.projectReceived.connect(self.setProject)
+        page.folderRequested.connect(self.showFontInFolder)
+        # Chromium has its own idea of zooming, for example with Ctrl and the mouse
+        # wheel. The interface size is ours.
+        if hasattr(page, "zoomFactorChanged"):
+            page.zoomFactorChanged.connect(
+                lambda factor: QTimer.singleShot(0, self.updateZoom)
+            )
+        self.updateZoom()
         page.focusRequested.connect(lambda: manager.showView(self))
         page.captureRequested.connect(self.captureWindow)
         page.windowCloseRequested.connect(self.unloadPage)
@@ -440,7 +557,53 @@ class PageView(QWebEngineView):
         url = self.page().url()
         return self.initialURL if url.isEmpty() else url
 
+    def updateZoom(self):
+        zoom = self.manager.appearance.scale
+        if not self.isClosed and abs(self.zoomFactor() - zoom) > 0.001:
+            self.setZoomFactor(zoom)
+
+    def callShell(self, name, *args):
+        """Call a function that the page gave us"""
+        arguments = ", ".join(json.dumps(arg) for arg in args)
+        self.page().runJavaScript(f"window.fontraPak?.{name}?.({arguments})")
+
+    def setInTab(self, isInTab: bool):
+        """In a tab, the title bar of the window has the menus of the page"""
+        scripts = self.page().scripts()
+        for script in scripts.find("inTab"):
+            scripts.remove(script)
+        value = json.dumps(isInTab)
+        scripts.insert(makeScript(IN_TAB_SCRIPT % value, "inTab"))
+        self.page().runJavaScript(
+            f"if (window.fontraPak) {{ window.fontraPak.isInTab = {value};"
+            f" document.documentElement.classList.toggle('in-tab', {value});"
+            f" window.fontraPak.onInTabChange?.({value}); }}"
+        )
+
+    def setMenus(self, menus):
+        self.hasNewMenus = True
+        if menus != self.menus:
+            self.menus = menus
+            self.menusChanged.emit()
+
+    def setProject(self, project):
+        self.project = project
+        self.menusChanged.emit()
+
+    def showFontInFolder(self):
+        self.manager.showFontInFolder(self.requestedURL)
+
+    def pageStarted(self):
+        self.hasNewMenus = False
+        self.openMenuChanged.emit(-1)
+
     def pageLoaded(self, ok):
+        self.updateZoom()
+        if not self.hasNewMenus and (self.menus or self.project):
+            # Another page than before, without menus
+            self.menus = []
+            self.project = None
+            self.menusChanged.emit()
         if ok and isSameOrigin(self.page().url(), self.manager.serverURL):
             self.page().runJavaScript(
                 "getComputedStyle(document.body).backgroundColor",
@@ -540,100 +703,174 @@ class PageView(QWebEngineView):
         self.manager.viewClosed(self)
 
 
-class PageTabs(QTabWidget):
-    """The tabs of the main window. The first tab is the home screen, and can't be
-    closed."""
+class PageTabs(QWidget):
+    """The contents of the main window: the title bar with the tabs, and the page of
+    the current tab. The first one is the home screen, which has no tab: the icon in
+    the title bar leads to it."""
 
+    currentChanged = pyqtSignal(int)
     pageFullScreenToggled = pyqtSignal(bool)
+    folderRequested = pyqtSignal(PageView)
 
-    def __init__(self, manager: FontWindowManager, home, parent):
+    def __init__(self, manager: FontWindowManager, home, appIcon, parent):
         super().__init__(parent)
         self.manager = manager
-        self.setDocumentMode(True)
-        self.setMovable(True)
-        self.setTabsClosable(True)
-        self.setUsesScrollButtons(True)
-        self.setElideMode(Qt.TextElideMode.ElideRight)
-        self.addTab(home, "Home")
-        for side in [QTabBar.ButtonPosition.LeftSide, QTabBar.ButtonPosition.RightSide]:
-            self.tabBar().setTabButton(0, side, None)
         self.home = home
+        self.homeMenus = []
+        self.views: list[PageView] = []  # in the order of the tabs
         self.previousWidget = None
         self.lastWidget = home
 
-        self.tabCloseRequested.connect(self.closeTab)
-        self.tabBar().tabMoved.connect(self.keepHomeFirst)
-        self.tabBar().setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
-        self.tabBar().customContextMenuRequested.connect(self.showContextMenu)
-        self.currentChanged.connect(self.currentWasChanged)
+        self.titleBar = TitleBar(appIcon)
+        self.stack = QStackedWidget()
+        self.stack.addWidget(home)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+        layout.addWidget(self.titleBar)
+        layout.addWidget(self.stack, 1)
 
-    def setOpenMenu(self, menu: QMenu):
-        button = QToolButton()
-        button.setText("+  Font")
-        button.setToolTip("New or open font")
-        button.setStyleSheet(
-            "QToolButton { padding: 3px 10px; }"
-            "QToolButton::menu-indicator { image: none; }"
-        )
-        button.setAutoRaise(True)
-        button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-        button.setMenu(menu)
-        self.setCornerWidget(button)
+        bar = self.tabBar()
+        bar.setAtHome(True)
+        bar.tabMoved.connect(lambda a, b: self.views.insert(b, self.views.pop(a)))
+        bar.tabCloseRequested.connect(lambda index: self.closeTab(index + 1))
+        bar.currentChanged.connect(self.tabWasSelected)
+        # At home, the current tab of the tab bar isn't open, but can be clicked
+        bar.tabBarClicked.connect(self.tabWasSelected)
+        bar.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        bar.customContextMenuRequested.connect(self.showContextMenu)
+        self.titleBar.homeButton.clicked.connect(self.goHome)
+        self.titleBar.folderButton.clicked.connect(self.requestFolder)
+        self.titleBar.menuRequested.connect(self.openPageMenu)
+        self.titleBar.menuDismissed.connect(self.closePageMenu)
+        self.titleBar.homeButton.isSelected = True
+
+    # The same methods as QTabWidget has, and these count the home screen, too
+
+    def tabBar(self) -> QTabBar:
+        return self.titleBar.tabs
+
+    def count(self) -> int:
+        return len(self.views) + 1
+
+    def widget(self, index) -> QWidget | None:
+        widgets = [self.home, *self.views]
+        return widgets[index] if 0 <= index < len(widgets) else None
+
+    def indexOf(self, widget) -> int:
+        widgets = [self.home, *self.views]
+        return widgets.index(widget) if widget in widgets else -1
+
+    def currentWidget(self) -> QWidget:
+        return self.stack.currentWidget()
+
+    def currentIndex(self) -> int:
+        return self.indexOf(self.currentWidget())
+
+    def setCurrentIndex(self, index: int):
+        widget = self.widget(index)
+        if widget is not None:
+            self.setCurrentWidget(widget)
+
+    def tabText(self, index: int) -> str:
+        return self.tabBar().tabText(index - 1) if index > 0 else "Home"
+
+    def setCurrentWidget(self, widget):
+        index = self.indexOf(widget)
+        if index < 0:
+            return
+        bar = self.tabBar()
+        if index > 0 and bar.currentIndex() != index - 1:
+            blocked = bar.blockSignals(True)
+            bar.setCurrentIndex(index - 1)
+            bar.blockSignals(blocked)
+        isChanged = widget is not self.currentWidget()
+        if isChanged:
+            self.closePageMenu()
+            self.stack.setCurrentWidget(widget)
+        bar.setAtHome(index == 0)
+        self.titleBar.homeButton.isSelected = index == 0
+        self.titleBar.homeButton.update()
+        if not isChanged:
+            return
+        if widget is not self.lastWidget:
+            self.previousWidget, self.lastWidget = self.lastWidget, widget
+        self.updateTitleBar()
+        if index > 0:
+            widget.setFocus()
+            self.updateTitle(index)
+        self.currentChanged.emit(index)
+
+    def tabWasSelected(self, index: int):
+        if 0 <= index < len(self.views):
+            self.setCurrentIndex(index + 1)
+
+    def goHome(self):
+        self.setCurrentIndex(0)
+
+    @property
+    def currentView(self) -> PageView | None:
+        widget = self.currentWidget()
+        return widget if isinstance(widget, PageView) else None
+
+    # Tabs
 
     def addView(self, view: PageView):
         current = self.currentIndex()
         # Like a browser: next to the tab it was opened from
-        index = self.insertTab(current + 1 if current > 0 else self.count(), view, "")
+        index = current + 1 if current > 0 else self.count()
+        self.views.insert(index - 1, view)
+        self.stack.addWidget(view)
+        bar = self.tabBar()
+        blocked = bar.blockSignals(True)
+        bar.insertTab(index - 1, "")
+        bar.blockSignals(blocked)
+        view.setInTab(True)
         view.titleChanged.connect(self.titleWasChanged)
         view.fullScreenToggled.connect(self.pageFullScreenToggled)
+        view.menusChanged.connect(self.updateTitleBar)
+        view.openMenuChanged.connect(self.pageMenuChanged)
         self.updateTitle(index)
 
     def removeView(self, view: PageView):
         index = self.indexOf(view)
         if index < 0:
             return
-        if index == self.currentIndex() and self.previousWidget is not None:
+        if view is self.currentWidget():
             # Return to the tab the user came from
-            self.setCurrentWidget(self.previousWidget)
+            target = self.previousWidget
+            if self.indexOf(target) < 0:
+                target = self.widget(index + 1) or self.widget(index - 1)
+            self.setCurrentWidget(target)
         view.titleChanged.disconnect(self.titleWasChanged)
         view.fullScreenToggled.disconnect(self.pageFullScreenToggled)
-        self.removeTab(self.indexOf(view))
+        view.menusChanged.disconnect(self.updateTitleBar)
+        view.openMenuChanged.disconnect(self.pageMenuChanged)
+        bar = self.tabBar()
+        blocked = bar.blockSignals(True)
+        self.views.remove(view)
+        bar.removeTab(index - 1)
+        if self.currentView is not None:
+            bar.setCurrentIndex(self.currentIndex() - 1)
+        bar.blockSignals(blocked)
+        self.stack.removeWidget(view)
+        view.setInTab(False)
         # The view can be deleted from here on: don't hold on to it
         if self.previousWidget is view:
             self.previousWidget = None
-        if self.lastWidget is view:
-            self.lastWidget = self.currentWidget()
 
     def titleWasChanged(self):
         self.updateTitle(self.indexOf(self.sender()))
 
     def updateTitle(self, index):
         view = self.widget(index)
-        if view is None or view.isClosing:
+        if not isinstance(view, PageView) or view.isClosing:
             return
         title, toolTip = splitTitle(view.title() or "Fontra")
-        self.setTabText(index, title.replace("&", "&&"))
-        self.setTabToolTip(index, toolTip)
+        self.tabBar().setTabText(index - 1, title.replace("&", "&&"))
+        self.tabBar().setTabToolTip(index - 1, html.escape(toolTip))
         if index == self.currentIndex():
             self.window().setWindowTitle(toolTip)
-
-    def currentWasChanged(self, index):
-        widget = self.widget(index)
-        if widget is not self.lastWidget:
-            self.previousWidget, self.lastWidget = self.lastWidget, widget
-        if isinstance(widget, PageView):
-            widget.setFocus()
-            self.updateTitle(index)
-
-    def keepHomeFirst(self):
-        index = self.indexOf(self.home)
-        if index != 0:
-            self.tabBar().moveTab(index, 0)
-
-    @property
-    def currentView(self) -> PageView | None:
-        widget = self.currentWidget()
-        return widget if isinstance(widget, PageView) else None
 
     def closeTab(self, index):
         widget = self.widget(index)
@@ -641,7 +878,7 @@ class PageTabs(QTabWidget):
             widget.requestClose()
 
     def showContextMenu(self, position):
-        view = self.widget(self.tabBar().tabAt(position))
+        view = self.widget(self.tabBar().tabAt(position) + 1)
         if not isinstance(view, PageView):
             return
         menu = QMenu(self)
@@ -652,12 +889,55 @@ class PageTabs(QTabWidget):
         menu.exec(self.tabBar().mapToGlobal(position))
 
     def closeOthers(self, view):
-        for index in reversed(range(self.count())):
-            if self.widget(index) is not view:
-                self.closeTab(index)
+        for other in reversed(self.views):
+            if other is not view:
+                other.requestClose()
 
     def step(self, delta):
         self.setCurrentIndex((self.currentIndex() + delta) % self.count())
+
+    # What the title bar shows depends on the page
+
+    def setHomeMenus(self, menus):
+        """Our own menus, as (title, QMenu), for the home screen and for pages that
+        don't have menus"""
+        self.homeMenus = menus
+        self.updateTitleBar()
+
+    def updateTitleBar(self):
+        view = self.currentView
+        self.titleBar.setMenus((view.menus if view else None) or self.homeMenus)
+        button = self.titleBar.folderButton
+        project = view.project if view else None
+        button.setVisible(project is not None)
+        if project is not None:
+            button.setShape("lockedFolder" if project["isReadOnly"] else "folder")
+            button.setAccessibleName(project["title"])
+            button.setToolTip(html.escape(project["title"]).replace("\n", "<br>"))
+
+    def requestFolder(self):
+        if self.currentView is not None:
+            self.folderRequested.emit(self.currentView)
+
+    def openPageMenu(self, index: int):
+        view = self.currentView
+        if view is None:
+            return
+        zoom = view.zoomFactor()
+        positions = [
+            (button.mapTo(self, QPoint()).x() - view.mapTo(self, QPoint()).x()) / zoom
+            for button in self.titleBar.menuButtons
+        ]
+        view.setFocus()
+        view.callShell("openMenu", index, positions)
+
+    def closePageMenu(self):
+        if self.currentView is not None and self.titleBar.openMenuIndex >= 0:
+            self.currentView.callShell("closeMenu")
+
+    def pageMenuChanged(self, index: int):
+        if self.sender() is self.currentView:
+            self.titleBar.menuChanged(index)
 
 
 def addPageShortcuts(window: QMainWindow, getView, closeView):
@@ -699,6 +979,7 @@ class PopupWindow(QMainWindow):
         self.setCentralWidget(view)
         view.show()
         self.setWindowTitle(view.title() or "Fontra")
+        styleNativeTitleBar(self, manager.appearance)
         view.titleChanged.connect(self.setWindowTitle)
         view.fullScreenToggled.connect(self.setFullScreen)
         view.page().geometryChangeRequested.connect(self.setPageGeometry)
