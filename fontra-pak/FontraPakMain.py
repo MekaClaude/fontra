@@ -920,6 +920,10 @@ class FontraMainWidget(QMainWindow):
 
     def doExportAs(self, sourcePath, destPath, fileExtension):
         logFilePath = tempfile.NamedTemporaryFile().name
+        resultFilePath = tempfile.NamedTemporaryFile().name
+        # The export process writes to this folder first, so an export that fails or
+        # is cancelled doesn't leave an incomplete file behind
+        workFolder = destPath.parent / f".fontra-export-{secrets.token_hex(4)}"
 
         exportProcess = multiprocessing.Process(
             target=exportFontToPath,
@@ -929,6 +933,8 @@ class FontraMainWidget(QMainWindow):
                 fileExtension,
                 logFilePath,
                 self.parentWatchWrite,
+                workFolder,
+                resultFilePath,
             ),
         )
 
@@ -947,6 +953,12 @@ class FontraMainWidget(QMainWindow):
 
         def exportFinished():
             try:
+                # A cancelled export process can't clean up after itself
+                if workFolder.exists():
+                    from fontra.backends.export import cleanUpWorkFolder
+
+                    cleanUpWorkFolder(workFolder, destPath)
+
                 if progressDialog.wasCanceled():
                     return
 
@@ -965,8 +977,19 @@ class FontraMainWidget(QMainWindow):
                             detailedText=logData,
                             parent=self,
                         )
+                else:
+                    with open(resultFilePath, encoding="utf-8") as resultFile:
+                        result = json.load(resultFile)
+                    if result["notes"]:
+                        showMessageDialog(
+                            f"The font was exported as “{result['name']}”",
+                            "\n\n".join(result["notes"]),
+                            icon=QMessageBox.Icon.Information,
+                            parent=self,
+                        )
             finally:
                 pathlib.Path(logFilePath).unlink(True)
+                pathlib.Path(resultFilePath).unlink(True)
 
         def exportProcessJoin():
             exportProcess.join()
@@ -1154,22 +1177,34 @@ def _fetchLatestReleaseInfo(timeout=None) -> tuple[str, str | None]:
 
 
 def exportFontToPath(
-    sourcePath, destPath, fileExtension, logFilePath, parentWatchWrite
+    sourcePath,
+    destPath,
+    fileExtension,
+    logFilePath,
+    parentWatchWrite,
+    workFolder,
+    resultFilePath,
 ):
     # Close the inherited write end so EOF isn't blocked if the launcher exits.
     parentWatchWrite.close()
-    logFile = open(logFilePath, "w")
+    logFile = open(logFilePath, "w", encoding="utf-8")
     sys.stdout = sys.stderr = logFile
 
     try:
-        asyncio.run(exportFontToPathAsync(sourcePath, destPath, fileExtension))
+        resultPath, notes = asyncio.run(
+            exportFontToPathAsync(sourcePath, destPath, fileExtension, workFolder)
+        )
+        with open(resultFilePath, "w", encoding="utf-8") as resultFile:
+            json.dump({"name": resultPath.name, "notes": notes}, resultFile)
     finally:
         logFile.flush()
 
 
-async def exportFontToPathAsync(sourcePath, destPath, fileExtension):
-    from fontra.backends import getFileSystemBackend, newFileSystemBackend
-    from fontra.backends.copy import copyFont
+async def exportFontToPathAsync(sourcePath, destPath, fileExtension, workFolder=None):
+    # Return the path that was written, which can be a different one than `destPath`,
+    # and a list of things the user should know about the result
+    from fontra.backends import getFileSystemBackend
+    from fontra.backends.export import exportFont, safeDestination
     from fontra.core.classes import DiscreteFontAxis
 
     sourcePath = pathlib.Path(sourcePath)
@@ -1177,11 +1212,12 @@ async def exportFontToPathAsync(sourcePath, destPath, fileExtension):
     if fileExtension == "woff2":
         with tempfile.TemporaryDirectory() as tmpDir:
             tmpTtfPath = pathlib.Path(tmpDir) / (destPath.stem + ".ttf")
-            await exportFontToPathAsync(sourcePath, tmpTtfPath, "ttf")
+            _, notes = await exportFontToPathAsync(sourcePath, tmpTtfPath, "ttf")
             from fontTools.ttLib.woff2 import compress as woff2Compress
 
-            woff2Compress(str(tmpTtfPath), str(destPath))
-        return
+            with safeDestination(destPath, workFolder) as tmpPath:
+                woff2Compress(str(tmpTtfPath), str(tmpPath))
+        return destPath, notes
 
     sourceBackend = getFileSystemBackend(sourcePath)
 
@@ -1221,12 +1257,25 @@ async def exportFontToPathAsync(sourcePath, destPath, fileExtension):
         async with workflow.endPoints(sourceBackend) as endPoints:
             assert endPoints.endPoint is not None
 
-            for output in endPoints.outputs:
-                await output.process(destPath.parent, continueOnError=continueOnError)
-    else:
-        destBackend = newFileSystemBackend(destPath)
-        async with aclosing(sourceBackend), aclosing(destBackend):
-            await copyFont(sourceBackend, destBackend)
+            with safeDestination(destPath, workFolder) as tmpPath:
+                for output in endPoints.outputs:
+                    await output.process(
+                        tmpPath.parent, continueOnError=continueOnError
+                    )
+
+        notes = (
+            [
+                "Only the default was exported for these axes, as a font file can't "
+                f"have axes with separate steps: {', '.join(discreteAxisNames)}."
+            ]
+            if discreteAxisNames
+            else []
+        )
+        return destPath, notes
+
+    async with aclosing(sourceBackend):
+        result = await exportFont(sourceBackend, destPath, workFolder)
+    return result.path, result.notes
 
 
 def findFreeTCPPort(startPort=8000, host="localhost"):
