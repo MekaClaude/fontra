@@ -84,10 +84,10 @@ Everything else is taken from upstream verbatim. When merging upstream, keep
 these files and take upstream's version of the rest — in particular
 `FontraPak.spec`, which upstream owns.
 
-## Fontra Pak Desktop (own windows instead of the browser)
+## Fontra Pak Desktop (its own window instead of the browser)
 
 `FontraPakDesktop.spec` builds a second app, **Fontra Pak Desktop**, that opens fonts
-in windows of its own. It can be used next to Fontra Pak.
+as tabs of its own window. It can be used next to Fontra Pak.
 
 ```bash
 cd fontra-pak
@@ -98,7 +98,8 @@ python -m PyInstaller FontraPakDesktop.spec -y
 ```
 
 The result is the folder `dist/Fontra Pak Desktop`. Keep its files together: the
-`.exe` needs the `_internal` folder. The window code is in `fontwindow.py`. "Open
+`.exe` needs the `_internal` folder. The app starts in `FontraPakDesktopMain.py`, the tabs
+are in `fontwindow.py`, and the server process is in `fontraserver.py`. "Open
 fonts in the default web browser" in the preferences brings back the old behavior.
 
 To make an installer (`dist/Fontra-Pak-Desktop-Setup-v….exe`), install Inno Setup 6 and

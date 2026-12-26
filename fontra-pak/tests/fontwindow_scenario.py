@@ -42,11 +42,11 @@ def main():
             wait(50)
         return None
 
-    def js(window, code, timeout=10):
+    def js(view, code, timeout=10):
         """Run async code in the page, return the JSON result"""
         answer = []
         name = f"_result{time.monotonic_ns()}"
-        window.page.runJavaScript(
+        view.page().runJavaScript(
             f"(async () => {{ {code} }})().then("
             f"v => window.{name} = JSON.stringify([v ?? null]),"
             f"e => window.{name} = JSON.stringify(['ERROR ' + e + e?.stack]));0"
@@ -54,7 +54,7 @@ def main():
         end = time.monotonic() + timeout
         while time.monotonic() < end:
             answer.clear()
-            window.page.runJavaScript(f"window.{name}", answer.append)
+            view.page().runJavaScript(f"window.{name}", answer.append)
             waitFor(lambda: answer, 2)
             if answer and answer[0]:
                 return json.loads(answer[0])[0]
@@ -79,14 +79,15 @@ def main():
 
     def scenario():
         manager = pak.fontWindowManager
-        windows = manager.windows
+        views = manager.views
+        tabs = manager.tabs
 
         def overviewOpens():
-            waitFor(lambda: windows)
+            waitFor(lambda: views)
             return bool(
                 waitFor(
                     lambda: js(
-                        windows[0],
+                        views[0],
                         "return !!document.querySelector('glyph-cell')"
                         " || !!document.querySelector('glyph-cell-view')",
                     )
@@ -96,11 +97,14 @@ def main():
             )
 
         check("opens the font overview", overviewOpens)
-        overview = windows[0]
+        overview = views[0]
         check(
             "shows the font name in the title",
-            lambda: overview.windowTitle().endswith("Test.fontra")
-            or overview.windowTitle(),
+            lambda: (
+                tabs.tabText(1) == "Test.fontra – Font Overview"
+                and mainWindow().windowTitle().endswith("Test.fontra")
+            )
+            or [tabs.tabText(1), mainWindow().windowTitle()],
         )
 
         def openGlyph():
@@ -109,9 +113,9 @@ def main():
                 "window.open(location.href.replace('fontoverview', 'editor')"
                 " .replace(/#.*/, ''))",
             )
-            if not waitFor(lambda: len(windows) == 2):
-                return "no window"
-            editor = windows[1]
+            if not waitFor(lambda: len(views) == 2):
+                return "no tab"
+            editor = views[1]
             waitFor(lambda: js(editor, "return !!window.editorController") is True)
             js(
                 editor,
@@ -134,16 +138,25 @@ def main():
             )
             return state == ["A", True] or state
 
-        check("opens a glyph in a second window", openGlyph)
-        editor = windows[1]
+        check("opens a glyph in a second tab", openGlyph)
+        editor = views[1]
+
+        def visibleWindows():
+            return [w for w in QApplication.topLevelWidgets() if w.isVisible()]
+
+        check(
+            "uses one window",
+            lambda: (visibleWindows() == [mainWindow()] and tabs.count() == 3)
+            or [str(visibleWindows()), tabs.count()],
+        )
 
         def selection():
             return js(editor, "return [...editorController.sceneController.selection]")
 
         def press(key, modifiers=Qt.KeyboardModifier.NoModifier):
-            editor.activateWindow()
-            editor.view.setFocus()
-            QTest.keyClick(editor.view.focusProxy(), key, modifiers)
+            editor.window().activateWindow()
+            editor.setFocus()
+            QTest.keyClick(editor.focusProxy(), key, modifiers)
             wait(300)
 
         control = Qt.KeyboardModifier.ControlModifier
@@ -208,30 +221,87 @@ def main():
                     " 'fontra.applicationsettings')",
                 )
                 wait(1500)
-            return len(windows) == 3 or len(windows)
+                settings = tabs.currentView
+                if settings is editor:
+                    return "didn't switch to the tab"
+                tabs.setCurrentWidget(editor)
+            return len(views) == 3 or len(views)
 
-        check("reuses named windows", namedWindows)
+        check("switches to the tab of a named window", namedWindows)
+
+        def focusOpener():
+            guide = next(v for v in views if v not in (overview, editor))
+            tabs.setCurrentWidget(guide)
+            js(guide, "window.opener.focus()")
+            return bool(waitFor(lambda: tabs.currentView is editor, 3))
+
+        check("a page can switch to the tab that opened it", focusOpener)
+
+        def sameFontAgain():
+            count = len(views)
+            tabs.setCurrentIndex(0)
+            mainWindow().openFiles([str(fontPath)])
+            wait(300)
+            return (tabs.currentView is overview and len(views) == count) or len(views)
+
+        check("switches to the tab of an open font", sameFontAgain)
+
+        def moveOutAndBack():
+            tabs.setCurrentWidget(editor)
+            count = tabs.count()
+            js(editor, "window.stillHere = 1")
+            manager.moveToPopup(editor)
+            wait(500)
+            if not (editor.isVisible() and editor.window() is not mainWindow()):
+                return "not in a window"
+            if tabs.count() != count - 1:
+                return "still in a tab"
+            manager.moveToTab(editor)
+            wait(500)
+            if tabs.currentView is not editor or manager.popups:
+                return "not in a tab"
+            return js(editor, "return window.stillHere") == 1 or "page was reloaded"
+
+        check("moves a tab to a window and back", moveOutAndBack)
+
+        def dialogWindow():
+            js(editor, "window.open('/', 'small', 'popup,width=400,height=300')")
+            wait(700)
+            if len(manager.popups) != 1:
+                return len(manager.popups)
+            manager.popups[0].close()
+            return bool(waitFor(lambda: not manager.popups, 5))
+
+        check("opens a pop-up in a window of its own", dialogWindow)
+
+        def homeStays():
+            tabs.closeTab(0)
+            tabs.tabBar().moveTab(0, 2)
+            wait(100)
+            return tabs.indexOf(tabs.home) == 0
+
+        check("keeps the home tab", homeStays)
 
         def proofWindow():
-            count = len(windows)
+            count = len(views)
             js(
                 editor,
                 "const w = window.open('', '_blank'); w.document.write("
                 "'<title>Proof</title>ok'); w.document.close();",
             )
-            waitFor(lambda: len(windows) > count, 3)
+            waitFor(lambda: len(views) > count, 3)
             wait(500)
-            return windows[-1].windowTitle() == "Proof" or windows[-1].windowTitle()
+            return views[-1].title() == "Proof" or views[-1].title()
 
-        check("opens a proof window", proofWindow)
+        check("opens a proof sheet", proofWindow)
 
         def website():
-            count = len(windows)
+            count = len(views)
             js(editor, "window.open('https://docs.fontra.xyz', 'fontra.documentation')")
             wait(500)
             return (
                 openedInBrowser == ["https://docs.fontra.xyz/"]
-                and len(windows) == count
+                and len(views) == count
             ) or openedInBrowser
 
         check("opens websites in the browser", website)
@@ -246,25 +316,37 @@ def main():
         check("remembers client settings", settingsPersist)
 
         def closes():
-            count = len(windows)
-            editor.close()
-            return bool(waitFor(lambda: len(windows) == count - 1, 5))
+            count = len(views)
+            tabs.setCurrentWidget(editor)
+            mainWindow().closeCurrent()
+            return bool(waitFor(lambda: len(views) == count - 1, 5))
 
-        check("closes a window", closes)
+        check("closes a tab", closes)
 
         def allClosed():
-            for window in list(windows):
-                window.close()
-            waitFor(lambda: not windows, 5)
+            for view in list(views):
+                view.requestClose()
+            waitFor(lambda: not views, 5)
+            if tabs.currentIndex() != 0:
+                return "not on the home tab"
             if waitFor(lambda: not mainWindow().openProjects, 10):
                 return True
-            return [len(windows), list(mainWindow().openProjects)]
+            return [len(views), list(mainWindow().openProjects)]
 
         check("server knows the font was closed", allClosed)
 
+        def quits():
+            window = mainWindow()
+            window.openFiles([str(fontPath)])
+            waitFor(lambda: window.openProjects, 20)
+            wait(1000)
+            # This would wait for an answer if there was a question
+            window.close()
+            return bool(waitFor(lambda: not window.isVisible(), 8)) and not views
+
+        check("quits with open tabs", quits)
+
         resultPath.write_text(json.dumps(results), encoding="utf-8")
-        mainWindow().openProjects.clear()
-        mainWindow().close()
 
     class ScenarioApplication(pak.FontraApplication):
         def exec(self):

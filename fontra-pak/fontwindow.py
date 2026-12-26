@@ -1,24 +1,40 @@
-"""Show Fontra in the application's own windows, instead of in a web browser.
+"""Show Fontra in the application's own window, instead of in a web browser.
+
+Every page is a tab of the main window. Small pop-ups, and tabs that the user moves
+out of the main window, get a window of their own.
 
 This module only knows about URLs: it doesn't depend on the views themselves,
 nor on the rest of Fontra Pak. Import it before creating the QApplication, as
 Qt WebEngine requires that.
 """
 
+import json
+import os
 import pathlib
+import secrets
 
-from PyQt6.QtCore import QSettings, QStandardPaths, Qt, QTimer, QUrl
+from PyQt6.QtCore import QSettings, QStandardPaths, Qt, QTimer, QUrl, pyqtSignal
 from PyQt6.QtGui import QColor, QGuiApplication, QKeySequence, QPalette, QShortcut
 from PyQt6.QtNetwork import QTcpSocket
 from PyQt6.QtQuickWidgets import QQuickWidget
 from PyQt6.QtWebEngineCore import (
     QWebEngineDownloadRequest,
+    QWebEngineNewWindowRequest,
     QWebEnginePage,
     QWebEngineProfile,
+    QWebEngineScript,
     QWebEngineSettings,
 )
 from PyQt6.QtWebEngineWidgets import QWebEngineView
-from PyQt6.QtWidgets import QFileDialog, QMainWindow, QMessageBox
+from PyQt6.QtWidgets import (
+    QFileDialog,
+    QMainWindow,
+    QMenu,
+    QMessageBox,
+    QTabBar,
+    QTabWidget,
+    QToolButton,
+)
 
 try:
     from PyQt6.QtWebEngineCore import QWebEnginePermission
@@ -27,11 +43,49 @@ except ImportError:
     # the settings allow it, and denies everything else if we don't respond.
     QWebEnginePermission = None
 
-GEOMETRY_KEY = "fontWindowGeometry"
 BACKGROUND_KEY = "fontWindowBackground"
-CASCADE_OFFSET = 28
 CLOSE_TIMEOUT_MS = 3000
 SERVER_RETRY_MS = 100
+
+# Pages that keep nothing the user could lose: they are unloaded when they have been
+# in the background for a while, and load again when the user returns to them.
+DISCARDABLE_PAGES = {"/featureguide.html", "/applicationsettings.html"}
+DISCARD_DELAY_MS = 5 * 60 * 1000
+
+# All pages come from our own server, so they don't need to be isolated from each
+# other. One shared process uses a lot less memory than one for each font.
+CHROMIUM_FLAGS = [
+    "--process-per-site",
+    "--disable-features=SpareRendererForSitePerProcess",
+]
+
+# A browser brings a page to the front if another page asks for it: with
+# window.focus(), or by opening a window with a name that is in use. The web engine
+# leaves that to us, but doesn't tell us about it.
+FOCUS_MESSAGE = f"fontra-pak-focus-{secrets.token_hex(8)}"
+FOCUS_SCRIPT = """
+(() => {
+  const nativeOpen = window.open;
+  const nativeFocus = window.focus;
+  window.focus = function () {
+    nativeFocus.call(window);
+    console.debug(%s);
+  };
+  window.open = function (url, name, features) {
+    const opened = nativeOpen.apply(window, arguments);
+    if (opened && name && !name.startsWith("_")) {
+      opened.focus();
+    }
+    return opened;
+  };
+})();
+""" % json.dumps(FOCUS_MESSAGE)
+
+
+def setChromiumFlags() -> None:
+    """Call this before creating the QApplication"""
+    name = "QTWEBENGINE_CHROMIUM_FLAGS"
+    os.environ[name] = " ".join([os.environ.get(name, ""), *CHROMIUM_FLAGS]).strip()
 
 
 def isSameOrigin(url: QUrl, other: QUrl) -> bool:
@@ -42,17 +96,44 @@ def isSameOrigin(url: QUrl, other: QUrl) -> bool:
     )
 
 
+def isSamePage(url: QUrl, other: QUrl) -> bool:
+    option = QUrl.UrlFormattingOption.RemoveFragment
+    return url.adjusted(option) == other.adjusted(option)
+
+
+def splitTitle(title: str) -> tuple[str, str]:
+    """Turn "Fontra Font Overview — C:\\Fonts\\My.fontra" into a short title for the
+    tab, "My.fontra – Font Overview", and a tool tip."""
+    view, separator, path = title.partition(" — ")
+    if view != "Fontra":
+        view = view.removeprefix("Fontra ")
+    if not separator:
+        return view, title
+    name = path.replace("\\", "/").rstrip("/").rsplit("/", 1)[-1]
+    return f"{name} – {view}", title
+
+
+def makeGPUWindow(window: QMainWindow) -> None:
+    # A web view adds its GPU surface when it starts loading. If the window is
+    # visible by then, Qt has to destroy and recreate it, and it blinks. This
+    # makes it a GPU window from the start.
+    window.gpuSurface = QQuickWidget(window)
+    window.gpuSurface.resize(1, 1)
+    window.gpuSurface.lower()
+
+
 class FontWindowManager:
-    """Opens font windows, and keeps them alive until they are closed."""
+    """Opens pages, and keeps them alive until they are closed."""
 
     def __init__(self, serverURL: str, settings: QSettings, openExternalURL):
         self.serverURL = QUrl(serverURL)
         self.settings = settings
         self.openExternalURL = openExternalURL
-        self.windows: list[FontWindow] = []
-        self.serverIsReady = False
-        self.pendingLoads: list[tuple[FontWindow, QUrl]] = []
-        self.connectToServer()
+        self.openLocalFile = None
+        self.tabs: PageTabs | None = None
+        self.views: list[PageView] = []
+        self.popups: list[PopupWindow] = []
+        self.allClosedCallback = None
 
         # A named profile is stored on disk, so that the user's Fontra settings
         # (theme, shortcuts, enabled plug-ins) are remembered between launches.
@@ -60,6 +141,12 @@ class FontWindowManager:
         # The client files can change with every update of the application
         self.profile.setHttpCacheType(QWebEngineProfile.HttpCacheType.MemoryHttpCache)
         self.profile.downloadRequested.connect(self.downloadRequested)
+
+        script = QWebEngineScript()
+        script.setSourceCode(FOCUS_SCRIPT)
+        script.setInjectionPoint(QWebEngineScript.InjectionPoint.DocumentCreation)
+        script.setWorldId(QWebEngineScript.ScriptWorldId.MainWorld)
+        self.profile.scripts().insert(script)
 
         webSettings = self.profile.settings()
         attributes = QWebEngineSettings.WebAttribute
@@ -70,6 +157,10 @@ class FontWindowManager:
             attributes.FullScreenSupportEnabled,
         ]:
             webSettings.setAttribute(attribute, True)
+
+        self.serverIsReady = False
+        self.pendingLoads: list[tuple[PageView, QUrl]] = []
+        self.connectToServer()
 
     @property
     def backgroundColor(self) -> QColor:
@@ -109,33 +200,93 @@ class FontWindowManager:
         self.serverIsReady = True
         self.socket.errorOccurred.disconnect()
         self.socket.disconnectFromHost()
-        for window, url in self.pendingLoads:
-            if window in self.windows:
-                window.view.setUrl(url)
+        for view, url in self.pendingLoads:
+            if view in self.views:
+                view.setUrl(url)
         self.pendingLoads = []
 
     def openURL(self, url: str) -> None:
-        window = self.newWindow()
+        url = QUrl(url)
+        for view in self.views:
+            if isSamePage(view.requestedURL, url) and not view.isClosing:
+                self.showView(view)
+                return
+        view = self.newView(url)
         if self.serverIsReady:
-            window.view.setUrl(QUrl(url))
+            view.setUrl(url)
         else:
-            self.pendingLoads.append((window, QUrl(url)))
+            self.pendingLoads.append((view, url))
 
-    def newWindow(self) -> "FontWindow":
-        window = FontWindow(self)
-        self.windows.append(window)
+    def newView(self, url: QUrl, inPopup: bool = False) -> "PageView":
+        view = PageView(self, url)
+        self.views.append(view)
+        if inPopup or self.tabs is None:
+            self.showInPopup(view)
+        else:
+            self.tabs.addView(view)
+        self.showView(view)
+        return view
+
+    def showView(self, view: "PageView") -> None:
+        window = view.window()
+        if self.tabs is not None and self.tabs.indexOf(view) >= 0:
+            self.tabs.setCurrentWidget(view)
+        if window.isMinimized():
+            window.setWindowState(window.windowState() & ~Qt.WindowState.WindowMinimized)
         window.show()
         window.raise_()
         window.activateWindow()
-        return window
+        view.setFocus()
 
-    def windowClosed(self, window: "FontWindow") -> None:
-        if window not in self.windows:
+    def showInPopup(self, view: "PageView") -> None:
+        popup = PopupWindow(self, view)
+        self.popups.append(popup)
+        popup.show()
+
+    def moveToPopup(self, view: "PageView") -> None:
+        self.tabs.removeView(view)
+        self.showInPopup(view)
+
+    def moveToTab(self, view: "PageView") -> None:
+        popup = view.window()
+        popup.releaseView()
+        self.tabs.addView(view)
+        self.showView(view)
+
+    def viewClosed(self, view: "PageView") -> None:
+        if view not in self.views:
             return
-        self.windows.remove(window)
-        # We are called from the window's closeEvent(), and we just gave up the last
-        # reference: the lambda keeps the window alive until the event is handled.
-        QTimer.singleShot(0, lambda: window.deleteLater())
+        self.views.remove(view)
+        if self.tabs is not None:
+            self.tabs.removeView(view)
+        for popup in list(self.popups):
+            if popup.view is view:
+                popup.releaseView()
+        # We are called by a signal of the view, and we just gave up the last
+        # reference: the lambda keeps the view alive until the signal is handled.
+        QTimer.singleShot(0, lambda: view.deleteLater())
+        if not self.views and self.allClosedCallback is not None:
+            callback, self.allClosedCallback = self.allClosedCallback, None
+            QTimer.singleShot(0, callback)
+
+    def closeAll(self, callback) -> None:
+        """Close all pages, then call the callback"""
+        if not self.views:
+            callback()
+            return
+        self.allClosedCallback = callback
+        for view in list(self.views):
+            view.requestClose()
+
+    def openProjects(self) -> set[str]:
+        """The identifiers of the fonts that are open in our own pages"""
+        from urllib.parse import parse_qs
+
+        projects = set()
+        for view in self.views:
+            query = view.requestedURL.query(QUrl.ComponentFormattingOption.FullyEncoded)
+            projects.update(parse_qs(query).get("project", []))
+        return projects
 
     def downloadRequested(self, download: QWebEngineDownloadRequest) -> None:
         folder = self.settings.value("activeFolder") or (
@@ -143,7 +294,7 @@ class FontWindowManager:
                 QStandardPaths.StandardLocation.DownloadLocation
             )
         )
-        parent = next((w for w in self.windows if w.page is download.page()), None)
+        parent = next((v for v in self.views if v.page() is download.page()), None)
         path, _ = QFileDialog.getSaveFileName(
             parent,
             "Save File...",
@@ -158,7 +309,9 @@ class FontWindowManager:
         download.accept()
 
 
-class FontPage(QWebEnginePage):
+class Page(QWebEnginePage):
+    focusRequested = pyqtSignal()
+
     def __init__(self, manager: FontWindowManager, parent):
         super().__init__(manager.profile, parent)
         self.manager = manager
@@ -167,18 +320,36 @@ class FontPage(QWebEnginePage):
             self.permissionRequested.connect(self.handlePermission)
         self.fullScreenRequested.connect(lambda request: request.accept())
 
+    def javaScriptConsoleMessage(self, level, message, lineNumber, sourceID):
+        if message == FOCUS_MESSAGE:
+            self.focusRequested.emit()
+        else:
+            super().javaScriptConsoleMessage(level, message, lineNumber, sourceID)
+
     def acceptNavigationRequest(self, url, navigationType, isMainFrame):
         if isMainFrame and not self.manager.isInternalURL(url):
-            self.manager.openExternalURL(url.toString())
+            self.openOutside(url)
             return False
         return super().acceptNavigationRequest(url, navigationType, isMainFrame)
+
+    def openOutside(self, url):
+        if url.isLocalFile() and self.manager.openLocalFile is not None:
+            # A file that was dropped on the page, and that the page didn't handle
+            path = url.toLocalFile()
+            QTimer.singleShot(0, lambda: self.manager.openLocalFile(path))
+        else:
+            self.manager.openExternalURL(url.toString())
 
     def openNewWindow(self, request):
         url = request.requestedUrl()
         if self.manager.isInternalURL(url):
-            request.openIn(self.manager.newWindow().page)
+            inPopup = (
+                request.destination()
+                == QWebEngineNewWindowRequest.DestinationType.InNewDialog
+            )
+            request.openIn(self.manager.newView(url, inPopup).page())
         else:
-            self.manager.openExternalURL(url.toString())
+            self.openOutside(url)
 
     def handlePermission(self, permission):
         if (
@@ -191,79 +362,69 @@ class FontPage(QWebEnginePage):
             permission.deny()
 
 
-class FontWindow(QMainWindow):
-    def __init__(self, manager: FontWindowManager):
+class PageView(QWebEngineView):
+    fullScreenToggled = pyqtSignal(bool)
+
+    def __init__(self, manager: FontWindowManager, url: QUrl):
         super().__init__()
         self.manager = manager
-        self.pageIsClosed = False
+        self.initialURL = url
+        self.isClosing = False
+        self.isClosed = False
+        self.reloadWhenShown = False
         self.devToolsView = None
 
-        # If the page doesn't respond, close the window anyway
+        # If the page doesn't respond, close it anyway
         self.closeTimer = QTimer(self)
         self.closeTimer.setSingleShot(True)
         self.closeTimer.setInterval(CLOSE_TIMEOUT_MS)
         self.closeTimer.timeout.connect(self.pageClosed)
 
-        self.view = QWebEngineView(self)
-        self.page = FontPage(manager, self.view)
-        self.view.setPage(self.page)
-        self.setCentralWidget(self.view)
+        self.discardTimer = QTimer(self)
+        self.discardTimer.setSingleShot(True)
+        self.discardTimer.setInterval(DISCARD_DELAY_MS)
+        self.discardTimer.timeout.connect(self.discard)
 
-        # Without this, new windows flash white, and resizing shows black edges
-        backgroundColor = manager.backgroundColor
-        self.page.setBackgroundColor(backgroundColor)
-        palette = self.palette()
-        palette.setColor(QPalette.ColorRole.Window, backgroundColor)
-        self.setPalette(palette)
-        self.page.loadFinished.connect(self.pageLoaded)
-
-        # The web view adds its GPU surface when it starts loading. If the window is
-        # visible by then, Qt has to destroy and recreate it, and it blinks. This
-        # makes it a GPU window from the start.
-        self.gpuSurface = QQuickWidget(self)
-        self.gpuSurface.resize(1, 1)
-        self.gpuSurface.lower()
-
-        self.setWindowTitle("Fontra")
-        self.page.titleChanged.connect(lambda title: self.setWindowTitle(title))
-        self.page.windowCloseRequested.connect(self.unloadPage)
-        self.page.fullScreenRequested.connect(
-            lambda request: self.setFullScreen(request.toggleOn())
+        page = Page(manager, self)
+        self.setPage(page)
+        # Without this, new pages flash white
+        page.setBackgroundColor(manager.backgroundColor)
+        page.loadFinished.connect(self.pageLoaded)
+        page.focusRequested.connect(lambda: manager.showView(self))
+        page.windowCloseRequested.connect(self.unloadPage)
+        page.fullScreenRequested.connect(
+            lambda request: self.fullScreenToggled.emit(request.toggleOn())
         )
-        self.page.renderProcessTerminated.connect(self.renderProcessTerminated)
+        page.renderProcessTerminated.connect(self.renderProcessTerminated)
 
-        for key, callback in [
-            (QKeySequence("F11"), lambda: self.setFullScreen(not self.isFullScreen())),
-            (QKeySequence("F5"), self.view.reload),
-            (QKeySequence("F12"), self.showDevTools),
-            (QKeySequence(QKeySequence.StandardKey.Close), self.close),
-        ]:
-            QShortcut(key, self).activated.connect(callback)
-
-        self.restoreWindowGeometry()
+    @property
+    def requestedURL(self) -> QUrl:
+        url = self.page().url()
+        return self.initialURL if url.isEmpty() else url
 
     def pageLoaded(self, ok):
-        if ok and isSameOrigin(self.page.url(), self.manager.serverURL):
-            self.page.runJavaScript(
+        if ok and isSameOrigin(self.page().url(), self.manager.serverURL):
+            self.page().runJavaScript(
                 "getComputedStyle(document.body).backgroundColor",
                 self.manager.rememberBackgroundColor,
             )
 
-    def restoreWindowGeometry(self):
-        geometry = self.manager.settings.value(GEOMETRY_KEY)
-        if geometry is None or not self.restoreGeometry(geometry):
-            self.resize(1280, 860)
-        openWindows = [w for w in self.manager.windows if w.isVisible()]
-        if openWindows and not self.isMaximized():
-            # Don't cover the previous window completely
-            position = openWindows[-1].pos()
-            self.move(position.x() + CASCADE_OFFSET, position.y() + CASCADE_OFFSET)
+    def showEvent(self, event):
+        self.discardTimer.stop()
+        super().showEvent(event)
+        if self.reloadWhenShown:
+            self.reloadWhenShown = False
+            self.reload()
 
-    def setFullScreen(self, fullScreen):
-        if fullScreen:
-            self.setWindowState(self.windowState() | Qt.WindowState.WindowFullScreen)
-        else:
-            self.setWindowState(self.windowState() & ~Qt.WindowState.WindowFullScreen)
+    def hideEvent(self, event):
+        super().hideEvent(event)
+        if self.page().url().path() in DISCARDABLE_PAGES:
+            self.discardTimer.start()
+
+    def discard(self):
+        # The page becomes active again by itself when it's shown
+        if not self.isVisible() and not self.isClosing and self.devToolsView is None:
+            self.page().setLifecycleState(QWebEnginePage.LifecycleState.Discarded)
 
     def showDevTools(self):
         if self.devToolsView is None:
@@ -271,7 +432,7 @@ class FontWindow(QMainWindow):
             view.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
             view.setWindowTitle("Fontra Developer Tools")
             view.resize(1000, 700)
-            self.page.setDevToolsPage(view.page())
+            self.page().setDevToolsPage(view.page())
             self.devToolsView = view
             view.destroyed.connect(self.devToolsClosed)
             view.show()
@@ -284,39 +445,250 @@ class FontWindow(QMainWindow):
     def renderProcessTerminated(self, status, exitCode):
         if status == QWebEnginePage.RenderProcessTerminationStatus.NormalTerminationStatus:
             return
+        if self.isClosing:
+            self.pageClosed()
+            return
+        if not self.isVisible():
+            # All pages share a process: only ask about the ones the user can see
+            self.reloadWhenShown = True
+            return
         response = QMessageBox.warning(
             self,
             "Fontra",
-            "This window stopped working. Do you want to reload it?",
+            "This page stopped working. Do you want to reload it?",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.Yes,
         )
         if response == QMessageBox.StandardButton.Yes:
-            self.view.reload()
+            self.reload()
 
-    def closeEvent(self, event):
-        if not self.pageIsClosed:
-            # Let the page finish first, as a browser does when closing a tab
-            event.ignore()
-            self.page.triggerAction(QWebEnginePage.WebAction.RequestClose)
-            self.closeTimer.start()
+    def requestClose(self):
+        """Let the page finish first, as a browser does when closing a tab"""
+        if self.isClosing:
             return
-
-        if not self.isFullScreen():
-            self.manager.settings.setValue(GEOMETRY_KEY, self.saveGeometry())
-        if self.devToolsView is not None:
-            self.devToolsView.close()
-        self.manager.windowClosed(self)
-        event.accept()
+        self.isClosing = True
+        self.closeTimer.start()
+        if self.page().lifecycleState() == QWebEnginePage.LifecycleState.Discarded:
+            self.pageClosed()
+        else:
+            self.page().triggerAction(QWebEnginePage.WebAction.RequestClose)
 
     def unloadPage(self):
         # Deleting a page doesn't close its connection to the server: that stays open
         # until we quit, and the server would think the font is still being edited.
         # Leaving the page does close the connection.
-        self.page.loadFinished.connect(self.pageClosed)
-        self.page.setUrl(QUrl("about:blank"))
+        self.isClosing = True
+        self.closeTimer.start()
+        self.page().loadFinished.connect(self.pageClosed)
+        self.page().setUrl(QUrl("about:blank"))
 
     def pageClosed(self):
-        if not self.pageIsClosed:
-            self.pageIsClosed = True
-            self.close()
+        if self.isClosed:
+            return
+        self.isClosed = True
+        self.closeTimer.stop()
+        if self.devToolsView is not None:
+            self.devToolsView.close()
+        self.manager.viewClosed(self)
+
+
+class PageTabs(QTabWidget):
+    """The tabs of the main window. The first tab is the home screen, and can't be
+    closed."""
+
+    pageFullScreenToggled = pyqtSignal(bool)
+
+    def __init__(self, manager: FontWindowManager, home, parent):
+        super().__init__(parent)
+        self.manager = manager
+        self.setDocumentMode(True)
+        self.setMovable(True)
+        self.setTabsClosable(True)
+        self.setUsesScrollButtons(True)
+        self.setElideMode(Qt.TextElideMode.ElideRight)
+        self.addTab(home, "Home")
+        for side in [QTabBar.ButtonPosition.LeftSide, QTabBar.ButtonPosition.RightSide]:
+            self.tabBar().setTabButton(0, side, None)
+        self.home = home
+        self.previousWidget = None
+        self.lastWidget = home
+
+        self.tabCloseRequested.connect(self.closeTab)
+        self.tabBar().tabMoved.connect(self.keepHomeFirst)
+        self.tabBar().setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.tabBar().customContextMenuRequested.connect(self.showContextMenu)
+        self.currentChanged.connect(self.currentWasChanged)
+
+    def setOpenMenu(self, menu: QMenu):
+        button = QToolButton()
+        button.setText("+  Font")
+        button.setToolTip("New or open font")
+        button.setStyleSheet(
+            "QToolButton { padding: 3px 10px; }"
+            "QToolButton::menu-indicator { image: none; }"
+        )
+        button.setAutoRaise(True)
+        button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        button.setMenu(menu)
+        self.setCornerWidget(button)
+
+    def addView(self, view: PageView):
+        current = self.currentIndex()
+        # Like a browser: next to the tab it was opened from
+        index = self.insertTab(current + 1 if current > 0 else self.count(), view, "")
+        view.titleChanged.connect(self.titleWasChanged)
+        view.fullScreenToggled.connect(self.pageFullScreenToggled)
+        self.updateTitle(index)
+
+    def removeView(self, view: PageView):
+        index = self.indexOf(view)
+        if index < 0:
+            return
+        if index == self.currentIndex() and self.previousWidget is not None:
+            # Return to the tab the user came from
+            self.setCurrentWidget(self.previousWidget)
+        view.titleChanged.disconnect(self.titleWasChanged)
+        view.fullScreenToggled.disconnect(self.pageFullScreenToggled)
+        self.removeTab(self.indexOf(view))
+        # The view can be deleted from here on: don't hold on to it
+        if self.previousWidget is view:
+            self.previousWidget = None
+        if self.lastWidget is view:
+            self.lastWidget = self.currentWidget()
+
+    def titleWasChanged(self):
+        self.updateTitle(self.indexOf(self.sender()))
+
+    def updateTitle(self, index):
+        view = self.widget(index)
+        if view is None or view.isClosing:
+            return
+        title, toolTip = splitTitle(view.title() or "Fontra")
+        self.setTabText(index, title.replace("&", "&&"))
+        self.setTabToolTip(index, toolTip)
+        if index == self.currentIndex():
+            self.window().setWindowTitle(toolTip)
+
+    def currentWasChanged(self, index):
+        widget = self.widget(index)
+        if widget is not self.lastWidget:
+            self.previousWidget, self.lastWidget = self.lastWidget, widget
+        if isinstance(widget, PageView):
+            widget.setFocus()
+            self.updateTitle(index)
+
+    def keepHomeFirst(self):
+        index = self.indexOf(self.home)
+        if index != 0:
+            self.tabBar().moveTab(index, 0)
+
+    @property
+    def currentView(self) -> PageView | None:
+        widget = self.currentWidget()
+        return widget if isinstance(widget, PageView) else None
+
+    def closeTab(self, index):
+        widget = self.widget(index)
+        if isinstance(widget, PageView):
+            widget.requestClose()
+
+    def showContextMenu(self, position):
+        view = self.widget(self.tabBar().tabAt(position))
+        if not isinstance(view, PageView):
+            return
+        menu = QMenu(self)
+        menu.addAction("Close", view.requestClose)
+        menu.addAction("Close other tabs", lambda: self.closeOthers(view))
+        menu.addSeparator()
+        menu.addAction("Move to a new window", lambda: self.manager.moveToPopup(view))
+        menu.exec(self.tabBar().mapToGlobal(position))
+
+    def closeOthers(self, view):
+        for index in reversed(range(self.count())):
+            if self.widget(index) is not view:
+                self.closeTab(index)
+
+    def step(self, delta):
+        self.setCurrentIndex((self.currentIndex() + delta) % self.count())
+
+
+def addPageShortcuts(window: QMainWindow, getView, closeView):
+    """The keys that work on the page in the window, if there is one"""
+
+    def withView(function):
+        def callback():
+            view = getView()
+            if view is not None:
+                function(view)
+
+        return callback
+
+    def toggleFullScreen():
+        window.setWindowState(window.windowState() ^ Qt.WindowState.WindowFullScreen)
+
+    for key, callback in [
+        ("F11", toggleFullScreen),
+        ("F5", withView(lambda view: view.reload())),
+        ("F12", withView(lambda view: view.showDevTools())),
+        ("Ctrl+W", withView(closeView)),
+    ]:
+        QShortcut(QKeySequence(key), window).activated.connect(callback)
+
+
+class PopupWindow(QMainWindow):
+    """A window with a single page"""
+
+    def __init__(self, manager: FontWindowManager, view: PageView):
+        super().__init__()
+        self.manager = manager
+        self.view = view
+        makeGPUWindow(self)
+        # Without this, resizing shows black edges
+        palette = self.palette()
+        palette.setColor(QPalette.ColorRole.Window, manager.backgroundColor)
+        self.setPalette(palette)
+        self.resize(1100, 760)
+        self.setCentralWidget(view)
+        view.show()
+        self.setWindowTitle(view.title() or "Fontra")
+        view.titleChanged.connect(self.setWindowTitle)
+        view.fullScreenToggled.connect(self.setFullScreen)
+        view.page().geometryChangeRequested.connect(self.setPageGeometry)
+        addPageShortcuts(self, lambda: self.view, lambda view: view.requestClose())
+        shortcut = QShortcut(QKeySequence(QKeySequence.StandardKey.Close), self)
+        shortcut.activated.connect(self.close)
+
+        if manager.tabs is not None:
+            menu = self.menuBar().addMenu("&Window")
+            menu.addAction("Move to a tab", lambda: manager.moveToTab(self.view))
+            menu.addAction("Close", self.close)
+
+    def setPageGeometry(self, geometry):
+        if geometry.width() > 100 and geometry.height() > 100:
+            self.resize(geometry.size())
+
+    def setFullScreen(self, fullScreen):
+        self.menuBar().setVisible(not fullScreen)
+        if fullScreen:
+            self.setWindowState(self.windowState() | Qt.WindowState.WindowFullScreen)
+        else:
+            self.setWindowState(self.windowState() & ~Qt.WindowState.WindowFullScreen)
+
+    def releaseView(self):
+        """Give up the page, and close"""
+        view, self.view = self.view, None
+        if view is None:
+            return
+        view.titleChanged.disconnect(self.setWindowTitle)
+        view.fullScreenToggled.disconnect(self.setFullScreen)
+        view.page().geometryChangeRequested.disconnect(self.setPageGeometry)
+        self.takeCentralWidget()
+        view.setParent(None)
+        self.manager.popups.remove(self)
+        self.hide()
+        QTimer.singleShot(0, lambda: self.deleteLater())
+
+    def closeEvent(self, event):
+        if self.view is not None:
+            event.ignore()
+            self.view.requestClose()

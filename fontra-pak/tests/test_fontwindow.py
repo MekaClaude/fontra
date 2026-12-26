@@ -1,4 +1,4 @@
-"""Drive the real application: launcher, server process, and font windows.
+"""Drive the real application: launcher, server process, and font tabs.
 
 The scenario runs in a process of its own, because a QApplication can only be
 created once, and needs to be created after importing Qt WebEngine. It doesn't
@@ -60,16 +60,23 @@ def results(tmp_path_factory):
     [
         "opens the font overview",
         "shows the font name in the title",
-        "opens a glyph in a second window",
+        "opens a glyph in a second tab",
+        "uses one window",
         "handles keyboard input",
         "saves an edit to disk",
         "copies and pastes",
-        "reuses named windows",
-        "opens a proof window",
+        "switches to the tab of a named window",
+        "a page can switch to the tab that opened it",
+        "switches to the tab of an open font",
+        "moves a tab to a window and back",
+        "opens a pop-up in a window of its own",
+        "keeps the home tab",
+        "opens a proof sheet",
         "opens websites in the browser",
         "remembers client settings",
-        "closes a window",
+        "closes a tab",
         "server knows the font was closed",
+        "quits with open tabs",
     ],
 )
 def test_fontwindow(results, check):
