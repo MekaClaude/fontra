@@ -269,6 +269,7 @@ class TitleBar(QWidget):
         self.currentMenus: list = []
         self.openMenuIndex = -1
         self.menusWidth = 0
+        self.maximizeNatively = None  # see NativeFrame
 
         self.homeButton = IconButton("plus", "Home", (38, 30), 22)
         self.homeButton.icon_ = appIcon
@@ -343,7 +344,9 @@ class TitleBar(QWidget):
 
     def toggleMaximized(self):
         window = self.window()
-        if window.isMaximized():
+        if self.maximizeNatively is not None:
+            self.maximizeNatively(not window.isMaximized())
+        elif window.isMaximized():
             window.showNormal()
         else:
             window.showMaximized()
@@ -422,6 +425,12 @@ if sys.platform == "win32":
         ctypes.c_int,
         ctypes.c_ssize_t,
     ]
+    user32.PostMessageW.argtypes = [
+        wintypes.HWND,
+        wintypes.UINT,
+        wintypes.WPARAM,
+        wintypes.LPARAM,
+    ]
     user32.IsZoomed.argtypes = [wintypes.HWND]
     user32.GetDpiForWindow.argtypes = [wintypes.HWND]
     user32.SetWindowPos.argtypes = [
@@ -458,6 +467,7 @@ if sys.platform == "win32":
         WM_NCLBUTTONUP,
         WM_NCLBUTTONDBLCLK,
     }
+    WM_SYSCOMMAND, SC_MAXIMIZE, SC_RESTORE = 0x0112, 0xF030, 0xF120
     HTCLIENT, HTCAPTION, HTMAXBUTTON = 1, 2, 9
     # Left, right, top, bottom, as bits
     EDGES = {1: 10, 2: 11, 4: 12, 5: 13, 6: 14, 8: 15, 9: 16, 10: 17}
@@ -476,6 +486,14 @@ if sys.platform == "win32":
             self.window = window
             self.titleBar = titleBar
             titleBar.showWindowButtons(True)
+            titleBar.maximizeNatively = self.maximize
+
+        def maximize(self, onOff: bool):
+            # Without a frame, Qt only makes the window as large as the screen. For
+            # Windows it wouldn't be maximized, so that a double click on the bar, or
+            # dragging it down, wouldn't restore it.
+            command = SC_MAXIMIZE if onOff else SC_RESTORE
+            user32.PostMessageW(int(self.window.winId()), WM_SYSCOMMAND, command, 0)
 
         def apply(self):
             """To be called when the window is shown, or when it got a new handle"""
