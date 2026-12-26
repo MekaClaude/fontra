@@ -445,7 +445,7 @@ function _drawMiniSideBearings({
 }
 
 class SidebearingTool extends MetricsBaseTool {
-  iconPath = "/images/sidebearingtool.svg";
+  iconPath = "/images/tool-sidebearing.svg";
   identifier = "sidebearing-tool";
 
   constructor(editor) {
@@ -1039,7 +1039,7 @@ registerVisualizationLayerDefinition({
 });
 
 class KerningTool extends MetricsBaseTool {
-  iconPath = "/images/kerningtool.svg";
+  iconPath = "/images/tool-kerning.svg";
   identifier = "kerning-tool";
 
   constructor(editor) {

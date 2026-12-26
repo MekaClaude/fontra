@@ -34,13 +34,16 @@
   box-sizing: border-box;
 }
 
-.studio-layout .top-bar-container > * {
-  flex: none;
+.studio-layout.in-tab {
+  --top-bar-height: 40px;
 }
 
-.studio-layout .top-bar-container > .studio-workspaces {
-  padding-left: 0.6rem;
-  border-left: 1px solid var(--studio-border-color);
+.studio-layout.in-tab .top-bar-container {
+  border-bottom: 1px solid var(--studio-border-color);
+}
+
+.studio-layout .top-bar-container > * {
+  flex: none;
 }
 
 .studio-layout .top-bar-container > .studio-masters {
@@ -58,11 +61,16 @@
 
 /* If there is little room, only show the current workspace: the others are in the
    menu next to it */
-@media (max-width: 1100px) {
-  .studio-workspaces > button[aria-pressed="false"]:not([class]) {
+@media (max-width: 1280px) {
+  :root:not(.in-tab) .studio-workspace-group > button[aria-pressed="false"],
+  :root:not(.in-tab) .studio-font-map-button > span {
     display: none;
   }
+}
 
+/* In a tab of the desktop app, the menus are somewhere else */
+@media (max-width: 860px) {
+  .studio-workspace-group > button[aria-pressed="false"],
   .studio-font-map-button > span {
     display: none;
   }
@@ -315,9 +323,24 @@
 }
 
 #studio-tools #edit-tools.tools-item--show-all {
+  /* As many columns as it takes. A column flexbox doesn't become wider when it wraps,
+     but a grid does, once it knows the number of rows: see fitToolColumns() in
+     src/studio.js. */
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-rows: repeat(var(--studio-tool-rows, 100), auto);
   min-height: 0;
   max-width: none;
-  overflow: hidden auto;
+  overflow: hidden;
+}
+
+#studio-tools #edit-tools.tools-item--show-all .multi-tool {
+  display: contents;
+}
+
+#studio-tools .tools-item--show-all .subtool-button,
+#studio-tools .tools-item--show-all .tool-button:not(.multi-tool) {
+  margin: 0;
 }
 
 @media (max-height: 1000px) {
@@ -372,11 +395,50 @@
 }
 
 .studio-workspaces > button {
-  padding: 0.35em 0.8em;
+  padding: 0.35em 0.6em;
   white-space: nowrap;
 }
 
-/* Where you are has a soft color, and what you work with a strong one */
+/* The workspaces are one group, with the current one lit up */
+.studio-workspace-group {
+  display: flex;
+  gap: 1px;
+  padding: 2px;
+  background-color: var(--ui-field-color);
+  border-radius: calc(var(--ui-radius-m) + 3px);
+}
+
+.studio-workspace-group > button {
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+  height: 1.8rem;
+  padding: 0 0.75em 0 0.5em;
+  white-space: nowrap;
+  background: none;
+  border: none;
+}
+
+.studio-workspace-group > button > inline-svg {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.studio-workspace-group > button > inline-svg > svg {
+  display: block;
+}
+
+.studio-workspace-group > button:hover {
+  background-color: var(--studio-hover-color);
+}
+
+.studio-workspace-group > button[aria-pressed="true"] {
+  font-weight: 600;
+  color: var(--accent-foreground-color);
+  background-color: var(--accent-color);
+}
+
+/* The buttons after the group */
 .studio-workspaces > button[aria-pressed="true"] {
   background-color: var(--accent-soft-color);
 }
@@ -1398,6 +1460,144 @@ panel-tool-hints .studio-hint > kbd {
   font-weight: 600;
 }
 
+.studio-status-actions {
+  flex: none;
+  display: flex;
+  gap: 0.3em;
+  margin-left: auto;
+}
+
+/* These stay in sight when the window is too narrow for the rest */
+#studio-hint-line .studio-status-actions {
+  position: sticky;
+  right: 0;
+  background-color: var(--ui-element-background-color);
+}
+
+panel-tool-hints .studio-status-actions {
+  margin-left: 0;
+}
+
+.studio-status-actions > button {
+  display: grid;
+  place-items: center;
+  width: 1.8rem;
+  height: 1.8rem;
+  padding: 0;
+  color: inherit;
+  background: none;
+  border: none;
+  border-radius: 0.45rem;
+  cursor: pointer;
+}
+
+.studio-status-actions > button:hover {
+  background-color: var(--studio-hover-color);
+}
+
+.studio-status-actions :is(inline-svg, svg) {
+  display: block;
+  width: 1.3rem;
+  height: 1.3rem;
+}
+
+.studio-preview-colors > span {
+  display: grid;
+  place-items: center;
+  width: 1.3rem;
+  height: 1.3rem;
+  box-sizing: border-box;
+  font-size: 0.8rem;
+  font-weight: 700;
+  border: 1px solid var(--studio-border-color);
+  border-radius: 0.3rem;
+}
+
+/* The dialog with the picture that was taken, see src/studio-screenshot.js */
+.studio-screenshot {
+  inset: auto 0.6rem 3rem auto;
+  width: min(26rem, calc(100vw - 1.2rem));
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0.8rem;
+  color: var(--ui-element-foreground-color);
+  background-color: var(--ui-element-background-color);
+  border: 1px solid var(--studio-border-color);
+  border-radius: 0.8rem;
+  box-shadow: 0 0.6rem 2rem #0005;
+}
+
+.studio-screenshot::backdrop {
+  background: none;
+}
+
+.studio-screenshot.taking-picture {
+  opacity: 0;
+}
+
+.studio-screenshot button {
+  padding: 0.35rem 0.8rem;
+  font: inherit;
+  color: inherit;
+  background-color: var(--studio-hover-color);
+  border: none;
+  border-radius: 0.45rem;
+  cursor: pointer;
+}
+
+.studio-screenshot button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.studio-screenshot button.studio-builder-primary {
+  font-weight: 600;
+  color: #fff;
+  background-color: #d0104c;
+}
+
+.studio-screenshot button:focus-visible {
+  outline: 2px solid var(--fontra-red-color, #f0f);
+  outline-offset: 1px;
+}
+
+.studio-screenshot-subjects {
+  display: flex;
+  gap: 0.3rem;
+}
+
+.studio-screenshot-subjects > button {
+  flex: 1;
+}
+
+.studio-screenshot-subjects > button:not([aria-pressed="true"]) {
+  background: none;
+}
+
+.studio-screenshot-picture {
+  display: grid;
+  place-items: center;
+  height: 14rem;
+  margin: 0.7rem 0;
+}
+
+.studio-screenshot-picture > img {
+  max-width: 100%;
+  max-height: 14rem;
+  border-radius: 0.3rem;
+  outline: 1px solid var(--studio-border-color);
+}
+
+.studio-screenshot-footer {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.studio-screenshot-status {
+  flex: 1;
+}
+
 /* Hints that don't fit wrap to a line that is out of sight, so none is cut in half */
 .studio-hints {
   flex: 1 1 0;
@@ -1408,8 +1608,8 @@ panel-tool-hints .studio-hint > kbd {
   overflow: hidden;
 }
 
-#studio-hint-line .studio-hints + .studio-hints {
-  flex: none;
+#studio-hint-line .studio-hints ~ .studio-hints {
+  flex: 0 1 auto;
   margin-left: auto;
 }
 

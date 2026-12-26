@@ -36,7 +36,7 @@ const SEVERITY_COLORS = {
 
 export default class CurveTrajectoryPanel extends Panel {
   identifier = "curve-trajectory-panel";
-  inlineSVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="currentColor"><path d="M40 216A176 176 0 0 0 216 40h-48a128 128 0 0 1-128 128zM77 165l14 14-14 14-14-14zm51-37l14 14-14 14-14-14zm51-37l14 14-14 14-14-14z"/></svg>`;
+  iconPath = "/images/tool-curve-trajectory.svg";
 
   static styles = `
     :host {
@@ -88,18 +88,21 @@ export default class CurveTrajectoryPanel extends Panel {
       letter-spacing: .04em;
       cursor: pointer;
       border: 1px solid var(--horizontal-rule-color);
-      border-radius: 6px;
-      color: white;
+      border-radius: var(--ui-radius-m);
+      color: var(--ui-foreground-color);
       transition: background-color .12s ease;
     }
 
-    .ct-toggle.on { background: var(--ct-ok); }
-    .ct-toggle.off { background: var(--ct-error); }
+    .ct-toggle.on {
+      color: var(--accent-foreground-color);
+      background: var(--accent-color);
+    }
+    .ct-toggle.off { background: var(--ui-field-color); }
 
     .ct-pills {
       display: flex;
       gap: 4px;
-      background: var(--ui-element-background-color);
+      background: var(--ui-field-color);
       border-radius: 6px;
       padding: 3px;
     }
@@ -204,7 +207,7 @@ export default class CurveTrajectoryPanel extends Panel {
       line-height: 1.35;
     }
 
-    .ct-finding:hover { background: var(--ui-element-background-color); }
+    .ct-finding:hover { background: var(--ui-hover-color); }
 
     .ct-finding-id {
       font-variant-numeric: tabular-nums;

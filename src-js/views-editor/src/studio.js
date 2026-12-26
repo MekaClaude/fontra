@@ -4,6 +4,12 @@ import { translate } from "@fontra/core/localization.js";
 import { MenuItemDivider, showMenu } from "@fontra/web-components/menu-panel.js";
 import { askString } from "@fontra/web-components/modal-dialog.js";
 import { FontMap } from "./font-map.js";
+import {
+  getPreviewColors,
+  getPreviewColorsMenuItems,
+  previewColorsController,
+} from "./preview-colors.js";
+import { addThemeListener } from "./studio-canvas.js";
 import { StudioBuilder } from "./studio-builder.js";
 import { StudioHintLine } from "./studio-hint-line.js";
 import { StudioInfoBox } from "./studio-info-box.js";
@@ -50,8 +56,16 @@ import {
   TOOLS_PLACES,
 } from "./studio-layout.js";
 import { StudioMasters } from "./studio-masters.js";
+import { StudioScreenshot } from "./studio-screenshot.js";
 import { StudioTabs } from "./studio-tabs.js";
 import { StudioToolBar } from "./studio-tool-bar.js";
+
+const WORKSPACE_ICONS = {
+  draw: "tool-pen",
+  space: "tool-sidebearing",
+  learn: "panel-course",
+  focus: "studio-focus",
+};
 
 const DRAG_THRESHOLD = 5; // pixels
 const EDGE_WIDTH = 60; // where a panel is docked at a side that is closed or empty
@@ -120,6 +134,24 @@ export class Studio {
 
   // To be called when the scene, the tools and the core panels exist. Panels do
   // not hear that they are open before this.
+  // In a column of their own, the tools use as many columns as the height asks for
+  fitToolColumns() {
+    const { left: slot } = this.toolsSlots;
+    const tools = slot.querySelector("#edit-tools");
+    const tool = tools?.querySelector(".subtool-button, .tool-button:not(.multi-tool)");
+    if (!tool?.offsetHeight) {
+      return;
+    }
+    const others = [...this.toolsOverlay.children].filter((item) => item !== tools);
+    const gap = parseFloat(getComputedStyle(this.toolsOverlay).rowGap) || 0;
+    const height =
+      this.toolsOverlay.clientHeight -
+      others.reduce((sum, item) => sum + item.offsetHeight + gap, 0) -
+      (tools.offsetHeight - tools.clientHeight);
+    const rows = Math.max(1, Math.floor(height / tool.offsetHeight));
+    slot.style.setProperty("--studio-tool-rows", rows);
+  }
+
   start() {
     // The menus, the workspaces and the masters share one bar. The tools only have a
     // bar if they are at the top.
@@ -140,6 +172,9 @@ export class Studio {
       slot.classList.add("studio-tools-slot");
     }
     this.toolsOverlay.prepend(this.makeToolsGrip());
+    const toolsObserver = new ResizeObserver(() => this.fitToolColumns());
+    toolsObserver.observe(this.toolsSlots.left);
+    toolsObserver.observe(this.toolsOverlay.querySelector("#edit-tools"));
     this.masters = new StudioMasters(this.editorController);
     this.sideButtons = Object.fromEntries(
       SIDES.map((side) => [side, this.makeSideButton(side)])
@@ -151,6 +186,11 @@ export class Studio {
     this.toolBar = new StudioToolBar(this.editorController);
     this.hintLine = new StudioHintLine(this.editorController);
     this.hintLine.element.prepend(this.makeStatusGrip(), this.toolBar.element);
+    this.screenshot = new StudioScreenshot(this.editorController);
+    this.hintLine.actions.append(
+      this.makePreviewColorsButton(),
+      this.makeScreenshotButton()
+    );
     this.interfaceSize = new StudioInterfaceSize();
     this.hintLine.element.append(this.interfaceSize.element);
     this.infoBox = new StudioInfoBox(this.editorController);
@@ -214,6 +254,47 @@ export class Studio {
       }
     });
     return grip;
+  }
+
+  // Shows the colors, and opens a menu to change them
+  makePreviewColorsButton() {
+    const title = translate("preview-colors.title");
+    const button = html.button(
+      {
+        type: "button",
+        class: "studio-preview-colors",
+        title: translate("preview-colors.explanation"),
+        ariaLabel: title,
+        ariaHasPopup: "menu",
+        onclick: () => {
+          const { left, top } = button.getBoundingClientRect();
+          showMenu(getPreviewColorsMenuItems(), { x: left, y: top - 4 });
+        },
+      },
+      [html.span({}, ["A"])]
+    );
+    const update = () => {
+      const { foreground, background } = getPreviewColors();
+      button.firstChild.style.color = foreground;
+      button.firstChild.style.backgroundColor = background;
+    };
+    previewColorsController.addListener(update);
+    addThemeListener(update);
+    update();
+    return button;
+  }
+
+  makeScreenshotButton() {
+    const title = translate("screenshot.take");
+    return html.button(
+      {
+        type: "button",
+        title,
+        ariaLabel: title,
+        onclick: () => this.screenshot.open(),
+      },
+      [html.createDomElement("inline-svg", { src: "/images/studio-screenshot.svg" })]
+    );
   }
 
   placeStatusBar() {
@@ -331,14 +412,22 @@ export class Studio {
       this.hasFloatingPanels ? "studio.dock-all" : "studio.explode"
     );
     this.workspaceBar.replaceChildren(
-      ...workspaces.map((workspace) =>
-        html.button(
-          {
-            type: "button",
-            ariaPressed: `${workspace === this.state.workspace}`,
-            onclick: () => this.setState(applyWorkspace(this.state, workspace)),
-          },
-          [this.getWorkspaceTitle(workspace)]
+      html.div(
+        { class: "studio-workspace-group" },
+        workspaces.map((workspace) =>
+          html.button(
+            {
+              type: "button",
+              ariaPressed: `${workspace === this.state.workspace}`,
+              onclick: () => this.setState(applyWorkspace(this.state, workspace)),
+            },
+            [
+              html.createDomElement("inline-svg", {
+                src: `/images/${WORKSPACE_ICONS[workspace] ?? "studio-workspace"}.svg`,
+              }),
+              this.getWorkspaceTitle(workspace),
+            ]
+          )
         )
       ),
       html.button(

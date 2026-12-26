@@ -39,6 +39,7 @@
     var(--ui-element-background-color),
     var(--ui-element-foreground-color) 7%
   );
+  --text-input-background-color: var(--ui-field-color);
   --ui-hover-color: color-mix(
     in srgb,
     var(--ui-element-foreground-color) 9%,
@@ -197,6 +198,20 @@
   width: 1.3rem;
   height: 1.3rem;
   transform: none;
+}
+
+/* In a tab of the desktop app, the title bar has the menus and the folder. That
+   leaves nothing for our bar, except in the editor. */
+.in-tab {
+  --top-bar-height: 0px;
+}
+
+.in-tab .top-bar-container {
+  border: none;
+}
+
+.in-tab #fontra-project-name {
+  display: none;
 }
 
 /* === Bordered parts of the editor === */

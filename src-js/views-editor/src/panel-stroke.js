@@ -42,7 +42,7 @@ const ICONS = {
 
 export default class StrokePanel extends Panel {
   identifier = "stroke-weight";
-  inlineSVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-linecap="round"><path d="M40,56H216" stroke-width="10"/><path d="M40,112H216" stroke-width="24"/><path d="M40,184H216" stroke-width="44"/></svg>`;
+  iconPath = "/images/panel-stroke-weight.svg";
 
   static styles = `
     .stroke-panel { display: flex; flex-direction: column; gap: 0.5em; }

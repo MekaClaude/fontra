@@ -19,7 +19,9 @@ const mapMenuItemKeyToFunction = {
 };
 
 export function makeFontraMenuBar(menuItemKeys, viewController) {
-  const menuBarArray = [getFontraMenu()]; // Fontra-Menu at the beginning.
+  // The icon is the way home. In the desktop app it is in the title bar, except for
+  // windows that don't have ours.
+  const menuBarArray = [getHomeItem()];
 
   for (const itemKey of menuItemKeys) {
     const methodName = `get${itemKey}MenuItems`;
@@ -34,15 +36,63 @@ export function makeFontraMenuBar(menuItemKeys, viewController) {
     menuBarArray.push(menu);
   }
 
+  menuBarArray.push(getSettingsMenu());
   menuBarArray.push(getHelpMenu()); // Help-Menu at the end.
   const menuBar = new MenuBar(menuBarArray);
+  showMenusInTitleBar(menuBar);
   return menuBar;
 }
 
-function getFontraMenu() {
+function getHomeItem() {
   return {
-    title: "Fontra",
-    bold: true,
+    title: translate("menubar.home"),
+    icon: "/images/fontra-icon.svg",
+    callback: () =>
+      window.fontraPak?.command
+        ? window.fontraPak.command("home")
+        : window.open("/", "fontra.home"),
+  };
+}
+
+// The desktop app shows the names of our menus in the title bar of its window, and
+// tells us which one to open. The menus themselves are still ours.
+function showMenusInTitleBar(menuBar) {
+  const { fontraPak } = window;
+  if (!fontraPak?.setMenus) {
+    return;
+  }
+  const menus = menuBar.items
+    .map(({ title, getItems }, index) => ({ title, index, getItems }))
+    .filter(({ getItems }) => getItems);
+  let place = null;
+  fontraPak.setMenus(menus.map(({ title }) => title));
+  // `positions` is where the names are in the title bar, in pixels of the page
+  fontraPak.openMenu = (menuIndex, positions) => {
+    if (menuBar.parentElement !== document.body) {
+      // Our own bar may be hidden, but the title bar is not
+      place = [menuBar.parentElement, menuBar.nextSibling];
+      document.body.append(menuBar);
+    }
+    menuBar.toggleMenuAt(
+      menus[menuIndex].index,
+      Object.fromEntries(menus.map(({ index }, i) => [index, positions[i]]))
+    );
+  };
+  fontraPak.onInTabChange = (isInTab) => {
+    menuBar.closeMenu();
+    if (!isInTab && place) {
+      place[0].insertBefore(menuBar, place[1]);
+      place = null;
+    }
+  };
+  fontraPak.closeMenu = () => menuBar.closeMenu();
+  menuBar.onMenuChange = (index) =>
+    fontraPak.menuChanged(menus.findIndex((menu) => menu.index === index));
+}
+
+function getSettingsMenu() {
+  return {
+    title: translate("menubar.settings"),
     getItems: () => {
       const menuItems = [
         "shortcuts",
@@ -128,20 +178,36 @@ function getHelpMenu() {
   };
 }
 
+// What the desktop app can do from any page
+function getDesktopFileMenuItems(exportItems) {
+  const { command } = window.fontraPak;
+  return [
+    { title: translate("menubar.file.new"), callback: () => command("new") },
+    { title: translate("menubar.file.open"), callback: () => command("open") },
+    ...(exportItems.length ? [MenuItemDivider, ...exportItems] : []),
+    MenuItemDivider,
+    { title: translate("menubar.file.quit"), callback: () => command("quit") },
+  ];
+}
+
 function getFileMenuItems(viewController) {
   let exportFormats =
     viewController.fontController?.backendInfo.projectManagerFeatures["export-as"] ||
     [];
+  const exportItems = [
+    {
+      title: translate("menubar.file.export-as"),
+      getItems: () =>
+        exportFormats.map((format) => ({
+          actionIdentifier: `action.export-as.${format}`,
+        })),
+    },
+  ];
+  if (window.fontraPak?.command) {
+    return getDesktopFileMenuItems(exportFormats.length ? exportItems : []);
+  }
   if (exportFormats.length > 0) {
-    return [
-      {
-        title: translate("menubar.file.export-as"),
-        getItems: () =>
-          exportFormats.map((format) => ({
-            actionIdentifier: `action.export-as.${format}`,
-          })),
-      },
-    ];
+    return exportItems;
   } else {
     return [
       {

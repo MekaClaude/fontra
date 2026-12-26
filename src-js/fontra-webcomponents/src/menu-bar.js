@@ -39,8 +39,34 @@ export class MenuBar extends SimpleElement {
     border-radius: var(--ui-radius-m);
   }
 
+  /* In the desktop app, the title bar of the window has the names of the menus.
+     See showMenusInTitleBar() in fontra-menus.js. */
+  :host-context(:root.in-tab) {
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: 201;
+    width: 0;
+    height: 0;
+  }
+
+  :host-context(:root.in-tab) .menu-item {
+    display: none;
+  }
+
   .menu-item-bold {
     font-weight: bold;
+  }
+
+  .menu-item > img {
+    display: block;
+    width: 1.5rem;
+    height: 1.5rem;
+    pointer-events: none;
+  }
+
+  .menu-item:has(> img) {
+    padding: 0.2rem 0.4rem;
   }
   `;
 
@@ -79,7 +105,11 @@ export class MenuBar extends SimpleElement {
 
   onMouseDown({ target }) {
     if (isMenuItem(target)) {
-      if (!this.menuPanel) {
+      const item = this.items[getNodeIndex(this.contentElement.childNodes, target)];
+      if (item.callback) {
+        this.closeMenu();
+        item.callback();
+      } else if (!this.menuPanel) {
         MenuPanel.closeMenuPanels({});
         this.openMenu(target);
       } else {
@@ -107,7 +137,7 @@ export class MenuBar extends SimpleElement {
     if (isMenuItem(target)) {
       target.classList.add("hovered");
       this.clearCurrentSelection();
-      if (this.showMenuWhenHover) {
+      if (this.showMenuWhenHover && !target.matches(":has(> img)")) {
         this.showMenu(
           this.items[getNodeIndex(this.contentElement.childNodes, target)].getItems(),
           target
@@ -129,18 +159,38 @@ export class MenuBar extends SimpleElement {
         this.submenuPanel?.dismiss();
         this.contentElement.removeChild(this.menuPanel);
       }
+      this.onMenuChange?.(-1);
     }
+  }
+
+  // For menus of which the name is not here, but in the title bar of the window.
+  // `positions` has the horizontal position for each index.
+  toggleMenuAt(index, positions) {
+    const target = this.contentElement.children[index];
+    if (target === this.currentSelection) {
+      this.closeMenu();
+      return;
+    }
+    MenuPanel.closeMenuPanels({});
+    this.positions = positions;
+    this.openMenu(target);
+  }
+
+  getMenuPosition(target) {
+    const index = getNodeIndex(this.contentElement.childNodes, target);
+    if (target.offsetParent === null && this.positions) {
+      return { x: this.positions[index] ?? 0, y: 0 };
+    }
+    const { x, y, height } = target.getBoundingClientRect();
+    return { x, y: y + height };
   }
 
   showMenu(items, target) {
     target.classList.add("current");
-    const { x, y, height } = target.getBoundingClientRect();
+    this.onMenuChange?.(getNodeIndex(this.contentElement.childNodes, target));
     this.contentElement.appendChild(
       new MenuPanel(items, {
-        position: {
-          x,
-          y: y + height,
-        },
+        position: this.getMenuPosition(target),
         context: "menu-bar",
         onSelect: () => this.closeMenu(),
         onClose: () => this.closeMenu(),
@@ -166,7 +216,8 @@ export class MenuBar extends SimpleElement {
     if (event.key === "ArrowDown") {
       let { menuPanel } = this;
       const { activeElement } = this.shadowRoot;
-      if (isMenuItem(activeElement) && !menuPanel) {
+      const index = getNodeIndex(this.contentElement.childNodes, activeElement);
+      if (isMenuItem(activeElement) && !menuPanel && this.items[index].getItems) {
         this.openMenu(activeElement);
         await sleepAsync(0); // Wait for render
         menuPanel = this.menuPanel;
@@ -187,7 +238,7 @@ export class MenuBar extends SimpleElement {
     const index = getNodeIndex(children, this.currentSelection) + direction;
     const child = children[index];
 
-    if (isMenuItem(child)) {
+    if (isMenuItem(child) && this.items[index].getItems) {
       child.focus();
       this.clearCurrentSelection();
       this.showMenuWhenHover = true;
@@ -203,8 +254,13 @@ export class MenuBar extends SimpleElement {
           {
             class: item.bold ? "menu-item menu-item-bold" : "menu-item",
             tabIndex: 0,
+            ...(item.icon ? { title: item.title, ariaLabel: item.title } : {}),
           },
-          [item.title]
+          [
+            item.icon
+              ? html.createDomElement("img", { src: item.icon, alt: "" })
+              : item.title,
+          ]
         )
       );
     }

@@ -24,7 +24,7 @@ const PAIR_KIND_LABELS = {
 
 export default class KerningManagerPanel extends Panel {
   identifier = "kerning-manager";
-  iconPath = "/images/kerningtool.svg";
+  iconPath = "/images/tool-kerning.svg";
 
   static styles = `
     .kerning-manager-header {
@@ -69,7 +69,7 @@ export default class KerningManagerPanel extends Panel {
       background-color: var(--text-input-background-color);
       color: var(--text-input-foreground-color);
       border-radius: 0.25em;
-      border: 0.5px solid lightgray;
+      border: 1px solid var(--ui-border-color);
       outline: none;
       padding: 0.2em 0.4em;
       min-width: 0;

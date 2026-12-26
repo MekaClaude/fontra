@@ -68,7 +68,7 @@ class ObservableController {
 
 export default class TriangleGuardianPanel extends Panel {
   identifier = "triangle-guardian-panel-plugin";
-  inlineSVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="currentColor"><path d="M236.8,188.09,149.35,36.22a24.76,24.76,0,0,0-42.7,0L19.2,188.09a23.51,23.51,0,0,0,0,23.72A24.34,24.34,0,0,0,40.55,224h174.9a24.34,24.34,0,0,0,21.33-12.19A23.51,23.51,0,0,0,236.8,188.09ZM222.93,203.8a8.5,8.5,0,0,1-7.48,4.2H40.55a8.5,8.5,0,0,1-7.48-4.2,7.59,7.59,0,0,1,0-7.72L120.52,44.21a8.75,8.75,0,0,1,15,0l87.45,151.87A7.59,7.59,0,0,1,222.93,203.8Z"/></svg>`;
+  iconPath = "/images/tool-triangle-guardian.svg";
 
   static styles = `
     ${controlStyles}
@@ -78,7 +78,7 @@ export default class TriangleGuardianPanel extends Panel {
       font-size: 11px; font-weight: 500; text-transform: uppercase;
       letter-spacing: .05em; color: var(--ui-element-foreground-color);
       opacity: .55; padding-bottom: 2px;
-      border-bottom: 0.5px solid var(--ui-element-background-color);
+      border-bottom: 0.5px solid var(--ui-border-color);
     }
     .tg-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
     .tg-row > input[type="range"] { flex: 1; min-width: 0; margin: 0; }
@@ -90,7 +90,7 @@ export default class TriangleGuardianPanel extends Panel {
       background: none; border: none; border-radius: var(--ui-radius-s); cursor: pointer;
       font: inherit; font-size: 12px; color: var(--ui-element-foreground-color);
     }
-    .tg-item:hover, .tg-item:focus-visible { background: var(--ui-element-background-color); }
+    .tg-item:hover, .tg-item:focus-visible { background: var(--ui-hover-color); }
     .tg-item > :last-child { margin-left: auto; }
     .tg-issue { color: var(--ui-error-color); }
     .tg-info { opacity: .7; }

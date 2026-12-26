@@ -12,7 +12,7 @@ import {
 } from "./visualization-layer-definitions.js";
 
 export class KnifeTool extends BaseTool {
-  iconPath = "/phosphor-icons/knife.svg";
+  iconPath = "/images/tool-knife.svg";
   identifier = "knife-tool";
 
   setCursor() {

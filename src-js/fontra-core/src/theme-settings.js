@@ -45,7 +45,7 @@ themeController.synchronizeWithLocalStorage("fontra-");
 
 // Is there something that can change the size of the interface? A web page can't
 // zoom itself: the desktop app does it for us. In a browser, it's up to the browser.
-export const canChangeInterfaceSize = () => !!globalThis.fontraShell;
+export const canChangeInterfaceSize = () => !!globalThis.fontraPak?.setAppearance;
 
 export function clampInterfaceSize(size) {
   const { min, max, step, default: defaultSize } = INTERFACE_SIZE;
@@ -159,8 +159,11 @@ function applyAppearance() {
   }
   dataset.corners = corners;
   classList.toggle("desktop-app", canChangeInterfaceSize());
-  globalThis.fontraShell?.setAppearance({
+  // A tab of the desktop app, as opposed to a window of its own
+  classList.toggle("in-tab", !!globalThis.fontraPak?.isInTab);
+  globalThis.fontraPak?.setAppearance?.({
     isDark: isDarkTheme(theme),
+    followsSystem: !LIGHT_THEMES.has(theme) && !DARK_THEMES.has(theme),
     corners,
     interfaceSize: clampInterfaceSize(interfaceSize),
     colors: getShellColors(),

@@ -3,6 +3,12 @@ import { translate } from "@fontra/core/localization.js";
 import { clamp, hyphenatedToLabel } from "@fontra/core/utils.ts";
 import { isStudioEnabled } from "./studio.js";
 
+// Plug-ins by others that come with the application, drawn like our own icons
+const PANEL_ICONS = {
+  "umarks": "/images/panel-marks.svg",
+  "fontra-tutorials": "/images/panel-tutorials.svg",
+};
+
 export const MIN_SIDEBAR_WIDTH = 252;
 export const MAX_SIDEBAR_WIDTH = 720;
 
@@ -39,7 +45,10 @@ export class Sidebar {
     );
 
     let iconElement;
-    if (panelElement.inlineSVG) {
+    const ownIcon = PANEL_ICONS[panelElement.identifier];
+    if (ownIcon) {
+      iconElement = html.createDomElement("inline-svg", { src: ownIcon });
+    } else if (panelElement.inlineSVG) {
       iconElement = html.createDomElement("inline-svg");
       iconElement.innerHTML = panelElement.inlineSVG;
     } else if (panelElement.iconPath) {

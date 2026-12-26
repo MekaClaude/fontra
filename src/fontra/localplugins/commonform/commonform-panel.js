@@ -46,7 +46,7 @@ const td = (attrs, ...children) => el("td", attrs, children);
 
 export default class CommonformPanel extends Panel {
   identifier = "commonform-panel-plugin";
-  inlineSVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="currentColor"><path d="M71.59,61.47a8,8,0,0,0-15.18,0l-40,120A8,8,0,0,0,24,192h80a8,8,0,0,0,7.59-10.53ZM35.1,176,64,89.3,92.9,176ZM208,76a52,52,0,1,0-52,52A52.06,52.06,0,0,0,208,76Zm-88,0a36,36,0,1,1,36,36A36,36,0,0,1,120,76Zm104,68H136a8,8,0,0,0-8,8v56a8,8,0,0,0,8,8h88a8,8,0,0,0,8-8V152A8,8,0,0,0,224,144Zm-8,56H144V160h72Z"/></svg>`;
+  iconPath = "/images/panel-commonform.svg";
 
   static styles = `
     ${controlStyles}
@@ -56,7 +56,7 @@ export default class CommonformPanel extends Panel {
       font-size: 11px; font-weight: 500; text-transform: uppercase;
       letter-spacing: .05em; color: var(--ui-element-foreground-color);
       opacity: .55; padding-bottom: 2px;
-      border-bottom: 0.5px solid var(--ui-element-background-color);
+      border-bottom: 0.5px solid var(--ui-border-color);
     }
     .cf-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
     .cf-label { color: var(--ui-element-foreground-color); }
@@ -66,10 +66,10 @@ export default class CommonformPanel extends Panel {
     .cf-ok { color: var(--ui-ok-color); font-size: 11px; }
     .cf-actions { display: flex; gap: 6px; flex-wrap: wrap; }
     .cf-actions button { flex: 1 1 auto; }
-    .cf-progress { height: 4px; background: var(--ui-element-background-color); border-radius: 2px; overflow: hidden; }
+    .cf-progress { height: 4px; background: var(--ui-field-color); border-radius: 2px; overflow: hidden; }
     .cf-progress-bar { height: 100%; width: 0; background: var(--ui-ok-color); transition: width .1s linear; }
     .cf-summary { font-size: 11px; line-height: 1.4; white-space: pre-wrap; }
-    .cf-table-wrap { max-height: 260px; overflow: auto; border: 0.5px solid var(--ui-element-background-color); }
+    .cf-table-wrap { max-height: 260px; overflow: auto; border: 0.5px solid var(--ui-border-color); }
     .cf-table { width: 100%; border-collapse: collapse; font-size: 11px; }
     .cf-table th { position: sticky; top: 0; text-align: right; font-weight: 500; padding: 3px 4px;
       background: var(--ui-element-background-color); color: var(--ui-element-foreground-color); opacity: .8; }

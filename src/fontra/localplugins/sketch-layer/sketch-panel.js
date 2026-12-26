@@ -22,7 +22,7 @@ export const PEN_COLORS = [
 
 export default class SketchLayerPanel extends Panel {
   identifier = "sketch-layer-plugin";
-  inlineSVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="currentColor"><path d="M227.31,73.37,182.63,28.68a16,16,0,0,0-22.63,0L36.69,152A15.86,15.86,0,0,0,32,163.31V208a16,16,0,0,0,16,16H92.69A15.86,15.86,0,0,0,104,219.31L227.31,96a16,16,0,0,0,0-22.63ZM51.31,160,136,75.31,152.69,92,68,176.68ZM48,179.31,76.69,208H48Zm48,25.38L79.31,188,164,103.31,180.69,120Zm96-96L147.31,64l24-24L216,84.68Z"/></svg>`;
+  iconPath = "/images/panel-sketch.svg";
 
   static styles = `
     #sketch-panel { padding: 12px; display: flex; flex-direction: column; gap: 12px; }
@@ -31,7 +31,7 @@ export default class SketchLayerPanel extends Panel {
       font-size: 11px; font-weight: 500; text-transform: uppercase;
       letter-spacing: .05em; color: var(--ui-element-foreground-color);
       opacity: .55; padding-bottom: 2px;
-      border-bottom: 0.5px solid var(--ui-element-background-color);
+      border-bottom: 0.5px solid var(--ui-border-color);
     }
     .sk-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
     .sk-label { font-size: 12px; color: var(--ui-element-foreground-color); }
@@ -44,7 +44,7 @@ export default class SketchLayerPanel extends Panel {
     }
     .sk-swatch.selected { border-color: var(--ui-element-foreground-color); }
     .sk-button {
-      background-color: var(--ui-element-background-color);
+      background-color: var(--ui-field-color);
       color: var(--ui-element-foreground-color);
       border: 1px solid var(--ui-border-color);
       border-radius: var(--ui-radius-m);
@@ -62,7 +62,7 @@ export default class SketchLayerPanel extends Panel {
     }
     .sk-tool {
       flex: 1;
-      background-color: var(--ui-element-background-color);
+      background-color: var(--ui-field-color);
       color: var(--ui-element-foreground-color);
       border: 1px solid var(--ui-border-color);
       border-radius: var(--ui-radius-m);
@@ -71,8 +71,13 @@ export default class SketchLayerPanel extends Panel {
       cursor: pointer;
       font-family: inherit;
     }
-    .sk-tool:hover, .sk-tool.selected { border-color: var(--ui-element-foreground-color); }
-    .sk-tool.selected { font-weight: 600; }
+    .sk-tool:hover { border-color: var(--ui-strong-border-color); }
+    .sk-tool.selected {
+      color: var(--accent-foreground-color);
+      background-color: var(--accent-color);
+      border-color: var(--accent-color);
+      font-weight: 600;
+    }
     .sk-tool:disabled { opacity: .4; cursor: default; }
     input[type="range"] { flex: 1; min-width: 0; }
   `;

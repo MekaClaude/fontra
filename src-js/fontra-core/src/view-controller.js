@@ -249,7 +249,7 @@ export class ViewController {
 
 // A folder that tells where the font is. In the desktop app, it opens that folder.
 function makeProjectButton(projectName, isReadOnly) {
-  const canShowFolder = !!window.fontraShell?.showFontInFolder;
+  const canShowFolder = !!window.fontraPak?.showFontInFolder;
   const title = [
     projectName,
     isReadOnly && translate("project.read-only"),
@@ -263,7 +263,7 @@ function makeProjectButton(projectName, isReadOnly) {
       type: "button",
       title,
       ariaLabel: title,
-      onclick: () => window.fontraShell?.showFontInFolder?.(),
+      onclick: () => window.fontraPak?.showFontInFolder?.(),
     },
     [
       isReadOnly ? new InlineSVG("/tabler-icons/lock.svg") : "",
@@ -271,5 +271,7 @@ function makeProjectButton(projectName, isReadOnly) {
     ]
   );
   button.classList.toggle("clickable", canShowFolder);
+  // In a tab of the desktop app, the folder button is in the title bar
+  window.fontraPak?.setProject?.({ title, isReadOnly: !!isReadOnly });
   return button;
 }

@@ -17,7 +17,7 @@ const CARET_BLINK_TIME = 530; // milliseconds
 // Click on the canvas to add a piece of text there, or click a piece of text to
 // type in it. See text-frame-data.js.
 export class TextTool extends BaseTool {
-  iconPath = "/phosphor-icons/text-t.svg";
+  iconPath = "/images/tool-text.svg";
   identifier = "text-tool";
   defaultShortCut = { baseKey: "t" };
 

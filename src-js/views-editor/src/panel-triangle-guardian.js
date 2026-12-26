@@ -18,7 +18,7 @@ const TRIANGLE_GUARDIAN_IDENTIFIER = "fontra.triangle.guardian";
 
 export default class TriangleGuardianPanel extends Panel {
   identifier = "triangle-guardian-panel";
-  iconPath = "/phosphor-icons/triangle.svg";
+  iconPath = "/images/tool-triangle-guardian.svg";
 
   static styles = `
     #tg-panel { padding: 4px 12px 12px; display: flex; flex-direction: column; gap: 8px; }
@@ -27,7 +27,7 @@ export default class TriangleGuardianPanel extends Panel {
       font-size: 11px; font-weight: 500; text-transform: uppercase;
       letter-spacing: .05em; color: var(--ui-element-foreground-color);
       opacity: .55; padding-bottom: 2px;
-      border-bottom: 0.5px solid var(--ui-element-background-color);
+      border-bottom: 0.5px solid var(--ui-border-color);
     }
     .tg-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
     .tg-row > input[type="range"] { flex: 1; min-width: 0; margin: 0; }
@@ -40,7 +40,7 @@ export default class TriangleGuardianPanel extends Panel {
       cursor: pointer; font-size: 11px;
       color: var(--ui-element-foreground-color);
     }
-    .tg-violation-item:hover { background: var(--ui-element-background-color); }
+    .tg-violation-item:hover { background: var(--ui-hover-color); }
     .tg-violation-issue { color: var(--fontra-red); }
   `;
 
@@ -133,11 +133,8 @@ export default class TriangleGuardianPanel extends Panel {
       type: "button",
       value: this._controller.model.enabled ? "ON" : "OFF",
       style: `width: 100%; padding: 3px 0; font-size: 12px; font-weight: 600; cursor: pointer;
-        border: 1px solid var(--ui-element-background-color); border-radius: 4px;
-        background: ${this._controller.model.enabled
-          ? "var(--fontra-green, #1D9E75)"
-          : "var(--fontra-red, #E24B4A)"};
-        color: white;`,
+        border: 1px solid var(--ui-border-color); border-radius: var(--ui-radius-m);
+        ${this._getEnableButtonColors()}`,
     });
     this._enableBtn.addEventListener("click", () => {
       this._controller.setItem("enabled", !this._controller.model.enabled, { senderID: "panel" });
@@ -148,9 +145,13 @@ export default class TriangleGuardianPanel extends Panel {
   _updateEnableButton() {
     if (!this._enableBtn) return;
     this._enableBtn.value = this._controller.model.enabled ? "ON" : "OFF";
-    this._enableBtn.style.background = this._controller.model.enabled
-      ? "var(--fontra-green, #1D9E75)"
-      : "var(--fontra-red, #E24B4A)";
+    this._enableBtn.style.cssText += this._getEnableButtonColors();
+  }
+
+  _getEnableButtonColors() {
+    return this._controller.model.enabled
+      ? "background: var(--accent-color); color: var(--accent-foreground-color);"
+      : "background: var(--ui-field-color); color: var(--ui-foreground-color);";
   }
 
   _buildModeSection() {

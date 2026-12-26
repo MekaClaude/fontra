@@ -68,7 +68,7 @@ const button = (attrs, ...children) => el("button", attrs, children);
 export default class ControlGridPanel extends Panel {
   identifier = "control-grid-plugin";
   name = "Control Grid";
-  inlineSVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round"><path d="M24 24h208v208H24zM24 96h208M24 160h208M96 24v208M160 24v208"/></svg>`;
+  iconPath = "/images/panel-control-grid.svg";
 
   static styles = `
     ${controlStyles}
@@ -81,7 +81,7 @@ export default class ControlGridPanel extends Panel {
       font-size: 11px; font-weight: 500; text-transform: uppercase;
       letter-spacing: .05em; color: var(--ui-element-foreground-color);
       opacity: .55; padding-bottom: 2px;
-      border-bottom: 0.5px solid var(--ui-element-background-color);
+      border-bottom: 0.5px solid var(--ui-border-color);
     }
     .cg-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
     .cg-label { white-space: nowrap; font-size: 12px; color: var(--ui-element-foreground-color); }

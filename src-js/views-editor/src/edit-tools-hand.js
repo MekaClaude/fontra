@@ -1,7 +1,7 @@
 import { BaseTool } from "./edit-tools-base.js";
 
 export class HandTool extends BaseTool {
-  iconPath = "/phosphor-icons/hand-grabbing.svg";
+  iconPath = "/images/tool-hand.svg";
   identifier = "hand-tool";
 
   handleHover(event) {
