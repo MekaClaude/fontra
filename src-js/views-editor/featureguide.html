@@ -26,7 +26,17 @@
         min-height: 100%;
       }
 
+      /* core.css makes pages that fill the window, and scroll only parts of it.
+         This page is a document: the page itself scrolls. */
+      html {
+        overflow: hidden auto;
+        touch-action: auto;
+      }
+
       body {
+        height: auto;
+        overflow: visible;
+        touch-action: auto;
         background-color: var(--background-color, #1e1e1e);
         color: var(--foreground-color, inherit);
         font-family: var(--ui-font-family, system-ui, sans-serif);

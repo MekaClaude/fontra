@@ -11,6 +11,7 @@ import { difference, union } from "@fontra/core/set-ops.js";
 import { makeUPlusStringFromCodePoint } from "@fontra/core/utils.ts";
 
 const ROW_CHUNK_SIZE = 300;
+const ROW_LOOK_AHEAD = 150;
 
 export class GlyphListView extends HTMLElement {
   constructor(fontController, settingsController, options) {
@@ -112,6 +113,11 @@ export class GlyphListView extends HTMLElement {
       .list-sections {
         overflow: auto;
         min-height: 0;
+        /* The grid gives this its size. Without saying so, all rows are measured
+           again each time one of them changes. */
+        contain: strict;
+        /* An opaque background lets the browser scroll what it already painted */
+        background-color: var(--background-color);
       }
 
       .list-section-header {
@@ -140,6 +146,7 @@ export class GlyphListView extends HTMLElement {
       }
 
       .list-row {
+        contain: content;
         border-bottom: 1px solid #8881;
         cursor: pointer;
         user-select: none;
@@ -357,13 +364,19 @@ export class GlyphListView extends HTMLElement {
       return;
     }
     const chunk = item.glyphsToAdd.splice(0, ROW_CHUNK_SIZE);
+    const numRowsLeft = item.glyphsToAdd.length;
     const fragment = document.createDocumentFragment();
     for (const [index, glyphInfo] of chunk.entries()) {
       const row = this._makeRow(item, glyphInfo);
       fragment.appendChild(row);
-      if (index === chunk.length - 1) {
-        // Add the next chunk when the last row of this one becomes visible.
-        row.onBecomeVisible = () => this._addRowsIfNeeded(item);
+      if (index === chunk.length - ROW_LOOK_AHEAD || index === chunk.length - 1) {
+        // Add the next chunk before the last row of this one is reached, so that
+        // scrolling doesn't stop there. The last row is for if we jumped past that.
+        row.onBecomeVisible = () => {
+          if (item.glyphsToAdd.length === numRowsLeft) {
+            this._addRowsIfNeeded(item);
+          }
+        };
       }
       this._rowObserver.observe(row);
     }

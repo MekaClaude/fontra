@@ -34,6 +34,9 @@ font-overview-navigation {
 
 #glyph-cell-view-container {
   overflow: auto;
+  /* With an opaque background, the browser can move what it has already painted.
+     Without it, it paints all glyph cells again for every scroll step. */
+  background-color: var(--background-color);
   padding: 1em;
 }
 

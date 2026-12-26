@@ -7,15 +7,16 @@ import {
   symmetricDifference,
   union,
 } from "@fontra/core/set-ops.js";
-import {
-  arrowKeyDeltas,
-  assert,
-  compare,
-  enumerate,
-  sleepAsync,
-} from "@fontra/core/utils.ts";
+import { arrowKeyDeltas, assert, compare, sleepAsync } from "@fontra/core/utils.ts";
 import { GlyphCell } from "@fontra/web-components/glyph-cell.js";
 import { Accordion } from "@fontra/web-components/ui-accordion.js";
+
+// The cells that fill the first screen are added at once. While scrolling, cells are
+// added a few per frame, well before they come into view, so that it stays smooth.
+const CHUNK_SIZE = 200;
+const CELLS_PER_FRAME = 16;
+const LOOK_AHEAD = 300;
+const TRIGGER_INTERVAL = 5;
 
 export class GlyphCellView extends HTMLElement {
   constructor(fontController, settingsController, options) {
@@ -302,15 +303,36 @@ export class GlyphCellView extends HTMLElement {
     return itemHasGlyphs;
   }
 
-  _addCellsIfNeeded(item) {
+  _addCellsAhead(item, cellIndex) {
+    item.numCellsWanted = Math.max(item.numCellsWanted || 0, cellIndex + LOOK_AHEAD);
+    if (item.isAddingCells) {
+      return;
+    }
+    item.isAddingCells = true;
+
+    const addSomeCells = () => {
+      if (
+        item.nextCellIndex >= item.numCellsWanted ||
+        !item.glyphsToAdd.length ||
+        !item.content.isConnected
+      ) {
+        item.isAddingCells = false;
+        return;
+      }
+      this._addCellsIfNeeded(item, CELLS_PER_FRAME);
+      requestAnimationFrame(addSomeCells);
+    };
+
+    requestAnimationFrame(addSomeCells);
+  }
+
+  _addCellsIfNeeded(item, numCells = CHUNK_SIZE) {
     if (!item.glyphsToAdd.length) {
       return;
     }
-    const CHUNK_SIZE = 200;
-    const ADD_CELLS_TRIGGER_INDEX = 150;
-    const chunkOfGlyphs = item.glyphsToAdd.splice(0, CHUNK_SIZE);
+    const chunkOfGlyphs = item.glyphsToAdd.splice(0, numCells);
     const documentFragment = document.createDocumentFragment();
-    for (const [index, { glyphName, codePoints }] of enumerate(chunkOfGlyphs)) {
+    for (const { glyphName, codePoints } of chunkOfGlyphs) {
       const glyphCell = new GlyphCell(
         this.fontController,
         glyphName,
@@ -343,9 +365,9 @@ export class GlyphCellView extends HTMLElement {
 
       glyphCell.selected = this.glyphSelection.has(glyphName);
 
-      if (index == ADD_CELLS_TRIGGER_INDEX) {
+      if (glyphCell._cellIndex % TRIGGER_INTERVAL === 0) {
         glyphCell.onBecomeVisible = () => {
-          this._addCellsIfNeeded(item);
+          this._addCellsAhead(item, glyphCell._cellIndex);
         };
         this._intersectionObserver.observe(glyphCell);
       }
