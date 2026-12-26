@@ -8,15 +8,16 @@
     <link href="/css/figma-theme.css" rel="stylesheet" />
     <link href="/css/deep-dark-theme.css" rel="stylesheet" />
     <link href="/css/clean-light-theme.css" rel="stylesheet" />
+    <link href="/css/design.css" rel="stylesheet" />
     <style>
       :root {
         --guide-max-width: 64em;
-        --guide-card-background: var(--ui-element-background-color, #8882);
-        --guide-border-color: #8888;
-        --guide-muted-color: #888;
-        --guide-new-color: #2ea86c;
-        --guide-beta-color: #c8862e;
-        --guide-stable-color: #4a86c8;
+        --guide-card-background: var(--ui-surface-color);
+        --guide-border-color: var(--ui-border-color);
+        --guide-muted-color: var(--ui-muted-color);
+        --guide-new-color: var(--ui-ok-color);
+        --guide-beta-color: var(--ui-warning-color);
+        --guide-stable-color: var(--accent-color);
       }
 
       html,
@@ -29,7 +30,6 @@
       body {
         background-color: var(--background-color, #1e1e1e);
         color: var(--foreground-color, inherit);
-        font-family: var(--ui-font-family, system-ui, sans-serif);
       }
 
       header.guide-header {
@@ -71,9 +71,9 @@
         box-sizing: border-box;
         font-size: 1em;
         padding: 0.55em 0.8em;
-        border-radius: 0.5em;
+        border-radius: var(--ui-radius-m);
         border: 1px solid var(--guide-border-color);
-        background-color: var(--text-input-background-color, #8882);
+        background-color: var(--ui-field-color);
         color: inherit;
         font-family: inherit;
       }
@@ -99,7 +99,8 @@
       .guide-chip.selected {
         background-color: var(--guide-stable-color);
         border-color: var(--guide-stable-color);
-        color: white;
+        color: var(--accent-foreground-color);
+        font-weight: 600;
       }
 
       .guide-count {
@@ -187,7 +188,7 @@
         letter-spacing: 0.05em;
         border-radius: 0.3em;
         padding: 0.1em 0.4em;
-        color: white;
+        color: var(--ui-surface-color);
       }
 
       .feature-badge.new { background-color: var(--guide-new-color); }
@@ -259,9 +260,9 @@
       }
 
       .tutorial-mark.done {
-        background-color: #1f7a4d;
-        border-color: #1f7a4d;
-        color: white;
+        background-color: var(--guide-new-color);
+        border-color: var(--guide-new-color);
+        color: var(--ui-surface-color);
       }
 
       .tutorial {
@@ -286,10 +287,11 @@
 
       .tutorial-start {
         font: inherit;
-        color: white;
-        background-color: #1f7a4d;
+        font-weight: 600;
+        color: var(--accent-foreground-color);
+        background-color: var(--accent-color);
         border: none;
-        border-radius: 0.4em;
+        border-radius: var(--ui-radius-m);
         padding: 0.4em 1em;
         cursor: pointer;
       }
@@ -331,7 +333,7 @@
     </header>
     <main class="guide-main" id="guide-main"></main>
   </body>
-  <script type="module" src="js/fontra-core.fbe39417.js"></script>
-<script type="module" src="js/views-editor.3c759514.js"></script>
+  <script type="module" src="js/fontra-core.b3175e9c.js"></script>
+<script type="module" src="js/views-editor.6d7675c1.js"></script>
 <script type="module" src="js/featureguide.1433f497.js"></script>
 </html>
