@@ -512,7 +512,7 @@ icon-button {
   display: grid;
   place-items: center;
   box-sizing: border-box;
-  max-width: calc(100% - 1.2rem);
+  max-width: calc(100% - 1.2rem); /* see TOOL_BAR_INSET in src/studio.js */
   min-height: var(--studio-toolbar-height);
   margin: 0.6rem 0;
   padding: 0 0.6rem 0 0.2rem;
@@ -615,43 +615,51 @@ icon-button {
   margin-right: 0.4rem;
 }
 
-@media (max-width: 1420px) {
-  .studio-layout
-    :is(#studio-toolbar, #studio-bottom-tools)
-    .tools-item--show-all
-    .tool-button:not(.multi-tool),
-  .studio-layout
-    :is(#studio-toolbar, #studio-bottom-tools)
-    .tools-item--show-all
-    .subtool-button,
-  .studio-layout
-    :is(#studio-toolbar, #studio-bottom-tools)
-    .tools-item--show-all
-    + #zoom-tools
-    .tool-button {
-    width: 1.55rem;
-  }
+/* Smaller tools, and a width for tools that take several lines: see fitToolBar() in
+   src/studio.js */
+.studio-layout
+  :is(#studio-toolbar, #studio-bottom-tools)
+  #edit-tools.tools-item--show-all.several-lines {
+  box-sizing: content-box;
+  width: var(--studio-tools-width);
+  justify-content: space-between;
+}
 
-  .studio-layout
-    :is(#studio-toolbar, #studio-bottom-tools)
-    .tools-item--show-all
-    .subtool-button:first-child {
-    margin-left: 0.15rem;
-  }
+.studio-layout
+  :is(#studio-toolbar, #studio-bottom-tools).studio-compact-tools
+  .tools-item
+  :is(.tool-button, .subtool-button) {
+  width: 1.55rem;
+}
 
-  .studio-layout
-    :is(#studio-toolbar, #studio-bottom-tools)
-    .tools-item--show-all
-    .subtool-button:last-child {
-    margin-right: 0.15rem;
-  }
+.studio-layout
+  :is(#studio-toolbar, #studio-bottom-tools).studio-compact-tools
+  .tools-item--show-all
+  .subtool-button:first-child {
+  margin-left: 0.15rem;
+}
 
-  .studio-layout
-    :is(#studio-toolbar, #studio-bottom-tools):has(.tools-item--show-all)
-    .tool-icon {
-    width: 1.5rem;
-    height: 1.5rem;
-  }
+.studio-layout
+  :is(#studio-toolbar, #studio-bottom-tools).studio-compact-tools
+  .tools-item--show-all
+  .subtool-button:last-child {
+  margin-right: 0.15rem;
+}
+
+.studio-layout
+  :is(#studio-toolbar, #studio-bottom-tools).studio-compact-tools
+  .tool-icon {
+  width: 1.5rem;
+  height: 1.5rem;
+}
+
+:is(#studio-toolbar, #studio-bottom-tools).studio-compact-tools .multi-tool::after {
+  margin-left: 1.15rem;
+}
+
+/* The width is not animated: it is measured right after it changes */
+:is(#studio-toolbar, #studio-bottom-tools) :is(.tool-button, .subtool-button) {
+  transition-property: color, background-color, fill, visibility;
 }
 
 /* Tools in a column of their own */
