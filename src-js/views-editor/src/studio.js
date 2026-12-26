@@ -24,6 +24,7 @@ import {
   dockPanel,
   explodePanels,
   findTabOfPanel,
+  fitLines,
   floatPanel,
   getActiveTab,
   getComfortableWidth,
@@ -71,6 +72,7 @@ const WORKSPACE_ICONS = {
 };
 
 const DRAG_THRESHOLD = 5; // pixels
+const TOOL_BAR_INSET = 0.6; // rem, the least space at each side of the tools
 const EDGE_WIDTH = 60; // where a panel is docked at a side that is closed or empty
 const OPEN_TAB_DELAY = 400; // ms, while a panel is dragged over a tab
 
@@ -155,6 +157,47 @@ export class Studio {
     slot.style.setProperty("--studio-tool-rows", rows);
   }
 
+  // At the top and at the bottom, the bar is as wide as the tools. If there is no room
+  // for that, the tools become smaller, and then they go on several lines of about
+  // the same length.
+  fitToolBar() {
+    const { toolsPlace } = this.layout;
+    const slot = this.toolsSlots[toolsPlace];
+    const tools = this.toolsOverlay.querySelector("#edit-tools");
+    if (toolsPlace === "left" || !tools.offsetWidth) {
+      return;
+    }
+    const isShown = (element) => getComputedStyle(element).display !== "none";
+    const buttons = [...tools.children].flatMap((button) =>
+      getComputedStyle(button).display === "contents" ? [...button.children] : [button]
+    );
+    const others = [...this.toolsOverlay.children].filter((item) => item !== tools);
+    const canvas = document.querySelector(".main-container");
+
+    const measure = (isCompact) => {
+      slot.classList.toggle("studio-compact-tools", isCompact);
+      const gap = parseFloat(getComputedStyle(this.toolsOverlay).columnGap) || 0;
+      const available =
+        getSize(canvas).content -
+        2 *
+          TOOL_BAR_INSET *
+          parseFloat(getComputedStyle(document.documentElement).fontSize) -
+        getSize(slot).around -
+        getSize(tools).around -
+        others.reduce((sum, item) => sum + getSize(item).total + gap, 0);
+      const widths = buttons.filter(isShown).map((button) => getSize(button).total);
+      return fitLines(widths, available);
+    };
+
+    let { lines, width } = measure(false);
+    if (lines > 1) {
+      ({ lines, width } = measure(true));
+    }
+    tools.classList.toggle("several-lines", lines > 1);
+    // Round up, or the last tool may not fit
+    tools.style.setProperty("--studio-tools-width", `${Math.ceil(width) + 1}px`);
+  }
+
   start() {
     // The menus, the workspaces and the masters share one bar
     const topBar = document.querySelector(".top-bar-container");
@@ -174,7 +217,11 @@ export class Studio {
       slot.classList.add("studio-tools-slot");
     }
     this.toolsOverlay.prepend(this.makeToolsGrip());
-    const toolsObserver = new ResizeObserver(() => this.fitToolColumns());
+    const toolsObserver = new ResizeObserver(() => {
+      this.fitToolColumns();
+      this.fitToolBar();
+    });
+    toolsObserver.observe(document.querySelector(".main-container"));
     toolsObserver.observe(this.toolsSlots.left);
     toolsObserver.observe(this.toolsOverlay.querySelector("#edit-tools"));
     this.masters = new StudioMasters(this.editorController);
@@ -743,6 +790,7 @@ export class Studio {
 
     this.placeStatusBar();
     this.editorController.setHiddenTools(this.layout.hiddenTools);
+    this.fitToolBar();
     this.updateWorkspaceBar();
     this.updateSideButtons();
     this.infoBox.visible = this.layout.infoBox;
@@ -1462,4 +1510,21 @@ function placeInOrder(container, elements) {
     }
     next = element;
   }
+}
+
+// The width of an element in CSS pixels: what is in it, and what is around that
+function getSize(element) {
+  const style = getComputedStyle(element);
+  const sum = (...names) =>
+    names.reduce((sum, name) => sum + (parseFloat(style[name]) || 0), 0);
+  const inside = sum(
+    "paddingLeft",
+    "paddingRight",
+    "borderLeftWidth",
+    "borderRightWidth"
+  );
+  const width = sum("width");
+  const content = style.boxSizing === "border-box" ? width - inside : width;
+  const around = inside + sum("marginLeft", "marginRight");
+  return { content, around, total: content + around };
 }

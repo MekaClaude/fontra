@@ -324,6 +324,34 @@ export function keepInView(rect, area) {
   };
 }
 
+// The least width that `widths` need to go in as few lines as `available` allows
+export function fitLines(widths, available) {
+  const countLines = (max) => {
+    let lines = 1;
+    let used = 0;
+    for (const width of widths) {
+      if (used && used + width > max) {
+        lines++;
+        used = 0;
+      }
+      used += width;
+    }
+    return lines;
+  };
+  const lines = countLines(available);
+  let best = available;
+  for (const start of widths.keys()) {
+    let width = 0;
+    for (const item of widths.slice(start)) {
+      width += item;
+      if (width < best && width >= Math.max(...widths) && countLines(width) === lines) {
+        best = width;
+      }
+    }
+  }
+  return { lines, width: best };
+}
+
 // The place for the tools that is closest to where they are dropped
 export function getToolsPlaceAtPoint({ x, y }, { width, height }) {
   if (x < 100 && y > 100 && y < height - 100) {
