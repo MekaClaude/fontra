@@ -2,11 +2,12 @@
 
     venv/Scripts/python.exe compare-exports.py SOURCE.fontra EXPORTED_FOLDER
 
-Prints OK, DIFFERENT or UNREADABLE per file and exits with 1 when something differs.
+Prints OK, DIFFERENT, REFUSED or UNREADABLE per file and exits with 1 when something differs.
 A difference is not always a fault: SKILL.md lists the expected ones.
 """
 
 import asyncio
+import json
 import pathlib
 import sys
 
@@ -83,7 +84,8 @@ def compareBinary(path, source):
     missing = [name for name in glyphs if name not in order]
     if missing:
         problems.append(f"{len(missing)} glyphs left out: {missing[:20]}")
-    widths = [n for n in order if n in glyphs and abs(font["hmtx"][n][0] - glyphs[n][0]) > 1]
+    hmtx = font["hmtx"]
+    widths = [n for n in order if n in glyphs and abs(hmtx[n][0] - glyphs[n][0]) > 1]
     if widths:
         problems.append(f"{len(widths)} widths differ: {widths[:5]}")
     cmap = font.getBestCmap()
@@ -114,12 +116,23 @@ def compareBinary(path, source):
 
 def main(sourcePath, folder):
     source = asyncio.run(readFont(sourcePath))
-    print("source:", ", ".join(f"{k}: {short(len(v) if isinstance(v, dict) else v)}" for k, v in source.items()))
-    files = [p for p in sorted(pathlib.Path(folder).iterdir()) if p.suffix in BINARY | SOURCES]
+    for key, value in source.items():
+        print(f"source {key}: {len(value) if isinstance(value, dict) else short(value)}")
+    folder = pathlib.Path(folder)
+    files = [p for p in sorted(folder.iterdir()) if p.suffix in BINARY | SOURCES]
+    # A designspace has a UFO per source next to it. Those are read through it.
+    parts = tuple(p.stem + "_" for p in files if p.suffix == ".designspace")
+    files = [p for p in files if not (p.suffix == ".ufo" and p.name.startswith(parts))]
     if not files:
-        sys.exit("nothing exported in " + folder)
+        sys.exit(f"nothing exported in {folder}")
+    refusedPath = folder / "refused.json"
+    refused = json.loads(refusedPath.read_text("utf-8")) if refusedPath.exists() else {}
     failed = False
     for path in files:
+        if path.name in refused:
+            print("REFUSED   ", path.name, " ".join(refused[path.name].split()))
+            failed = True
+            continue
         try:
             compare = compareBinary if path.suffix in BINARY else compareSource
             detail, problems = compare(path, source)

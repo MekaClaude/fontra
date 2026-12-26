@@ -24,6 +24,7 @@ const size = (file) => {
   return fs.readdirSync(file, { recursive: true }).length;
 };
 
+const refused = {};
 for (const format of formats) {
   const file = path.join(folder, `font.${format}`);
   const answer = await app.editor.action(`action.export-as.${format}`, { wait: false });
@@ -62,8 +63,10 @@ for (const format of formats) {
       : `${size(file)} ${path.extname(file) && fs.existsSync(file) && fs.statSync(file).isDirectory() ? "files" : "bytes"}, ${seconds} s`
   );
   if (message) {
+    refused[path.basename(file)] = message;
     await app.agent("button|^(OK|Close)$");
     await sleep(700);
   }
 }
+fs.writeFileSync(path.join(folder, "refused.json"), JSON.stringify(refused));
 await app.finish();
