@@ -273,7 +273,7 @@ export const FEATURE_TUTORIALS = {
       openGlyph,
       openPanel("settings", "Open Settings in the left sidebar."),
       {
-        text: "Under “Glyph editor appearance”, switch on “Outline Checks”.",
+        text: "Under “Type Design appearance”, switch on “Outline Checks”.",
         target: { panel: "settings" },
         done: { layer: "fontra.outline.check" },
       },

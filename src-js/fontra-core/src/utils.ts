@@ -402,6 +402,22 @@ export function findNestedActiveElement(element?: Element | null): Element | nul
     : element;
 }
 
+const fontFileExtension =
+  /\.(designspace|fontra|glyphs|glyphspackage|otf|rcjk|ttf|ttx|ufo|woff2?)$/i;
+
+/**
+ * The name of a font to show in a title: the last part of its path, without the
+ * file extension. Dots in the name itself are kept.
+ */
+export function getFontName(projectName: string): string {
+  const fileName =
+    projectName
+      .split(/[\\/]/)
+      .filter((part) => part)
+      .pop() ?? "";
+  return fileName.replace(fontFileExtension, "") || projectName;
+}
+
 export function fileNameExtension(name: string) {
   return name.split(".").pop();
 }

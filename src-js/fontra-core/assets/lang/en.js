@@ -3,7 +3,7 @@
 export const strings = {
   "action-topics.designspace-navigation": "Designspace Navigation",
   "action-topics.export-as": "Export as",
-  "action-topics.glyph-editor-appearance": "Glyph editor appearance",
+  "action-topics.glyph-editor-appearance": "Type Design appearance",
   "action-topics.menu.edit": "Edit",
   "action-topics.menu.file": "File",
   "action-topics.menu.glyph": "Glyph",
@@ -988,7 +988,7 @@ export const strings = {
   "sidebar.user-settings.clipboard": "Clipboard export format",
   "sidebar.user-settings.component.nodes": "Component nodes and handles",
   "sidebar.user-settings.experimental": "Experimental features",
-  "sidebar.user-settings.glyph": "Glyph editor appearance",
+  "sidebar.user-settings.glyph": "Type Design appearance",
   "sidebar.user-settings.glyph.anchornames": "Anchor names",
   "sidebar.user-settings.glyph.background-image": "Background image",
   "sidebar.user-settings.glyph.background-nodes-and-handles":

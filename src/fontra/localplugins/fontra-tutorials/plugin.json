@@ -1,6 +1,6 @@
 {
   "name": "Fontra Tutorials",
-  "description": "Interactive tours that walk new users through the editor, the font info view, the font overview and the glyph editor.",
+  "description": "Interactive tours that walk new users through Type Design, the font info view and the font overview.",
   "identifier": "com.fontra.plugins.fontra-tutorials",
   "version": "1.0.0",
   "author": "U+Type / Jérémie Hornus (adapted for this fork)",

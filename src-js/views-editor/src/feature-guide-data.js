@@ -27,7 +27,7 @@ export const FEATURE_GUIDE = [
     summary:
       "Turn selected contours into a reusable part glyph and leave a component in their place.",
     howToUse: [
-      "Select one or more contours in the glyph editor (click a contour with the pointer tool).",
+      "Select one or more contours in Type Design (click a contour with the pointer tool).",
       "Right-click and choose “Component from Selection”.",
       "Name the part (default: _part.<glyph>); the prefix _part., _corner. or _smart. keeps it non-exporting.",
       "The contours move verbatim into the new part and a component referencing it appears in the glyph.",
@@ -40,7 +40,7 @@ export const FEATURE_GUIDE = [
       "Producing variable parts: with no layer selected, the extraction runs on every layer that has the contours.",
     ],
     where: [
-      "Glyph editor → right-click menu",
+      "Type Design → right-click menu",
       "MCP tool component_from_selection",
       "CLI: fontra-cli glyph component-from-selection <font> <glyph> 0,2 --part-name _part.shoulder --write",
     ],
@@ -507,7 +507,7 @@ export const FEATURE_GUIDE = [
     ],
     intention: "CJK glyphs need their own proportion system (the em square, not Latin x-height).",
     usefulFor: ["Centering a Han character.", "Checking the em-box proportions."],
-    where: ["Glyph editor overlay"],
+    where: ["Type Design overlay"],
     related: ["designspace-navigation"],
   },
   {
@@ -588,7 +588,7 @@ export const FEATURE_GUIDE = [
       "Cleaning up traced or imported outlines.",
     ],
     where: [
-      "Left sidebar → Settings → Glyph editor appearance",
+      "Left sidebar → Settings → Type Design appearance",
       "Font overview → list view",
       "Font overview → Edit menu",
     ],
@@ -618,7 +618,7 @@ export const FEATURE_GUIDE = [
     ],
     where: [
       "Font overview → list view",
-      "Glyph editor overlay",
+      "Type Design overlay",
     ],
     related: [
       "designspace-navigation",
@@ -699,7 +699,7 @@ export const FEATURE_GUIDE = [
       "Adding anchors and components while drawing.",
     ],
     where: [
-      "Glyph editor → Q",
+      "Type Design → Q",
     ],
     related: [
       "toolbar-position",
@@ -869,7 +869,7 @@ export const FEATURE_GUIDE = [
     category: "Learning & help",
     status: "stable",
     summary:
-      "Interactive tours that point at the real UI: editor, font info, overview and glyph editor.",
+      "Interactive tours that point at the real UI: Type Design, font info and font overview.",
     howToUse: [
       "Open the tutorials tab in the right sidebar.",
       "Pick a tour; the bubbles point at the controls as you go.",
@@ -1023,7 +1023,7 @@ export const FEATURE_GUIDE = [
     ],
     intention: "Sketch and outline in the same space.",
     usefulFor: ["Tracing a reference.", "Planning a shape before drawing it."],
-    where: ["Glyph editor overlay", "Plugin: sketch-layer"],
+    where: ["Type Design overlay", "Plugin: sketch-layer"],
     related: ["brush-tool"],
   },
   {

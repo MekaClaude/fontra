@@ -7,6 +7,7 @@ import { Backend } from "./backend-api.js";
 import { RemoteError } from "./errors.js";
 import { FontController } from "./font-controller.js";
 import { getRemoteProxy } from "./remote.js";
+import { getFontName } from "./utils.ts";
 
 export class ViewController {
   static titlePattern(displayName) {
@@ -74,7 +75,7 @@ export class ViewController {
 
   afterStart() {
     const projectName = this.fontController.metaInfo.projectName;
-    document.title = this.constructor.titlePattern(projectName);
+    document.title = this.constructor.titlePattern(getFontName(projectName));
 
     const topBar = document.querySelector(".top-bar-container");
 
