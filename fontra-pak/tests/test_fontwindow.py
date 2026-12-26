@@ -65,6 +65,7 @@ def results(tmp_path_factory):
         "handles keyboard input",
         "saves an edit to disk",
         "copies and pastes",
+        "takes a picture of the window",
         "switches to the tab of a named window",
         "a page can switch to the tab that opened it",
         "switches to the tab of an open font",

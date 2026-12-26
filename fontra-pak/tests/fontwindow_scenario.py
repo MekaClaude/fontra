@@ -213,6 +213,37 @@ def main():
 
         check("copies and pastes", copyPaste)
 
+        def capturesWindow():
+            # The picture must show the page, and not only the tabs above it
+            js(
+                editor,
+                """window.testCover = document.createElement("div");
+                testCover.style =
+                  "position:fixed; inset:0; z-index:9999; background:rgb(10,200,30)";
+                document.body.append(testCover);
+                await new Promise(r => setTimeout(r, 300));""",
+            )
+            size = editor.window().size()
+            result = js(
+                editor,
+                """const image = new Image();
+                image.src = await window.fontraPak.captureWindow();
+                await image.decode();
+                testCover.remove();
+                const canvas = document.createElement("canvas");
+                canvas.width = image.width;
+                canvas.height = image.height;
+                const context = canvas.getContext("2d");
+                context.drawImage(image, 0, 0);
+                const x = image.width / 2;
+                const y = image.height / 2;
+                return [image.width / devicePixelRatio, image.height / devicePixelRatio,
+                  ...context.getImageData(x, y, 1, 1).data];""",
+            )
+            return result == [size.width(), size.height(), 10, 200, 30, 255] or result
+
+        check("takes a picture of the window", capturesWindow)
+
         def namedWindows():
             for _ in range(2):
                 js(
