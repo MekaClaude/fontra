@@ -155,6 +155,9 @@ class FontWindowManager:
             attributes.JavascriptCanAccessClipboard,
             attributes.JavascriptCanPaste,
             attributes.FullScreenSupportEnabled,
+            # Scroll smoothly with the mouse wheel, like browsers do. Without this,
+            # pages jump with every step of the wheel.
+            attributes.ScrollAnimatorEnabled,
         ]:
             webSettings.setAttribute(attribute, True)
 
