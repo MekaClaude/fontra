@@ -64,6 +64,14 @@ $Out = (Resolve-Path $Out).Path
 if (Test-Path "$Out\run.json") { throw "$Out was used before. Take a new, empty folder." }
 $copy = Join-Path $Out (Split-Path $Font -Leaf)
 Copy-Item -Recurse $Font $copy
+if ($Font -like '*.designspace') {
+  # Its UFOs are separate folders, named in the file
+  $folder = Split-Path (Resolve-Path $Font)
+  ([xml](Get-Content $Font -Raw -Encoding utf8)).SelectNodes('//source/@filename') |
+    ForEach-Object { $_.Value } | Sort-Object -Unique |
+    ForEach-Object { Copy-Item -Recurse "$folder\$_" (Join-Path $Out $_) }
+  Copy-Item "$folder\*.fea" $Out # feature code that the UFOs include
+}
 
 $name = "fontratest$Port"
 [void][HiddenDesktop]::CreateDesktop($name, [IntPtr]::Zero, [IntPtr]::Zero, 0, 0x10000000, [IntPtr]::Zero)

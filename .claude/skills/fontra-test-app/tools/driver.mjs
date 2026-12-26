@@ -91,6 +91,13 @@ class Page {
     throw new Error(`waited ${seconds} s for: ${expression}`);
   }
 
+  // The element of a dialog stays in the page after it was closed
+  waitForDialog(open = true) {
+    return this.waitFor(
+      `${open} === all().some((e) => e.localName === "dialog" && e.open)`
+    );
+  }
+
   // Modifiers: 1 Alt, 2 Ctrl, 4 Meta, 8 Shift; add them up
   mouse(type, [x, y], { buttons = 0, count = 1, modifiers = 0 } = {}) {
     const button = type === "mouseMoved" && !buttons ? "none" : "left";
