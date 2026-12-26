@@ -178,6 +178,21 @@ describe("studio-layout tests", () => {
     expect(studio.applyWorkspace(state, "custom:gone")).to.equal(state);
   });
 
+  it("renames a saved workspace, and keeps its place", () => {
+    let state = studio.defaultStudioState();
+    for (const name of ["One", "Two", "Three"]) {
+      state = studio.saveWorkspace(state, name);
+    }
+    const renamed = studio.renameWorkspace(state, "Two", "Deux");
+    expect(Object.keys(renamed.custom)).to.deep.equal(["One", "Deux", "Three"]);
+    expect(renamed.custom.Deux).to.deep.equal(state.custom.Two);
+    expect(renamed.workspace).to.equal("custom:Three");
+    const { workspace } = studio.renameWorkspace(state, "Three", "Trois");
+    expect(workspace).to.equal("custom:Trois");
+    expect(studio.getUnusedWorkspaceName(state, "Four")).to.equal("Four");
+    expect(studio.getUnusedWorkspaceName(state, "Two")).to.equal("Two 2");
+  });
+
   it("hides tools, but never the one to select things with", () => {
     const hidden = studio.setToolShown(layout, "knife-tool", false);
     expect(hidden.hiddenTools).to.deep.equal(["knife-tool"]);

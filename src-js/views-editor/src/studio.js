@@ -26,7 +26,9 @@ import {
   floatPanel,
   getActiveTab,
   getComfortableWidth,
+  getCustomWorkspaceName,
   getToolsPlaceAtPoint,
+  getUnusedWorkspaceName,
   hidePanel,
   isFloating,
   isPanelInView,
@@ -40,6 +42,7 @@ import {
   parseStudioState,
   removeTab,
   renameTab,
+  renameWorkspace,
   revealPanel,
   saveWorkspace,
   setActiveTab,
@@ -393,6 +396,17 @@ export class Studio {
             type: "button",
             ariaPressed: `${workspace === this.state.workspace}`,
             onclick: () => this.setState(applyWorkspace(this.state, workspace)),
+            oncontextmenu: (event) => {
+              event.preventDefault();
+              const name = getCustomWorkspaceName(workspace);
+              if (name !== undefined) {
+                const { left, bottom } = event.currentTarget.getBoundingClientRect();
+                showMenu(this.getSavedWorkspaceMenuItems(name), {
+                  x: left,
+                  y: bottom + 2,
+                });
+              }
+            },
           },
           [this.getWorkspaceTitle(workspace)]
         )
@@ -895,21 +909,53 @@ export class Studio {
   // Workspaces
 
   getWorkspaceTitle(workspace = this.state.workspace) {
-    if (workspace?.startsWith("custom:")) {
-      return workspace.slice(7);
-    }
-    return translate(
-      Object.hasOwn(BUILTIN_WORKSPACES, workspace ?? "")
-        ? `studio.workspace.${workspace}`
-        : "studio.workspace"
+    return (
+      getCustomWorkspaceName(workspace) ??
+      translate(
+        Object.hasOwn(BUILTIN_WORKSPACES, workspace ?? "")
+          ? `studio.workspace.${workspace}`
+          : "studio.workspace"
+      )
     );
+  }
+
+  // The name of the current workspace, if the user made it
+  get savedWorkspaceName() {
+    const name = getCustomWorkspaceName(this.state.workspace);
+    return Object.hasOwn(this.state.custom, name ?? "") ? name : undefined;
   }
 
   async saveWorkspaceAs() {
     const name = (await askString(translate("studio.save-workspace.title")))?.trim();
     if (name) {
-      this.setState(saveWorkspace(this.state, name));
+      this.setState(
+        saveWorkspace(this.state, getUnusedWorkspaceName(this.state, name))
+      );
     }
+  }
+
+  async renameWorkspace(name) {
+    const newName = (
+      await askString(translate("studio.rename-workspace.title"), name)
+    )?.trim();
+    if (newName && newName !== name) {
+      this.setState(
+        renameWorkspace(this.state, name, getUnusedWorkspaceName(this.state, newName))
+      );
+    }
+  }
+
+  getSavedWorkspaceMenuItems(name) {
+    return [
+      {
+        title: translate("studio.rename-workspace", name),
+        callback: () => this.renameWorkspace(name),
+      },
+      {
+        title: translate("studio.delete-workspace", name),
+        callback: () => this.setState(deleteWorkspace(this.state, name)),
+      },
+    ];
   }
 
   getMenuItems() {
@@ -920,9 +966,7 @@ export class Studio {
       checked: key === workspace,
       callback: () => this.setState(applyWorkspace(this.state, key)),
     });
-    const customName = customNames.find(
-      (name) => customWorkspaceKey(name) === workspace
-    );
+    const customName = this.savedWorkspaceName;
 
     const items = [
       ...Object.keys(BUILTIN_WORKSPACES).map(workspaceItem),
@@ -944,10 +988,7 @@ export class Studio {
           title: translate("studio.update-workspace", customName),
           callback: () => this.setState(saveWorkspace(this.state, customName)),
         },
-        {
-          title: translate("studio.delete-workspace", customName),
-          callback: () => this.setState(deleteWorkspace(this.state, customName)),
-        }
+        ...this.getSavedWorkspaceMenuItems(customName)
       );
     }
     if (workspace) {
