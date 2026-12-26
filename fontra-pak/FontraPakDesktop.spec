@@ -1,9 +1,9 @@
 # -*- mode: python ; coding: utf-8 -*-
-"""Fontra Pak with its own font windows (Qt WebEngine), for Windows and macOS.
+"""Fontra Pak with its own window for fonts (Qt WebEngine), for Windows and macOS.
 
 This is an addition to FontraPak.spec, which upstream owns. The differences:
 
-- it includes fontwindow.py, and therefore Qt WebEngine (requirements-desktop.txt);
+- it starts with FontraPakDesktopMain.py, and includes fontwindow.py, and therefore Qt WebEngine (requirements-desktop.txt);
 - on Windows, it builds a folder instead of a single file. A single file would have
   to unpack the whole web engine to a temporary folder at every launch;
 - it has a name of its own, so it can be installed next to Fontra Pak.
@@ -62,7 +62,7 @@ def buildWindowsVersionResource():
 
 datas = [("icon/FontraIcon.ico", "icon"), ("style/*.qss", "style")]
 binaries = [(shutil.which("sr-aef"), ".")]
-hiddenimports = ["fontwindow"]
+hiddenimports = ["fontwindow", "FontraPakMain"]
 
 for moduleName in [
     "fontra",
@@ -83,7 +83,7 @@ for moduleName in [
         print("no metadata for", moduleName)
 
 a = Analysis(
-    ["FontraPakMain.py"],
+    ["FontraPakDesktopMain.py"],
     pathex=[],
     binaries=binaries,
     datas=datas,

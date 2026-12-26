@@ -1,5 +1,5 @@
-import _thread
 import asyncio
+import errno
 import hashlib
 import json
 import logging
@@ -8,14 +8,15 @@ import os
 import pathlib
 import secrets
 import signal
+import socket
 import sys
 import tempfile
 import threading
 import traceback
 import webbrowser
 from contextlib import aclosing
-from dataclasses import dataclass
 from datetime import datetime
+from importlib.metadata import entry_points
 from random import uniform
 from urllib.parse import quote, urlencode
 from urllib.request import urlopen
@@ -23,14 +24,8 @@ from urllib.request import urlopen
 import certifi
 import psutil
 from fontra import __version__ as fontraVersion
-from fontra.backends import getFileSystemBackend, newFileSystemBackend
-from fontra.backends.copy import copyFont
-from fontra.backends.populate import createNewFontAndPopulate
-from fontra.core.classes import DiscreteFontAxis
-from fontra.core.server import FontraServer, findFreeTCPPort
 from fontra.core.urlfragment import dumpURLFragment
-from fontra.filesystem.projectmanager import FileSystemProjectManager, fileExtensions
-from fontTools.ttLib.woff2 import compress as woff2Compress
+from fontraserver import runFontraServer
 from PyQt6.QtCore import (
     QEvent,
     QFileInfo,
@@ -40,7 +35,7 @@ from PyQt6.QtCore import (
     QTimer,
     pyqtSignal,
 )
-from PyQt6.QtGui import QAction, QIcon, QKeySequence
+from PyQt6.QtGui import QAction, QIcon, QKeySequence, QShortcut
 from PyQt6.QtNetwork import QLocalServer, QLocalSocket
 from PyQt6.QtWidgets import (
     QApplication,
@@ -53,7 +48,10 @@ from PyQt6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLineEdit,
+    QListWidget,
+    QListWidgetItem,
     QMainWindow,
+    QMenu,
     QMessageBox,
     QPlainTextEdit,
     QProgressDialog,
@@ -62,6 +60,14 @@ from PyQt6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
+
+# Only the server process, and exporting and creating fonts, need most of Fontra. To
+# save memory, this process imports those modules when it needs them.
+
+# The same as in fontra.filesystem.projectmanager
+fileExtensions = {
+    f".{ep.name}" for ep in entry_points(group="fontra.filesystem.backends")
+}
 
 fileTypes = [
     # name, extension
@@ -256,6 +262,15 @@ class FontraMainWidget(QMainWindow):
         self.parentWatchWrite = parentWatchWrite
         self.openProjects = set()
         self.preferencesWindow = None
+        self.tabs = None
+
+        # The latest release of Fontra Pak would replace this app with one that
+        # doesn't have its own windows, nor the changes of this fork.
+        self.canCheckForUpdate = (
+            fontWindowManager is None
+            and sys.platform in {"darwin", "win32", "linux"}
+            and not runningAsFlatpak()
+        )
 
         menuBar = self.menuBar()
 
@@ -266,10 +281,10 @@ class FontraMainWidget(QMainWindow):
         self.recentMenu.setToolTipsVisible(True)
         self.recentMenu.aboutToShow.connect(self.updateRecentFilesMenu)
         fileMenu.addSeparator()
-        fileMenu.addAction(
+        closeAction = fileMenu.addAction(
             "Close",
             QKeySequence.StandardKey.Close,
-            lambda: QApplication.focusWindow().close(),
+            self.closeCurrent,
         )
         fileMenu.addSeparator()
         fileMenu.addAction(
@@ -284,7 +299,7 @@ class FontraMainWidget(QMainWindow):
         helpMenu.addAction("Documentation", lambda: openURL(docsURL))
         helpMenu.addAction("Changelog", lambda: openURL(changelogURL))
         helpMenu.addSeparator()
-        if sys.platform in {"darwin", "win32", "linux"} and not runningAsFlatpak():
+        if self.canCheckForUpdate:
             self.downloadAction = helpMenu.addAction(
                 "Download latest Fontra Pak", self.goToLatestDownload
             )
@@ -294,9 +309,11 @@ class FontraMainWidget(QMainWindow):
 
         self.setWindowTitle("Fontra Pak")
 
-        geometry = applicationSettings.value("mainWindowGeometry")
+        geometry = applicationSettings.value(self.geometryKey)
         if geometry is not None:
             self.restoreGeometry(geometry)
+        elif fontWindowManager is not None:
+            self.resize(1280, 860)
 
         self.setAcceptDrops(True)
 
@@ -316,7 +333,7 @@ class FontraMainWidget(QMainWindow):
         buttonsLayout.addWidget(buttonOpen)
         buttonsLayout.addStretch()
 
-        if sys.platform in {"darwin", "win32", "linux"} and not runningAsFlatpak():
+        if self.canCheckForUpdate:
             self.downloadButton = QPushButton("‼️ A new version is available ‼️")
             self.downloadButton.setSizePolicy(
                 QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed
@@ -379,16 +396,120 @@ class FontraMainWidget(QMainWindow):
         layout.addWidget(QLabel("Sample text:"))
         layout.addWidget(self.sampleTextBox)
 
-        self.setCentralWidget(centralWidget)
+        if fontWindowManager is None:
+            self.setCentralWidget(centralWidget)
+        else:
+            self.setupTabs(centralWidget, fileMenu, closeAction)
+
+    @property
+    def geometryKey(self):
+        # With tabs, the window needs to be a lot larger than without
+        return (
+            "mainWindowGeometry" if fontWindowManager is None else "tabWindowGeometry"
+        )
+
+    def setupTabs(self, launcher, fileMenu, closeAction):
+        from fontwindow import PageTabs, addPageShortcuts, makeGPUWindow
+
+        home = QWidget()
+        homeLayout = QHBoxLayout(home)
+        launcher.setMaximumWidth(720)
+        homeLayout.addStretch(1)
+        homeLayout.addWidget(launcher, 100)
+        self.recentList = QListWidget()
+        self.recentList.setMaximumWidth(360)
+        self.recentList.setAlternatingRowColors(False)
+        self.recentList.itemActivated.connect(self.openRecentItem)
+        self.recentList.itemClicked.connect(self.openRecentItem)
+        recentLayout = QVBoxLayout()
+        recentLayout.setContentsMargins(0, 12, 12, 12)
+        recentLayout.addWidget(QLabel("Recent fonts:"))
+        recentLayout.addWidget(self.recentList)
+        homeLayout.addLayout(recentLayout, 50)
+        homeLayout.addStretch(1)
+
+        makeGPUWindow(self)
+        self.tabs = PageTabs(fontWindowManager, home, self)
+        self.tabs.currentChanged.connect(self.currentTabChanged)
+        self.tabs.pageFullScreenToggled.connect(self.setPageFullScreen)
+
+        # The pages have their own menu bar, so ours is only visible on the home
+        # screen. The same commands are always available in the "+" menu.
+        self.openMenu = QMenu(self)
+        self.openMenu.addAction("New Font...", self.newFont)
+        self.openMenu.addAction("Open Font...", self.openFont)
+        self.openMenu.addMenu(self.recentMenu)
+        self.openMenu.addSeparator()
+        self.openMenu.addAction("Preferences...", self.preferences)
+        self.tabs.setOpenMenu(self.openMenu)
+        # The shortcuts of a hidden menu bar don't work
+        self.addAction(closeAction)
+
+        addPageShortcuts(
+            self, lambda: self.tabs.currentView, lambda view: view.requestClose()
+        )
+        for key, delta in [("Ctrl+Tab", 1), ("Ctrl+Shift+Tab", -1)]:
+            shortcut = QShortcut(QKeySequence(key), self)
+            shortcut.activated.connect(lambda delta=delta: self.tabs.step(delta))
+
+        self.setCentralWidget(self.tabs)
+        fontWindowManager.tabs = self.tabs
+        fontWindowManager.openLocalFile = lambda path: self.openFiles([path])
+        self.updateRecentList()
+
+    def currentTabChanged(self, index):
+        view = self.tabs.currentView
+        if sys.platform != "darwin":
+            self.menuBar().setVisible(view is None)
+        if view is None:
+            self.setWindowTitle("Fontra Pak")
+            self.updateRecentList()
+
+    def setPageFullScreen(self, fullScreen):
+        self.tabs.tabBar().setVisible(not fullScreen)
+        self.tabs.cornerWidget().setVisible(not fullScreen)
+        if fullScreen:
+            self.setWindowState(self.windowState() | Qt.WindowState.WindowFullScreen)
+        else:
+            self.setWindowState(self.windowState() & ~Qt.WindowState.WindowFullScreen)
+
+    def updateRecentList(self):
+        self.recentList.clear()
+        paths = [
+            path
+            for path in applicationSettings.value("recentFiles", [], type=list)
+            if isFontPath(path)
+        ]
+        names = [pathlib.Path(path).name for path in paths]
+        for path, name in zip(paths, names):
+            if names.count(name) > 1:
+                name = f"{name} ({pathlib.Path(path).parent.name})"
+            item = QListWidgetItem(name)
+            item.setToolTip(path)
+            self.recentList.addItem(item)
+
+    def openRecentItem(self, item):
+        openFile(item.toolTip(), self.port)
+
+    def closeCurrent(self):
+        if self.tabs is not None and self.tabs.currentView is not None:
+            self.tabs.currentView.requestClose()
+        else:
+            window = QApplication.focusWindow()
+            if window is not None:
+                window.close()
 
     def closeEvent(self, event):
-        if self.openProjects:
+        if fontWindowManager is not None and fontWindowManager.views:
+            openInBrowser = self.openProjects - fontWindowManager.openProjects()
+        else:
+            openInBrowser = self.openProjects
+        if openInBrowser:
             if self.isMinimized():
                 self.showMainWindow()
             response = showMessageDialog(
                 "There are still open fonts, are you sure you want to quit?",
-                "Quitting Fontra Pak will close its font windows, and will cause "
-                "open browser tabs to stop working.",
+                "Quitting Fontra Pak will cause open browser tabs to stop working.",
                 buttons=QMessageBox.StandardButton.Close
                 | QMessageBox.StandardButton.Cancel,
                 defaultButton=QMessageBox.StandardButton.Cancel,
@@ -398,7 +519,13 @@ class FontraMainWidget(QMainWindow):
                 event.ignore()
                 return
 
-        applicationSettings.setValue("mainWindowGeometry", self.saveGeometry())
+        applicationSettings.setValue(self.geometryKey, self.saveGeometry())
+
+        if fontWindowManager is not None and fontWindowManager.views:
+            # Let the pages finish first. Then we get here again.
+            event.ignore()
+            fontWindowManager.closeAll(self.close)
+            return
 
         QApplication.closeAllWindows()
 
@@ -444,6 +571,8 @@ class FontraMainWidget(QMainWindow):
         fontPath = getFontPath(fontPath, fileType, fileTypesMappingForNewFont)
 
         applicationSettings.setValue("activeFolder", os.path.dirname(fontPath))
+
+        from fontra.backends.populate import createNewFontAndPopulate
 
         # Create a new empty project on disk
         try:
@@ -502,6 +631,8 @@ class FontraMainWidget(QMainWindow):
 
     def clearRecentFiles(self):
         applicationSettings.remove("recentFiles")
+        if self.tabs is not None:
+            self.updateRecentList()
         self.updateRecentFilesMenu()
 
     def preferences(self):
@@ -807,12 +938,18 @@ def exportFontToPath(
 
 
 async def exportFontToPathAsync(sourcePath, destPath, fileExtension):
+    from fontra.backends import getFileSystemBackend, newFileSystemBackend
+    from fontra.backends.copy import copyFont
+    from fontra.core.classes import DiscreteFontAxis
+
     sourcePath = pathlib.Path(sourcePath)
     destPath = pathlib.Path(destPath)
     if fileExtension == "woff2":
         with tempfile.TemporaryDirectory() as tmpDir:
             tmpTtfPath = pathlib.Path(tmpDir) / (destPath.stem + ".ttf")
             await exportFontToPathAsync(sourcePath, tmpTtfPath, "ttf")
+            from fontTools.ttLib.woff2 import compress as woff2Compress
+
             woff2Compress(str(tmpTtfPath), str(destPath))
         return
 
@@ -862,6 +999,20 @@ async def exportFontToPathAsync(sourcePath, destPath, fileExtension):
             await copyFont(sourceBackend, destBackend)
 
 
+def findFreeTCPPort(startPort=8000, host="localhost"):
+    # The same as in fontra.core.server
+    port = startPort
+    while True:
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as tcp:
+            try:
+                tcp.bind((host, port))
+                return port
+            except OSError as e:
+                if e.errno != errno.EADDRINUSE:
+                    raise
+        port += 1
+
+
 def openFile(path, port):
     path = pathlib.Path(path).resolve()
 
@@ -909,76 +1060,6 @@ def showMessageDialog(
         dialog.setEscapeButton(defaultButton)
 
     return dialog.exec()
-
-
-@dataclass
-class FontraPakExportManager:
-    appQueue: multiprocessing.Queue
-
-    def getSupportedExportFormats(self):
-        return [typ for (_name, typ) in exportFileTypes]
-
-    async def exportAs(self, projectIdentifier, options):
-        self.appQueue.put(("exportAs", (projectIdentifier, options)))
-
-
-@dataclass
-class ProjectOpenListener:
-    appQueue: multiprocessing.Queue
-
-    def projectOpened(self, projectIdentifier: str) -> None:
-        self.appQueue.put(("projectOpened", (projectIdentifier,)))
-
-    def projectClosed(self, projectIdentifier: str) -> None:
-        self.appQueue.put(("projectClosed", (projectIdentifier,)))
-
-
-def watchParentProcess(pipe):
-    # Wait until the launcher closes the pipe (either on quit or crash).
-    try:
-        pipe.recv_bytes()
-    except (EOFError, OSError):
-        print("Fontra Pak process exited, shutting down the Fontra server...")
-        # Trigger KeyboardInterrupt so FontraServer.run() shuts down gracefully.
-        _thread.interrupt_main()
-    finally:
-        pipe.close()
-
-
-def runFontraServer(
-    host, port, pluginsDirectory, queue, parentWatchRead, parentWatchWrite
-):
-    # Close the inherited write end so the server can detect launcher exit.
-    parentWatchWrite.close()
-
-    logging.basicConfig(
-        format="%(asctime)s %(name)-17s %(levelname)-8s %(message)s",
-        level=logging.INFO,
-        datefmt="%Y-%m-%d %H:%M:%S",
-    )
-
-    projectManager = FileSystemProjectManager(
-        None,
-        exportManager=FontraPakExportManager(queue),
-        projectOpenListener=ProjectOpenListener(queue),
-    )
-
-    server = FontraServer(
-        host=host,
-        httpPort=port,
-        projectManager=projectManager,
-        versionToken=secrets.token_hex(4),
-        pluginsDirectory=(
-            pathlib.Path(pluginsDirectory) if pluginsDirectory is not None else None
-        ),
-    )
-    server.setup()
-
-    threading.Thread(
-        target=watchParentProcess, args=(parentWatchRead,), daemon=True
-    ).start()
-
-    server.run(showLaunchBanner=False)
 
 
 class CallInMainThreadScheduler(QObject):
@@ -1107,15 +1188,24 @@ def importFontWindowManager():
     # This is not imported at the top of the file, because the server process and
     # the export processes don't need it.
     try:
-        from fontwindow import FontWindowManager
+        from fontwindow import FontWindowManager, setChromiumFlags
     except ImportError as e:
         print("Qt WebEngine is not available, using the web browser:", e)
         return None
+    setChromiumFlags()
     return FontWindowManager
+
+
+def logException(*exceptionInfo):
+    # By default, PyQt ends the application if there is an error in a callback. All
+    # open fonts are in our window, so it's better to continue.
+    logging.error("Unexpected error", exc_info=exceptionInfo)
 
 
 def main():
     global fontWindowManager
+
+    sys.excepthook = logException
 
     os.environ["SSL_CERT_FILE"] = certifi.where()
 
@@ -1146,6 +1236,7 @@ def main():
             port,
             applicationSettings.value("plugins-dir") or None,
             queue,
+            [typ for (_name, typ) in exportFileTypes],
             parentWatchRead,
             parentWatchWrite,
         ),
