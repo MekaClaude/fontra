@@ -8,8 +8,14 @@
 
 ### Improvements
 
+- [export] Exporting a variable font as .ufo now writes a folder with a UFO for each source and a .designspace file, instead of failing.
+- [export] Tell the user when the chosen format has no (standard) place for some of the font data.
+
 ### Fixes
 
+- [rcjk backend] Keep kerning, conditional substitutions, glyph infos, background images, glyph guidelines, vertical metrics, stroke weights and component skew. These were dropped, or made the export fail.
+- [export] A failed or cancelled export no longer leaves an incomplete file behind, and leaves a previous export with the same name as it was.
+- [export] Keep the OS/2 weight and width class when exporting as .designspace, and keep glyphs whose sources share a layer.
 - [editor/sources panel] Fix the default sorting of sources, both in the "Sources" font info panel, and in the "Glyph sources" list in the designspace navigation panel in the glyph editor. [PR 2870](https://github.com/fontra/fontra/pull/2870)
 - [plugins] Fix custom scene settings key behavior. [PR 2869](https://github.com/fontra/fontra/pull/2869)
 

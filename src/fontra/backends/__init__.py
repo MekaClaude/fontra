@@ -39,6 +39,12 @@ def _getFileSystemBackend(path: PathLike, create: bool) -> WritableFontBackend:
         )
     backendClass = entryPoint.load()
 
+    if entryPoint.value == "fontra_rcjk.backend_fs:RCJKBackend":
+        # Use our subclass, that also stores kerning and conditional substitutions
+        from .rcjk import RCJKBackend
+
+        backendClass = RCJKBackend
+
     if create:
         if not hasattr(backendClass, "createFromPath"):
             raise ValueError(f"Creating a new .{fileType} file is not supported")
