@@ -3,8 +3,10 @@ import asyncio
 import logging
 import pathlib
 import shutil
+from collections.abc import Callable
 from contextlib import aclosing, asynccontextmanager
 
+from ..core.classes import VariableGlyph
 from ..core.protocols import (
     ReadableFontBackend,
     ReadBackgroundImage,
@@ -24,7 +26,11 @@ async def copyFont(
     numTasks=1,
     progressInterval=0,
     continueOnError=False,
+    notes: list[str] | None = None,
+    processGlyph: Callable[[VariableGlyph], VariableGlyph] | None = None,
 ) -> None:
+    # If `notes` is given, descriptions of data that `destBackend` can't store will
+    # be added to it. `processGlyph` can change a glyph before it is written.
     if glyphNames is not None:
         from ..workflow.actions.subset import SubsetGlyphs
 
@@ -40,6 +46,8 @@ async def copyFont(
             numTasks=numTasks,
             progressInterval=progressInterval,
             continueOnError=continueOnError,
+            notes=notes,
+            processGlyph=processGlyph,
         )
 
 
@@ -50,6 +58,8 @@ async def _copyFont(
     numTasks=1,
     progressInterval=0,
     continueOnError=False,
+    notes: list[str] | None = None,
+    processGlyph: Callable[[VariableGlyph], VariableGlyph] | None = None,
 ) -> None:
     await destBackend.putUnitsPerEm(await sourceBackend.getUnitsPerEm())
     await destBackend.putFontInfo(await sourceBackend.getFontInfo())
@@ -74,6 +84,7 @@ async def _copyFont(
                 glyphNamesCopied,
                 progressInterval,
                 continueOnError,
+                processGlyph,
             )
         )
         for i in range(numTasks)
@@ -91,8 +102,14 @@ async def _copyFont(
         assert e is not None
         raise e
 
-    if isinstance(destBackend, WriteBackgroundImage):
-        backgroundImageIdentifiers = [info for t in done for info in t.result()]
+    backgroundImageIdentifiers = [info for t in done for info in t.result()]
+    if not isinstance(destBackend, WriteBackgroundImage):
+        if backgroundImageIdentifiers and notes is not None:
+            notes.append(
+                "This format has no place for background images: "
+                f"{len(set(backgroundImageIdentifiers))} left out."
+            )
+    else:
         if backgroundImageIdentifiers:
             assert isinstance(sourceBackend, ReadBackgroundImage), type(sourceBackend)
             for imageIdentifier in backgroundImageIdentifiers:
@@ -114,6 +131,7 @@ async def copyGlyphs(
     glyphNamesCopied: set[str],
     progressInterval: int,
     continueOnError: bool,
+    processGlyph: Callable[[VariableGlyph], VariableGlyph] | None = None,
 ) -> list:
     backgroundImageIdentifiers = []
 
@@ -135,6 +153,9 @@ async def copyGlyphs(
         if glyph is None:
             logger.warning(f"glyph {glyphName} not found")
             continue
+
+        if processGlyph is not None:
+            glyph = processGlyph(glyph)
 
         logger.debug(f"writing {glyphName}")
 
