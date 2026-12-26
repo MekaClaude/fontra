@@ -4375,7 +4375,8 @@ export class EditorController extends ViewController {
   }
 
   _zoom(factor) {
-    let viewBox = this.sceneSettings.viewBox;
+    // There is no view box in the settings until something was on the canvas
+    let viewBox = this.sceneSettings.viewBox ?? this.canvasController.getViewBox();
     const selBox = this.sceneController.getSelectionBounds(false);
     const center = rectCenter(selBox || viewBox);
     viewBox = rectScaleAroundCenter(viewBox, factor, center);

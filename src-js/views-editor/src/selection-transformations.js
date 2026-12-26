@@ -447,15 +447,18 @@ export function registerSelectionTransformationActions(
 
   // Point-level variants: align/distribute the selected points themselves
   // instead of the whole objects (contours, components, ...).
+  // They have the same key with shift, except for "center": shift + C copies the
+  // character.
   for (const [keyPart, moveDescriptor, shortCutKey] of moveActions) {
     registerAction(
       `action.selection-transformation.${keyPart}.points`,
       {
         topic: ACTION_TOPIC,
         titleKey: `sidebar.selection-transformation.${keyPart}`,
+        titleSuffixKey: "menu.selection-transformations.points",
         defaultShortCuts: [
           {
-            baseKey: shortCutKey,
+            baseKey: keyPart === "align.center" ? "n" : shortCutKey,
             commandKey: true,
             altKey: true,
             shiftKey: true,

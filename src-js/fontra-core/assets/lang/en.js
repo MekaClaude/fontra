@@ -553,10 +553,17 @@ export const strings = {
   "shortcuts.dialog.reset-all.content":
     "Are you sure you want to reset all shortcuts to their default settings?",
   "shortcuts.dialog.reset-all.title": "Reset to default",
+  "shortcuts.dialog.taken.content":
+    "%0 is already used for: %1. If you replace it, that command loses this shortcut.",
+  "shortcuts.dialog.taken.title": "This shortcut is taken",
   "shortcuts.dialog.warning.title": "Shortcuts warning",
   "shortcuts.export": "Export shortcuts",
   "shortcuts.import": "Import shortcuts",
+  "shortcuts.recording": "Press keys, or Esc",
   "shortcuts.reset-all": "Reset all shortcuts",
+  "shortcuts.search": "Search commands or keys",
+  "shortcuts.search.nothing": "No command found",
+  "shortcuts.tooltip.add": "Add another shortcut",
   "shortcuts.tooltip.clear": "Clear",
   "shortcuts.tooltip.click-and-record": "Click and record a shortcut",
   "shortcuts.tooltip.reset-to-default": "Reset to default",

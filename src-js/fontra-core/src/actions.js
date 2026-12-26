@@ -1,9 +1,15 @@
 import { translate } from "./localization.js";
 import { ObservableController } from "./observable-object.ts";
 import {
+  findShortCutConflicts,
+  getCandidatesForKey,
+  getDigitFromCode,
+  getPrintedDigitKeys,
+  matchEventModifiers,
+} from "./shortcuts.js";
+import {
   assert,
   capitalizeFirstLetter,
-  commandKeyProperty,
   isActiveElementTypeable,
   isMac,
 } from "./utils.ts";
@@ -91,6 +97,15 @@ export function getActionTitle(actionIdentifier, args = "") {
     callbacks?.title?.() || actionInfo?.titleKey || actionIdentifier,
     args
   );
+}
+
+// The title for a list of all actions, such as the short cut settings. Other pages
+// don't have the callback that makes the title, so the action can have a
+// `titleSuffixKey` that tells it apart from another action with the same title.
+export function getActionListTitle(actionIdentifier) {
+  const { titleKey, titleSuffixKey } = getActionInfo(actionIdentifier) ?? {};
+  const title = translate(titleKey || actionIdentifier);
+  return titleSuffixKey ? `${title} (${translate(titleSuffixKey)})` : title;
 }
 
 // reference: https://www.toptal.com/developers/keycode/table
@@ -196,15 +211,11 @@ export function doPerformAction(actionIdentifier, event) {
 export function getActionIdentifierFromKeyEvent(event) {
   loadActionsByBaseKey();
 
-  // On some keyboards, for example French ones, the keys of the number row need the
-  // shift key to type a number. For short cuts, they are the number keys anyway.
-  const actionShortCuts =
-    actionsByBaseKey[getBaseKeyFromKeyEvent(event)] ??
-    actionsByBaseKey[event.code?.match(/^Digit(\d)$/)?.[1]];
-
-  if (!actionShortCuts) {
-    return null;
-  }
+  const actionShortCuts = getCandidatesForKey(
+    actionsByBaseKey,
+    getBaseKeyFromKeyEvent(event),
+    event.code
+  );
 
   for (const { actionIdentifier, shortCut } of actionShortCuts) {
     const actionInfo = actionInfoController.model[actionIdentifier];
@@ -274,7 +285,7 @@ export function getBaseKeyFromKeyEvent(event) {
       // since the Keyboard API is async
       fetchKeyboardLayout();
     }
-    baseKey = currentKeyboardLayoutMap.get(event.code);
+    baseKey = currentKeyboardLayoutMap?.get(event.code);
   }
 
   if (!baseKey && [...event.key].length === 1) {
@@ -312,15 +323,19 @@ function loadActionsByBaseKey() {
   }
 }
 
-const modifierProperties = ["metaKey", "ctrlKey", "shiftKey", "altKey"];
+// The base key for recording a new short cut: a number for the number row
+export function getBaseKeyForRecording(event) {
+  return getDigitFromCode(event.code) ?? getBaseKeyFromKeyEvent(event);
+}
 
-function matchEventModifiers(shortCut, event) {
-  const expectedModifiers = { ...shortCut };
-  if (shortCut.commandKey) {
-    expectedModifiers[commandKeyProperty] = true;
-  }
-
-  return modifierProperties.every(
-    (modifierProp) => !!expectedModifiers[modifierProp] === !!event[modifierProp]
+// The other actions that use one of these short cuts, see findShortCutConflicts()
+export function getShortCutConflicts(actionIdentifier, shortCuts) {
+  return findShortCutConflicts(
+    actionIdentifier,
+    shortCuts,
+    Object.fromEntries(
+      getActionIdentifiers().map((identifier) => [identifier, getShortCuts(identifier)])
+    ),
+    getPrintedDigitKeys(currentKeyboardLayoutMap)
   );
 }
