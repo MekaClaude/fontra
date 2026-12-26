@@ -266,7 +266,7 @@ export class MiniTutorialCard {
         ? document.querySelector(
             `.sidebar-content[data-sidebar-name="${CSS.escape(tab.dataset.sidebarName)}"]`
           )
-        : tab;
+        : (this.editor.studio?.getWayToPanel(tab?.dataset.sidebarName) ?? tab);
     }
     if (tool) {
       const button = document.querySelector(

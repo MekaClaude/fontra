@@ -40,7 +40,7 @@ export function addToolStateListener(editorController, callback) {
   return requestUpdate;
 }
 
-// The floating bar at the top of the canvas with the options of the current tool
+// The part of the status bar with the options of the current tool
 export class StudioToolBar {
   constructor(editorController) {
     this.editorController = editorController;
@@ -55,7 +55,6 @@ export class StudioToolBar {
       },
       [this.subToolsElement, this.optionsElement]
     );
-    document.querySelector(".main-overlay-container").append(this.element);
     this.controls = [];
     this.requestUpdate = addToolStateListener(editorController, () => this.update());
   }
