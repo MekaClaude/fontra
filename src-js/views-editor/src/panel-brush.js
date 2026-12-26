@@ -129,12 +129,11 @@ export default class BrushPanel extends Panel {
     this.sceneController = this.editorController.sceneController;
     this._currentMode = DEFAULT_MODE;
     this._brushSettings = { ...this._defaults() };
-    // Shared-prefix store (same object sculpt + eraser use). Always
-    // subscribed; the active tool's own store is subscribed on top while
-    // that tool is selected (see _syncFromTool).
+    // Shared-prefix store (same object sculpt + eraser use). Subscribed as
+    // long as the panel is in the page; the active tool's own store is
+    // subscribed on top while that tool is selected (see _syncFromTool).
     this._sharedStore = BrushSettingsStore.for("fontra.brush-v2.");
     this._toolStore = null;
-    this._toolChangeListener = this.editorController.registerToolChangeListener(() => this._syncFromTool());
     this._onStoreChange = (e) => {
       // With no brush tool active the panel copy is the UI truth: fold the
       // clamped write into it (with a tool active _syncFromTool pulls
@@ -144,10 +143,6 @@ export default class BrushPanel extends Panel {
       }
       this._syncFromTool();
     };
-    this._sharedStore.addEventListener("change", this._onStoreChange);
-    this._installStorageListener();
-    // Defer the first sync until after super() so any panel base initialization runs first.
-    queueMicrotask(() => this._syncFromTool());
   }
 
   _defaults() {
@@ -156,6 +151,20 @@ export default class BrushPanel extends Panel {
   }
 
   // ── Sync plumbing ──────────────────────────────────────────────────────────
+
+  // The panel gets moved around in the page (tabs, floating, layouts), which
+  // disconnects and connects it again each time, so listen from here.
+  connectedCallback() {
+    super.connectedCallback?.();
+    this._toolChangeListener = this.editorController.registerToolChangeListener(
+      () => this._syncFromTool()
+    );
+    this._sharedStore.addEventListener("change", this._onStoreChange);
+    this._installStorageListener();
+    // Settings may have changed while the panel was out of the page. Deferred,
+    // so that the panel's own initialization runs first.
+    queueMicrotask(() => this.isConnected && this._syncFromTool());
+  }
 
   _installStorageListener() {
     this._onStorage = (e) => {
@@ -170,6 +179,7 @@ export default class BrushPanel extends Panel {
 
   disconnectedCallback() {
     this._toolChangeListener?.();
+    this._toolChangeListener = null;
     this._sharedStore?.removeEventListener("change", this._onStoreChange);
     this._toolStore?.removeEventListener("change", this._onStoreChange);
     this._toolStore = null;
