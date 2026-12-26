@@ -1694,6 +1694,7 @@ export class EditorController extends ViewController {
       {
         topic,
         titleKey,
+        titleSuffixKey: tool.titleSuffixKey,
         defaultShortCuts: defaultShortCuts,
       },
       () => {
@@ -1822,7 +1823,14 @@ export class EditorController extends ViewController {
 
     registerAction(
       `action.sidebars.toggle.${panelIdentifier}`,
-      { topic, titleKey, defaultShortCuts, allowGlobalOverride: true },
+      {
+        topic,
+        titleKey,
+        // Many panels have the name of a tool or of a layer on the canvas
+        titleSuffixKey: panelElement.titleSuffixKey ?? "shortcuts.kind.panel",
+        defaultShortCuts,
+        allowGlobalOverride: true,
+      },
       () => this.toggleSidebar(panelIdentifier, true)
     );
   }
