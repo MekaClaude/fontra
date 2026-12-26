@@ -453,6 +453,7 @@ export function registerSelectionTransformationActions(
       {
         topic: ACTION_TOPIC,
         titleKey: `sidebar.selection-transformation.${keyPart}`,
+        titleSuffixKey: "menu.selection-transformations.points",
         defaultShortCuts: [
           {
             baseKey: shortCutKey,

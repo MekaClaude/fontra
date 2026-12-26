@@ -1,21 +1,25 @@
 import {
   getActionIdentifiers,
   getActionInfo,
-  getActionTitle,
-  getBaseKeyFromKeyEvent,
-  getShortCut,
+  getActionListTitle,
+  getBaseKeyForRecording,
+  getShortCutConflicts,
   getShortCutRepresentation,
   getShortCuts,
   setCustomShortCuts,
-  shortCutModifierMap,
 } from "@fontra/core/actions.js";
 import * as html from "@fontra/core/html-utils.js";
 import { addStyleSheet } from "@fontra/core/html-utils.js";
 import { translate } from "@fontra/core/localization.js";
 import { MultiPanelBasePanel } from "@fontra/core/multi-panel.js";
+import {
+  groupShortCuts,
+  isSameShortCut,
+  matchesShortCutSearch,
+} from "@fontra/core/shortcuts.js";
 import { commandKeyProperty, isMac } from "@fontra/core/utils.ts";
-import { IconButton } from "@fontra/web-components/icon-button.js"; // required for the icon buttons
-import { dialog, message } from "@fontra/web-components/modal-dialog.js";
+import "@fontra/web-components/inline-svg.js";
+import { dialog } from "@fontra/web-components/modal-dialog.js";
 
 function getShortCutsGrouped() {
   const shortCutsGrouped = {};
@@ -54,8 +58,11 @@ addStyleSheet(`
 }
 .fontra-ui-shortcuts-panel-buttons {
   display: grid;
-  grid-template-columns: max-content max-content max-content;
+  grid-template-columns: minmax(10em, 24em) max-content max-content max-content;
   gap: 1em;
+}
+.fontra-ui-shortcuts-panel-search {
+  padding: 0.3em 0.6em;
 }
 `);
 
@@ -72,6 +79,14 @@ export class ShortCutsPanel extends MultiPanelBasePanel {
       { class: "fontra-ui-shortcuts-panel-buttons" },
       []
     );
+    this.searchField = html.input({
+      type: "text",
+      class: "fontra-ui-shortcuts-panel-search",
+      placeholder: translate("shortcuts.search"),
+      ariaLabel: translate("shortcuts.search"),
+      oninput: () => this.updateSearch(),
+    });
+    containerButtons.appendChild(this.searchField);
     containerButtons.appendChild(
       html.input({
         type: "button",
@@ -117,6 +132,27 @@ export class ShortCutsPanel extends MultiPanelBasePanel {
       }
       this.panelElement.appendChild(container);
     }
+    this.nothingFound = html.div({ role: "status" });
+    this.panelElement.appendChild(this.nothingFound);
+  }
+
+  updateSearch() {
+    const query = this.searchField.value;
+    let numFound = 0;
+    for (const container of this.panelElement.querySelectorAll(
+      ".fontra-ui-shortcuts-panel"
+    )) {
+      let numInTopic = 0;
+      for (const element of container.querySelectorAll("shortcut-element")) {
+        element.hidden = !element.matchesSearch(query);
+        numInTopic += element.hidden ? 0 : 1;
+      }
+      container.hidden = !numInTopic;
+      numFound += numInTopic;
+    }
+    this.nothingFound.textContent = numFound
+      ? ""
+      : translate("shortcuts.search.nothing");
   }
 
   async resetToDefault() {
@@ -184,278 +220,312 @@ export class ShortCutsPanel extends MultiPanelBasePanel {
   }
 }
 
-function isShortCutDefinitionEqual(shortCutA, shortCutB) {
-  if (!shortCutA || !shortCutB || shortCutA.baseKey !== shortCutB.baseKey) {
-    return false;
-  }
+function getTopicTitle(actionIdentifier) {
+  const topic = getActionInfo(actionIdentifier)?.topic || "9999-shortcuts.other";
+  return translate(topic.slice(5));
+}
 
-  const modifierProperties = ["commandKey", "ctrlKey", "altKey", "shiftKey", "metaKey"];
-
-  for (const prop of modifierProperties) {
-    if (!!shortCutA[prop] !== !!shortCutB[prop]) {
+// Set the custom short cuts of an action. `shortCuts` are the ones it gets that it may
+// not have had before: if other actions use them, ask whether to take them
+// away there. Returns false if the user doesn't want that.
+async function changeShortCuts(actionIdentifier, shortCuts, customShortCuts) {
+  const conflicts = getShortCutConflicts(actionIdentifier, shortCuts);
+  if (conflicts.length) {
+    const taken = shortCuts.filter(
+      (shortCut) => getShortCutConflicts(actionIdentifier, [shortCut]).length
+    );
+    const result = await dialog(
+      translate("shortcuts.dialog.taken.title"),
+      translate(
+        "shortcuts.dialog.taken.content",
+        taken.map(getShortCutRepresentation).join(", "),
+        conflicts
+          .map(
+            ({ actionIdentifier }) =>
+              `${getTopicTitle(actionIdentifier)} › ${getActionListTitle(actionIdentifier)}`
+          )
+          .join(", ")
+      ),
+      [
+        { title: translate("dialog.cancel"), isCancelButton: true },
+        {
+          title: translate("dialog.replace"),
+          isDefaultButton: true,
+          resultValue: true,
+        },
+      ]
+    );
+    if (!result) {
       return false;
     }
+    for (const { actionIdentifier, remaining } of conflicts) {
+      setCustomShortCuts(actionIdentifier, remaining);
+    }
   }
-
+  setCustomShortCuts(actionIdentifier, customShortCuts);
+  for (const element of document.querySelectorAll("shortcut-element")) {
+    element.update();
+  }
   return true;
 }
 
-function validateShortCutDefinition(key, definition) {
-  if (definition === null) {
-    return [];
-  }
-  const warnings = [];
-  for (const otherKey of getActionIdentifiers()) {
-    if (key === otherKey) {
-      // skip self
-      continue;
-    }
-    for (const otherDefinition of getShortCuts(otherKey)) {
-      if (isShortCutDefinitionEqual(otherDefinition, definition)) {
-        warnings.push(
-          `⚠️ ${translate("shortcuts.warning.exists", getActionTitle(otherKey))}`
-        );
-        break;
-      }
-    }
-  }
+const MODIFIER_KEYS = new Set(["Alt", "AltGraph", "Control", "Meta", "OS", "Shift"]);
 
-  return warnings;
+// The short cut that is being pressed. There is no base key while only modifiers are.
+function getShortCutFromEvent(event) {
+  const shortCut = {};
+  for (const modifier of ["metaKey", "ctrlKey", "shiftKey", "altKey"]) {
+    if (event[modifier]) {
+      shortCut[modifier === commandKeyProperty ? "commandKey" : modifier] = true;
+    }
+  }
+  if (!MODIFIER_KEYS.has(event.key)) {
+    shortCut.baseKey = getBaseKeyForRecording(event);
+  }
+  return shortCut;
 }
 
 const shortcutsPanelInputWidth = isMac ? "8em" : "12em"; // longer on windows because no icons are shown.
 addStyleSheet(`
   .fontra-ui-shortcuts-panel-element {
-    background-color: var(--ui-element-background-color);
-    border-radius: 0.5em;
     padding: 0.35rem 0 0 0;
     display: grid;
-    grid-template-rows: auto auto;
-    grid-template-columns: max-content max-content max-content;
+    grid-template-columns: 18em auto;
     grid-column-gap: 1em;
+    align-items: center;
   }
 
-  .fontra-ui-shortcuts-panel-icon-wrapper {
-    display: grid;
-    grid-template-columns: max-content max-content;
-    grid-column-gap: 0.2em;
+  .fontra-ui-shortcuts-panel-element[hidden],
+  .fontra-ui-shortcuts-panel[hidden] {
+    display: none;
+  }
+
+  .fontra-ui-shortcuts-panel-label {
+    text-align: right;
+  }
+
+  .fontra-ui-shortcuts-panel-keys {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.3em;
   }
 
   .fontra-ui-shortcuts-panel-input {
     min-width: ${shortcutsPanelInputWidth};
+    min-height: 1.6em;
     text-align: center;
     background-color: var(--text-input-background-color);
     color: var(--text-input-foreground-color);
     border-radius: 0.25em;
     border: none;
-    outline: none;
     padding: 0.1em 0.3em;
     font-family: "fontra-ui-regular";
     font-size: 100%;
-    min-height: 18px;
-    align-self: center;
+    cursor: pointer;
   }
 
-  .fontra-ui-shortcuts-panel-input:focus {
-    box-shadow: inset 0px 0px 0px 1px var(--background-color-dark);
-    outline: unset;
-    color: #999;
+  .fontra-ui-shortcuts-panel-input.recording {
+    outline: 2px solid var(--accent-color);
   }
 
-  .fontra-ui-shortcuts-panel-label {
-    width: 18em;
-    text-align: right;
-  }
-
-  .fontra-ui-shortcuts-panel-icon {
+  .fontra-ui-shortcuts-panel-button {
+    display: grid;
+    place-items: center;
+    width: 1.6em;
+    height: 1.6em;
+    padding: 0.2em;
+    background: none;
+    border: none;
+    border-radius: 0.25em;
+    color: inherit;
+    font-size: 100%;
     cursor: pointer;
     opacity: 0;
-    pointer-events: none;
   }
 
-  .fontra-ui-shortcuts-panel-input:focus + .fontra-ui-shortcuts-panel-icon-wrapper .fontra-ui-shortcuts-panel-icon {
-    pointer-events: unset;
+  .fontra-ui-shortcuts-panel-button inline-svg {
+    width: 1.1em;
+    height: 1.1em;
+  }
+
+  .fontra-ui-shortcuts-panel-button:hover {
+    background-color: var(--text-input-background-color);
+  }
+
+  .fontra-ui-shortcuts-panel-element:hover .fontra-ui-shortcuts-panel-button,
+  .fontra-ui-shortcuts-panel-element:focus-within .fontra-ui-shortcuts-panel-button,
+  .fontra-ui-shortcuts-panel-button.changed {
     opacity: unset;
   }
-
-  .fontra-ui-shortcuts-panel-icon:active {
-    pointer-events: unset;
-    opacity: unset;
-  }
-
 `);
 
+// A command with its short cuts. Click one to record another, and press the keys.
 class ShortCutElement extends HTMLElement {
   constructor(actionIdentifier) {
     super();
     this.classList.add("fontra-ui-shortcuts-panel-element");
     this.actionIdentifier = actionIdentifier;
-    this.shortCutDefinition = getShortCut(this.actionIdentifier);
-    this.shortCutLabel = getActionTitle(this.actionIdentifier);
-    this.pressedKeys = new Set();
-    this._updateContents();
-  }
-
-  saveShortCuts(newShortCutDefinitions) {
-    if (!newShortCutDefinitions) {
-      return false;
-    }
-    const warnings = [];
-    for (const newShortCutDefinition of newShortCutDefinitions) {
-      const warns = validateShortCutDefinition(
-        this.actionIdentifier,
-        newShortCutDefinition
-      );
-      for (const warn of warns) {
-        warnings.push(warn);
-      }
-    }
-    if (warnings.length > 0) {
-      message(translate("shortcuts.dialog.warning.title"), warnings.join("\n"));
-      return false;
-    }
-    setCustomShortCuts(this.actionIdentifier, newShortCutDefinitions);
-    this.shortCutDefinition = getShortCut(this.actionIdentifier);
-    return true;
-  }
-
-  getPressedKey(event) {
-    const baseKey = getBaseKeyFromKeyEvent(event);
-    if (baseKey.startsWith("Meta")) {
-      return "metaKey";
-    } else if (baseKey.startsWith("Shift")) {
-      return "shiftKey";
-    } else if (baseKey.startsWith("Alt")) {
-      return "altKey";
-    } else if (baseKey.startsWith("Control")) {
-      return "ctrlKey";
-    }
-
-    return baseKey;
-  }
-
-  getShortCutDefinition() {
-    const shortCutDefinition = {};
-    Array.from(this.pressedKeys).forEach((item) => {
-      if (shortCutModifierMap.hasOwnProperty(item)) {
-        if (commandKeyProperty === item) {
-          shortCutDefinition.commandKey = true;
-        } else {
-          shortCutDefinition[item] = true;
-        }
-      } else {
-        shortCutDefinition.baseKey = item;
-      }
-    });
-    return shortCutDefinition;
-  }
-
-  recordShortCut(id, event) {
-    event.preventDefault();
-
-    const pressedKey = this.getPressedKey(event);
-    this.pressedKeys.add(pressedKey);
-
-    const shortCutDefinition = this.getShortCutDefinition();
-
-    // show the current shortcut immediately, no delay:
-    const element = document.getElementById(id);
-    element.innerHTML = getShortCutRepresentation(shortCutDefinition);
-
-    //if not alt, shift, ctrl or meta, end of recording -> save shortcut
-    if (!event[pressedKey]) {
-      if (!this.saveShortCuts([shortCutDefinition])) {
-        // if the shortcut is invalid, reset the input field
-        element.innerHTML = getShortCutRepresentation(this.shortCutDefinition);
-      }
-      element.blur(); // remove focus
-      this.pressedKeys = new Set();
-    }
-  }
-
-  recordShortCutKeyUp(id, event) {
-    // This removes the unpressed key
-    this.pressedKeys.delete(this.getPressedKey(event));
-
-    const element = document.getElementById(id);
-    const shortCutRepresentation = getShortCutRepresentation(
-      this.getShortCutDefinition()
-    );
-    element.innerHTML =
-      shortCutRepresentation != ""
-        ? shortCutRepresentation
-        : getShortCutRepresentation(this.shortCutDefinition);
-  }
-
-  resetShortCut(id) {
-    setCustomShortCuts(this.actionIdentifier, undefined);
-    const element = document.getElementById(id);
-    element.innerHTML = getShortCutRepresentation(getShortCut(this.actionIdentifier));
-    element.focus();
-    this.shortCutDefinition = getShortCut(this.actionIdentifier);
-  }
-
-  deleteShortCut(id) {
-    this.saveShortCuts([]);
-    const element = document.getElementById(id);
-    element.innerHTML = "";
-    element.focus();
-  }
-
-  handleOnBlur(id) {
-    // This fixes the issue: pressed modifier key but clicked outside the input field
-    const element = document.getElementById(id);
-    element.innerHTML = getShortCutRepresentation(getShortCut(this.actionIdentifier));
-  }
-
-  _updateContents() {
-    this.innerHTML = "";
+    this.shortCutLabel = getActionListTitle(this.actionIdentifier);
+    this.keysElement = html.div({ class: "fontra-ui-shortcuts-panel-keys" });
     this.append(
-      html.label(
-        {
-          class: "fontra-ui-shortcuts-panel-label",
+      html.span({ class: "fontra-ui-shortcuts-panel-label" }, [this.shortCutLabel]),
+      this.keysElement
+    );
+    this.update();
+  }
+
+  matchesSearch(query) {
+    return matchesShortCutSearch(query, {
+      title: this.shortCutLabel,
+      topic: getTopicTitle(this.actionIdentifier),
+      shortCutLabels: this.groups.map(([first]) => getShortCutRepresentation(first)),
+    });
+  }
+
+  update() {
+    this.groups = groupShortCuts(getShortCuts(this.actionIdentifier));
+    const { customShortCuts } = getActionInfo(this.actionIdentifier);
+    const slots = this.groups.length ? this.groups : [[]];
+    this.keysElement.replaceChildren(
+      ...slots.flatMap((group, index) => [
+        this.makeKeyField(group, index),
+        ...(group.length
+          ? [
+              this.makeButton("shortcuts.tooltip.clear", "/tabler-icons/x.svg", () =>
+                this.save(this.getShortCutsWith(index, []))
+              ),
+            ]
+          : []),
+      ]),
+      ...(this.groups.length
+        ? [
+            this.makeButton("shortcuts.tooltip.add", "/images/plus.svg", () =>
+              this.add()
+            ),
+          ]
+        : []),
+      ...(customShortCuts
+        ? [
+            this.makeButton(
+              "shortcuts.tooltip.reset-to-default",
+              "/tabler-icons/refresh.svg",
+              () => this.reset(),
+              "changed"
+            ),
+          ]
+        : [])
+    );
+  }
+
+  makeButton(titleKey, src, onclick, extraClass = "") {
+    const title = translate(titleKey);
+    return html.button(
+      {
+        type: "button",
+        class: `fontra-ui-shortcuts-panel-button ${extraClass}`,
+        title,
+        ariaLabel: `${title}: ${this.shortCutLabel}`,
+        onclick,
+      },
+      [html.createDomElement("inline-svg", { src })]
+    );
+  }
+
+  makeKeyField(group, index) {
+    const label = getShortCutRepresentation(group[0]);
+    const field = html.button(
+      {
+        type: "button",
+        class: "fontra-ui-shortcuts-panel-input",
+        title: translate("shortcuts.tooltip.click-and-record"),
+        ariaLabel: `${this.shortCutLabel}: ${label}`,
+        onclick: () => {
+          field.classList.add("recording");
+          field.textContent = translate("shortcuts.recording");
         },
-        [this.shortCutLabel]
+        onkeydown: (event) => this.handleKeyDown(event, field, index),
+        onkeyup: (event) => {
+          if (field.classList.contains("recording")) {
+            event.preventDefault();
+            this.showPressedKeys(event, field);
+          }
+        },
+        onblur: () => {
+          field.classList.remove("recording");
+          field.textContent = label;
+        },
+      },
+      [label]
+    );
+    return field;
+  }
+
+  showPressedKeys(event, field) {
+    const { baseKey, ...modifiers } = getShortCutFromEvent(event);
+    field.textContent =
+      getShortCutRepresentation(modifiers) || translate("shortcuts.recording");
+  }
+
+  async handleKeyDown(event, field, index) {
+    if (!field.classList.contains("recording")) {
+      return; // Enter and the space bar start the recording, tab goes on
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.repeat) {
+      return;
+    }
+    if (event.key === "Escape") {
+      field.blur();
+      field.focus();
+      return;
+    }
+    const shortCut = getShortCutFromEvent(event);
+    if (!shortCut.baseKey) {
+      this.showPressedKeys(event, field);
+      return;
+    }
+    field.blur();
+    await this.save(this.getShortCutsWith(index, [shortCut]), [shortCut]);
+    this.update();
+    this.keysElement
+      .querySelectorAll(".fontra-ui-shortcuts-panel-input")
+      [index]?.focus();
+  }
+
+  // The short cuts of this command, with something else at one place
+  getShortCutsWith(index, shortCuts) {
+    // Pressing a short cut that this command has already doesn't add it twice
+    const groups = this.groups.map((group) =>
+      group.filter(
+        (old) => !shortCuts.some((shortCut) => isSameShortCut(old, shortCut))
       )
     );
+    groups[index] = shortCuts;
+    return groups.flat();
+  }
 
-    const id = `shortcut-input-${this.actionIdentifier}`;
-    this.append(
-      html.div({
-        id: id,
-        tabindex: "0", // required for focus
-        class: "fontra-ui-shortcuts-panel-input",
-        innerHTML: getShortCutRepresentation(this.shortCutDefinition),
-        onkeydown: (event) => this.recordShortCut(id, event),
-        onkeyup: (event) => this.recordShortCutKeyUp(id, event),
-        onblur: (event) => this.handleOnBlur(id),
-        title: translate("shortcuts.tooltip.click-and-record"),
-      })
+  add() {
+    const field = this.makeKeyField([], this.groups.length);
+    const fields = this.keysElement.querySelectorAll(
+      ".fontra-ui-shortcuts-panel-input"
     );
+    // After the last one, and the button that clears it
+    fields[fields.length - 1].nextSibling.after(field);
+    field.focus();
+    field.click();
+    field.addEventListener("blur", () => field.remove());
+  }
 
-    const iconWrapper = html.div({
-      class: "fontra-ui-shortcuts-panel-icon-wrapper",
-    });
+  save(shortCuts, newShortCuts = []) {
+    // Only what is new can be in the way of something else
+    return changeShortCuts(this.actionIdentifier, newShortCuts, shortCuts);
+  }
 
-    iconWrapper.append(
-      html.createDomElement("icon-button", {
-        class: "fontra-ui-shortcuts-panel-icon",
-        src: "/tabler-icons/refresh.svg",
-        onclick: (event) => this.resetShortCut(id),
-        title: translate("shortcuts.tooltip.reset-to-default"),
-      })
-    );
-
-    iconWrapper.append(
-      html.createDomElement("icon-button", {
-        class: "fontra-ui-shortcuts-panel-icon",
-        src: "/tabler-icons/x.svg",
-        onclick: (event) => this.deleteShortCut(id),
-        title: translate("shortcuts.tooltip.clear"),
-      })
-    );
-
-    this.append(iconWrapper);
+  reset() {
+    const { defaultShortCuts } = getActionInfo(this.actionIdentifier);
+    return changeShortCuts(this.actionIdentifier, defaultShortCuts ?? [], null);
   }
 }
 
