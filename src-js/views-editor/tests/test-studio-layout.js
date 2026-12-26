@@ -336,6 +336,23 @@ describe("comfortable width tests", () => {
   });
 });
 
+describe("fitLines tests", () => {
+  const ten = Array(10).fill(10);
+  const testData = [
+    [ten, 100, { lines: 1, width: 100 }],
+    [ten, 500, { lines: 1, width: 100 }],
+    [ten, 95, { lines: 2, width: 50 }], // not nine and one
+    [ten, 45, { lines: 3, width: 40 }],
+    [[10, 10, 30], 40, { lines: 2, width: 30 }],
+    [[], 100, { lines: 1, width: 100 }],
+  ];
+  for (const [widths, available, expected] of testData) {
+    it(`${widths} in ${available}`, () => {
+      expect(studio.fitLines(widths, available)).to.deep.equal(expected);
+    });
+  }
+});
+
 describe("glyph category tests", () => {
   const testData = [
     [{ category: "Letter", case: "upper" }, "uppercase"],
