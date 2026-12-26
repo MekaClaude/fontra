@@ -406,6 +406,12 @@ export const strings = {
     "Une erreur est survenue lors de la récupération de l'extension (plugin).",
   "plugin-manager.warning.not-found": "Extension (plugin) introuvable.",
   "plugin-manager.warning.plugin-exists": "L'extension (plugin) existe déjà.",
+  "preview-colors.black-white": "Noir et blanc",
+  "preview-colors.explanation":
+    "Couleurs de l’aperçu : dans la carte Aperçu, et quand vous maintenez la barre d’espace",
+  "preview-colors.swap": "Inverser les couleurs de l’aperçu",
+  "preview-colors.theme": "Thème",
+  "preview-colors.title": "Couleurs de l’aperçu",
   "reference-font.select-next-reference-font":
     "Sélectionner la police de référence précédente",
   "reference-font.select-previous-reference-font":
@@ -426,6 +432,15 @@ export const strings = {
   "quickmenu.settings-title": "Menu rapide — personnalisation",
   "quickmenu.start": "Départ",
   "quickmenu.zoom": "Zoom",
+  "screenshot.canvas": "Canevas",
+  "screenshot.copied": "Copié",
+  "screenshot.copy": "Copier",
+  "screenshot.failed": "Cela n’a pas fonctionné",
+  "screenshot.preview": "Aperçu",
+  "screenshot.save": "Enregistrer…",
+  "screenshot.take": "Faire une capture d’écran",
+  "screenshot.title": "Capture d’écran",
+  "screenshot.window": "Fenêtre",
   "selection.none": "(Aucune sélection)",
   "shortcuts.dialog.reset-all.content":
     "Voulez-vous vraiment réinitialiser tous les raccourcis à leurs paramètres par défaut ?",

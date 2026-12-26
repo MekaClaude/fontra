@@ -84,6 +84,7 @@ import {
   reversed,
   scheduleCalls,
   unionIndexSets,
+  withSavedState,
   writeObjectToURLFragment,
   writeToClipboard,
 } from "@fontra/core/utils.ts";
@@ -144,6 +145,12 @@ import {
 } from "@fontra/core/localization.js";
 import { subVectors } from "@fontra/core/vector.js";
 import { ViewController } from "@fontra/core/view-controller.js";
+import {
+  getPreviewColors,
+  getPreviewColorsMenuItems,
+  previewColorsController,
+  swapPreviewColors,
+} from "./preview-colors.js";
 import CharactersGlyphsPanel from "./panel-characters-glyphs.js";
 import BrushPanel from "./panel-brush.js";
 import StrokePanel from "./panel-stroke.js";
@@ -287,6 +294,7 @@ export class EditorController extends ViewController {
       this.isThemeDark
     );
     this.cleanSceneView = new SceneView(this.sceneModel, (model, controller) => {
+      this.fillPreviewBackground(controller);
       this.cleanGlyphsLayers.drawVisualizationLayers(
         new VisualizationContext(model, controller)
       );
@@ -375,6 +383,8 @@ export class EditorController extends ViewController {
     window
       .matchMedia("(prefers-color-scheme: dark)")
       .addListener((event) => this.themeChanged());
+    previewColorsController.addListener((event) => this.previewColorsChanged());
+    this.previewColorsChanged();
     themeController.addListener((event) => {
       this.themeChanged();
     });
@@ -820,7 +830,19 @@ export class EditorController extends ViewController {
       () => this.setUserInterfaceHidden(!this.isUserInterfaceHidden)
     );
 
+    registerAction(
+      "action.view.swap-preview-colors",
+      { topic: "0020-action-topics.menu.view", titleKey: "preview-colors.swap" },
+      () => swapPreviewColors()
+    );
+
     if (this.studio) {
+      registerAction(
+        "action.view.screenshot",
+        { topic: "0020-action-topics.menu.view", titleKey: "screenshot.take" },
+        () => this.studio.screenshot.open()
+      );
+
       registerAction(
         "action.view.font-map",
         { topic: "0020-action-topics.menu.view", titleKey: "font-map.title" },
@@ -914,7 +936,12 @@ export class EditorController extends ViewController {
     ];
     if (this.studio) {
       items.push({ actionIdentifier: "action.view.font-map" });
+      items.push({ actionIdentifier: "action.view.screenshot" });
     }
+    items.push({
+      title: translate("preview-colors.title"),
+      getItems: getPreviewColorsMenuItems,
+    });
 
     if (typeof this.sceneModel.selectedGlyph !== "undefined") {
       this.sceneController.updateContextMenuState();
@@ -1952,7 +1979,31 @@ export class EditorController extends ViewController {
   themeChanged() {
     this.visualizationLayers.darkTheme = this.isThemeDark;
     this.cleanGlyphsLayers.darkTheme = this.isThemeDark;
+    this.previewColorsChanged();
+  }
+
+  previewColorsChanged() {
+    const { palette, swapped } = previewColorsController.model;
+    this.previewColors = palette === "theme" && !swapped ? null : getPreviewColors();
+    const definition = allGlyphsCleanVisualizationLayerDefinition;
+    const colors = { fillColor: this.previewColors?.foreground };
+    this.cleanGlyphsLayers.definitions = [
+      this.previewColors
+        ? { ...definition, colors, colorsDarkMode: colors }
+        : definition,
+    ];
+    this.cleanGlyphsLayers.requestUpdate();
     this.canvasController.requestUpdate();
+  }
+
+  fillPreviewBackground({ context, canvas }) {
+    if (this.previewColors) {
+      withSavedState(context, () => {
+        context.resetTransform();
+        context.fillStyle = this.previewColors.background;
+        context.fillRect(0, 0, canvas.width, canvas.height);
+      });
+    }
   }
 
   get isThemeDark() {
