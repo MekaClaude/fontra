@@ -659,6 +659,9 @@ export function parseStudioState(string) {
 // never clash with a built-in one.
 export const customWorkspaceKey = (name) => `custom:${name}`;
 
+export const getCustomWorkspaceName = (workspace) =>
+  workspace?.startsWith("custom:") ? workspace.slice(7) : undefined;
+
 export function getWorkspaceLayout(state, workspace) {
   if (Object.hasOwn(BUILTIN_WORKSPACES, workspace ?? "")) {
     return normalizeLayout(BUILTIN_WORKSPACES[workspace]);
@@ -680,6 +683,30 @@ export function saveWorkspace(state, name) {
     custom: { ...state.custom, [name]: normalizeLayout(state.current) },
     workspace: customWorkspaceKey(name),
   };
+}
+
+// Keep its place. The name must not be in use, see getUnusedWorkspaceName().
+export function renameWorkspace(state, name, newName) {
+  const isCurrent = state.workspace === customWorkspaceKey(name);
+  return {
+    ...state,
+    custom: Object.fromEntries(
+      Object.entries(state.custom).map(([key, layout]) => [
+        key === name ? newName : key,
+        layout,
+      ])
+    ),
+    workspace: isCurrent ? customWorkspaceKey(newName) : state.workspace,
+  };
+}
+
+// "Name", or "Name 2" if there is one already
+export function getUnusedWorkspaceName(state, name) {
+  let result = name;
+  for (let number = 2; Object.hasOwn(state.custom, result); number++) {
+    result = `${name} ${number}`;
+  }
+  return result;
 }
 
 export function deleteWorkspace(state, name) {

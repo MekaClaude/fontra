@@ -797,8 +797,10 @@ export const strings = {
     "Choisissez vos outils. Cliquez ensuite sur un onglet, puis cliquez sur les modules à y mettre, ou glissez-les.",
   "studio.build.modules": "Modules",
   "studio.build.name": "Nom de l’espace",
+  "studio.build.rename": "Renommer et enregistrer",
   "studio.build.reorder": "Glisser pour déplacer, ou utiliser les flèches haut et bas",
   "studio.build.save": "Enregistrer l’espace",
+  "studio.build.save-as-new": "Enregistrer comme nouvel espace",
   "studio.build.status-bar":
     "Barre d’état en bas, avec les options de l’outil et les touches",
   "studio.build.tools": "Outils",
@@ -832,6 +834,8 @@ export const strings = {
   "studio.panel-options": "Options de %0",
   "studio.remove-tab": "Supprimer cet onglet",
   "studio.rename-tab": "Renommer…",
+  "studio.rename-workspace": "Renommer « %0 »…",
+  "studio.rename-workspace.title": "Nouveau nom de l’espace de travail",
   "studio.reset-workspace": "Réinitialiser « %0 »",
   "studio.resize-side":
     "Glissez pour changer la largeur. Double-cliquez pour ajuster aux panneaux ouverts, ou pour revenir.",

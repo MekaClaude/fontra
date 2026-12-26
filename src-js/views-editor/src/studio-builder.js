@@ -5,10 +5,12 @@ import {
   findTab,
   findTabOfPanel,
   getActiveTab,
+  getUnusedWorkspaceName,
   hidePanel,
   movePanel,
   removeTab,
   renameTab,
+  renameWorkspace,
   REQUIRED_TOOL,
   saveWorkspace,
   setPanelOpen,
@@ -51,13 +53,22 @@ export class StudioBuilder {
       type: "text",
       ariaLabel: translate("studio.build.name"),
       oninput: () => this.updateSaveButton(),
-      onkeydown: (event) => event.key === "Enter" && this.save(),
+      // Don't return a value: `false` would keep the key from doing anything
+      onkeydown: (event) => {
+        if (event.key === "Enter") {
+          this.save();
+        }
+      },
     });
     this.saveButton = html.button({
       type: "button",
       class: "studio-builder-primary",
       onclick: () => this.save(),
     });
+    this.saveAsNewButton = html.button(
+      { type: "button", onclick: () => this.saveAsNew() },
+      [translate("studio.build.save-as-new")]
+    );
     const make = (tag, key) => html.createDomElement(tag, {}, [translate(key)]);
     this.element = html.createDomElement(
       "dialog",
@@ -79,6 +90,7 @@ export class StudioBuilder {
         html.div({ class: "studio-builder-footer" }, [
           html.label({}, [translate("studio.build.name"), this.nameField]),
           this.saveButton,
+          this.saveAsNewButton,
           html.button({ type: "button", onclick: () => this.element.close() }, [
             translate("dialog.cancel"),
           ]),
@@ -99,35 +111,44 @@ export class StudioBuilder {
       tabId ??
       getActiveTab(this.layout, "right")?.id ??
       getActiveTab(this.layout, "left")?.id;
-    const { workspace } = studio.state;
-    this.nameField.value = workspace?.startsWith("custom:")
-      ? studio.getWorkspaceTitle()
-      : "";
-    this.nameField.placeholder = this.getUnusedName();
+    // The saved workspace that this is about, if any
+    this.savedName = studio.savedWorkspaceName;
+    this.nameField.value = this.savedName ?? "";
+    this.nameField.placeholder = getUnusedWorkspaceName(
+      studio.state,
+      translate("studio.build.default-name")
+    );
     this.element.showModal();
     this.update();
-  }
-
-  getUnusedName() {
-    const { custom } = this.studio.state;
-    const name = translate("studio.build.default-name");
-    let result = name;
-    for (let number = 2; Object.hasOwn(custom, result); number++) {
-      result = `${name} ${number}`;
-    }
-    return result;
   }
 
   get name() {
     return this.nameField.value.trim() || this.nameField.placeholder;
   }
 
-  save() {
-    const { studio } = this;
-    this.element.close();
-    studio.setState(
-      saveWorkspace({ ...studio.state, current: this.layout }, this.name)
+  // The name was changed to one that isn't in use
+  get isRenamed() {
+    return (
+      this.savedName !== undefined &&
+      !Object.hasOwn(this.studio.state.custom, this.name)
     );
+  }
+
+  save() {
+    const { state } = this.studio;
+    this.saveIn(
+      this.isRenamed ? renameWorkspace(state, this.savedName, this.name) : state
+    );
+  }
+
+  saveAsNew() {
+    this.saveIn(this.studio.state);
+  }
+
+  saveIn(state) {
+    const { name } = this;
+    this.element.close();
+    this.studio.setState(saveWorkspace({ ...state, current: this.layout }, name));
   }
 
   setLayout(layout) {
@@ -139,7 +160,8 @@ export class StudioBuilder {
     const { custom } = this.studio.state;
     this.saveButton.textContent = Object.hasOwn(custom, this.name)
       ? translate("studio.update-workspace", this.name)
-      : translate("studio.build.save");
+      : translate(this.isRenamed ? "studio.build.rename" : "studio.build.save");
+    this.saveAsNewButton.hidden = !this.isRenamed;
   }
 
   // Everything is made again after each change. Keep the focus where it was.
