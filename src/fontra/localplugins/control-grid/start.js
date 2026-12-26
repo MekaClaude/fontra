@@ -60,7 +60,7 @@ export function registerPlugin(editor, pluginPath) {
     actionExecutor.registerAction(
       "action.control-grid.toggle-glyph",
       {
-        topic: "action-topics.menu.view",
+        topic: "0020-action-topics.menu.view",
         titleKey: "action.control-grid.toggle-glyph",
         defaultShortCuts: [{ baseKey: "g", commandKey: true, shiftKey: true }],
       },

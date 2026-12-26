@@ -136,7 +136,7 @@ export function registerPlugin(editor, pluginPath) {
     actionExecutor.registerAction(
       "action.sketch-layer.toggle-mode",
       {
-        topic: "action-topics.menu.view",
+        topic: "0020-action-topics.menu.view",
         titleKey: "action.sketch-layer.toggle-mode",
         defaultShortCuts: [{ baseKey: "s" }],
       },
@@ -147,7 +147,7 @@ export function registerPlugin(editor, pluginPath) {
     actionExecutor.registerAction(
       "action.sketch-layer.clear-glyph",
       {
-        topic: "action-topics.menu.view",
+        topic: "0020-action-topics.menu.view",
         titleKey: "action.sketch-layer.clear-glyph",
         defaultShortCuts: [],
       },
