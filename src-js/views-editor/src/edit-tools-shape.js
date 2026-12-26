@@ -14,7 +14,7 @@ export class ShapeTool {
 }
 
 export class ShapeToolRect extends BaseTool {
-  iconPath = "/phosphor-icons/rectangle.svg";
+  iconPath = "/images/tool-rectangle.svg";
   identifier = "shape-tool-rectangle";
   shapeNames = ["rectangle", "square"];
 
@@ -210,7 +210,7 @@ export function getUnpackedContoursRect(x, y, width, height, contourType = "cubi
 }
 
 export class ShapeToolEllipse extends ShapeToolRect {
-  iconPath = "/phosphor-icons/circle.svg";
+  iconPath = "/images/tool-ellipse.svg";
   identifier = "shape-tool-ellipse";
   shapeNames = ["ellipse", "circle"];
 

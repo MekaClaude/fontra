@@ -13,6 +13,7 @@ import { addThemeListener } from "./studio-canvas.js";
 import { StudioBuilder } from "./studio-builder.js";
 import { StudioHintLine } from "./studio-hint-line.js";
 import { StudioInfoBox } from "./studio-info-box.js";
+import { StudioInterfaceSize } from "./studio-interface-size.js";
 import {
   addTab,
   adoptPanel,
@@ -61,6 +62,13 @@ import { StudioMasters } from "./studio-masters.js";
 import { StudioScreenshot } from "./studio-screenshot.js";
 import { StudioTabs } from "./studio-tabs.js";
 import { StudioToolBar } from "./studio-tool-bar.js";
+
+const WORKSPACE_ICONS = {
+  draw: "tool-pen",
+  space: "tool-sidebearing",
+  learn: "panel-course",
+  focus: "studio-focus",
+};
 
 const DRAG_THRESHOLD = 5; // pixels
 const EDGE_WIDTH = 60; // where a panel is docked at a side that is closed or empty
@@ -129,8 +137,28 @@ export class Studio {
 
   // To be called when the scene, the tools and the core panels exist. Panels do
   // not hear that they are open before this.
+  // In a column of their own, the tools use as many columns as the height asks for
+  fitToolColumns() {
+    const { left: slot } = this.toolsSlots;
+    const tools = slot.querySelector("#edit-tools");
+    const tool = tools?.querySelector(".subtool-button, .tool-button:not(.multi-tool)");
+    if (!tool?.offsetHeight) {
+      return;
+    }
+    const others = [...this.toolsOverlay.children].filter((item) => item !== tools);
+    const gap = parseFloat(getComputedStyle(this.toolsOverlay).rowGap) || 0;
+    const height =
+      this.toolsOverlay.clientHeight -
+      others.reduce((sum, item) => sum + item.offsetHeight + gap, 0) -
+      (tools.offsetHeight - tools.clientHeight);
+    const rows = Math.max(1, Math.floor(height / tool.offsetHeight));
+    slot.style.setProperty("--studio-tool-rows", rows);
+  }
+
   start() {
-    const toolbar = document.querySelector("#studio-toolbar");
+    // The menus, the workspaces and the masters share one bar. The tools only have a
+    // bar if they are at the top.
+    const topBar = document.querySelector(".top-bar-container");
     this.toolsOverlay = document.querySelector("#tools-draggable");
 
     this.workspaceBar = html.div({
@@ -139,7 +167,7 @@ export class Studio {
       ariaLabel: translate("studio.workspace"),
     });
     this.toolsSlots = {
-      top: html.div(),
+      top: document.querySelector("#studio-toolbar"),
       bottom: document.querySelector("#studio-bottom-tools"),
       left: document.querySelector("#studio-tools"),
     };
@@ -147,21 +175,15 @@ export class Studio {
       slot.classList.add("studio-tools-slot");
     }
     this.toolsOverlay.prepend(this.makeToolsGrip());
+    const toolsObserver = new ResizeObserver(() => this.fitToolColumns());
+    toolsObserver.observe(this.toolsSlots.left);
+    toolsObserver.observe(this.toolsOverlay.querySelector("#edit-tools"));
     this.masters = new StudioMasters(this.editorController);
     this.sideButtons = Object.fromEntries(
       SIDES.map((side) => [side, this.makeSideButton(side)])
     );
-    toolbar.append(
-      html.div({ class: "studio-toolbar-start" }, [
-        this.sideButtons.left,
-        this.workspaceBar,
-      ]),
-      this.toolsSlots.top,
-      html.div({ class: "studio-toolbar-end" }, [
-        this.masters.element,
-        this.sideButtons.right,
-      ])
-    );
+    topBar.prepend(this.sideButtons.left);
+    topBar.append(this.workspaceBar, this.masters.element, this.sideButtons.right);
 
     this.builder = new StudioBuilder(this);
     this.toolBar = new StudioToolBar(this.editorController);
@@ -172,6 +194,8 @@ export class Studio {
       this.makePreviewColorsButton(),
       this.makeScreenshotButton()
     );
+    this.interfaceSize = new StudioInterfaceSize();
+    this.hintLine.element.append(this.interfaceSize.element);
     this.infoBox = new StudioInfoBox(this.editorController);
 
     // The setting that the classic layout has for this
@@ -317,8 +341,9 @@ export class Studio {
     if (this.toolsOverlay.parentElement !== slot) {
       slot.append(this.toolsOverlay);
     }
-    this.toolsSlots.bottom.hidden = toolsPlace !== "bottom";
-    this.toolsSlots.left.hidden = toolsPlace !== "left";
+    for (const [place, slot] of Object.entries(this.toolsSlots)) {
+      slot.hidden = place !== toolsPlace;
+    }
     applicationSettingsController.model.toolsMenuPosition =
       toolsPlace === "bottom" ? "bottom" : "top";
   }
@@ -390,25 +415,33 @@ export class Studio {
       this.hasFloatingPanels ? "studio.dock-all" : "studio.explode"
     );
     this.workspaceBar.replaceChildren(
-      ...workspaces.map((workspace) =>
-        html.button(
-          {
-            type: "button",
-            ariaPressed: `${workspace === this.state.workspace}`,
-            onclick: () => this.setState(applyWorkspace(this.state, workspace)),
-            oncontextmenu: (event) => {
-              event.preventDefault();
-              const name = getCustomWorkspaceName(workspace);
-              if (name !== undefined) {
-                const { left, bottom } = event.currentTarget.getBoundingClientRect();
-                showMenu(this.getSavedWorkspaceMenuItems(name), {
-                  x: left,
-                  y: bottom + 2,
-                });
-              }
+      html.div(
+        { class: "studio-workspace-group" },
+        workspaces.map((workspace) =>
+          html.button(
+            {
+              type: "button",
+              ariaPressed: `${workspace === this.state.workspace}`,
+              onclick: () => this.setState(applyWorkspace(this.state, workspace)),
+              oncontextmenu: (event) => {
+                event.preventDefault();
+                const name = getCustomWorkspaceName(workspace);
+                if (name !== undefined) {
+                  const { left, bottom } = event.currentTarget.getBoundingClientRect();
+                  showMenu(this.getSavedWorkspaceMenuItems(name), {
+                    x: left,
+                    y: bottom + 2,
+                  });
+                }
+              },
             },
-          },
-          [this.getWorkspaceTitle(workspace)]
+            [
+              html.createDomElement("inline-svg", {
+                src: `/images/${WORKSPACE_ICONS[workspace] ?? "studio-workspace"}.svg`,
+              }),
+              this.getWorkspaceTitle(workspace),
+            ]
+          )
         )
       ),
       html.button(

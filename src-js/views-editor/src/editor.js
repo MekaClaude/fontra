@@ -1801,6 +1801,7 @@ export class EditorController extends ViewController {
       );
     }
 
+    addSharedStyles(panelElement);
     sidebar.addPanel(panelElement, this._addingCorePanels ? "core" : "plugin");
     this.studio?.addPanel(panelElement, sidebarName);
 
@@ -4880,4 +4881,21 @@ function collapseSubTools(editToolsElement) {
 function noTimeout(func, dummy) {
   func();
   return null; // dummy timer value
+}
+
+const sharedStyleSheet = new CSSStyleSheet();
+let sharedStylesPromise;
+
+// Panels of plug-ins don't need to know about our design: their buttons and fields look
+// like all others, unless they have a style of their own.
+function addSharedStyles(panelElement) {
+  const { shadowRoot } = panelElement;
+  if (!shadowRoot || shadowRoot.querySelector(`link[href="/css/shared.css"]`)) {
+    return;
+  }
+  sharedStylesPromise ??= fetch("/css/shared.css")
+    .then((response) => response.text())
+    .then((cssText) => sharedStyleSheet.replace(cssText))
+    .catch((error) => console.error("can't load the shared styles", error));
+  shadowRoot.adoptedStyleSheets = [sharedStyleSheet, ...shadowRoot.adoptedStyleSheets];
 }

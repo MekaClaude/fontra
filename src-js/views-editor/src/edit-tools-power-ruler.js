@@ -42,7 +42,7 @@ registerVisualizationLayerDefinition({
 });
 
 export class PowerRulerTool extends BaseTool {
-  iconPath = "/phosphor-icons/ruler.svg";
+  iconPath = "/images/tool-ruler.svg";
   identifier = "power-ruler-tool";
 
   constructor(editor) {

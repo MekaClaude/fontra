@@ -117,7 +117,7 @@ const dynamicFeatures = new Set([
 
 export default class TextEntryPanel extends Panel {
   identifier = "text-entry";
-  inlineSVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="currentColor"><path d="M128,96H232a8,8,0,0,1,0,16H128a8,8,0,0,1,0-16Zm104,32H128a8,8,0,0,0,0,16H232a8,8,0,0,0,0-16Zm0,32H80a8,8,0,0,0,0,16H232a8,8,0,0,0,0-16Zm0,32H80a8,8,0,0,0,0,16H232a8,8,0,0,0,0-16ZM96,144a8,8,0,0,0,0-16H88V64h32v8a8,8,0,0,0,16,0V56a8,8,0,0,0-8-8H32a8,8,0,0,0-8,8V72a8,8,0,0,0,16,0V64H72v64H64a8,8,0,0,0,0,16Z"/></svg>`;
+  iconPath = "/images/panel-text-entry.svg";
 
   static styles = `
     .text-entry-section {
@@ -132,7 +132,7 @@ export default class TextEntryPanel extends Panel {
       background-color: var(--text-input-background-color);
       color: var(--text-input-foreground-color);
       border-radius: 0.25em;
-      border: 0.5px solid lightgray;
+      border: 1px solid var(--ui-border-color);
       outline: none;
       padding: 0.2em 0.5em;
       font-family: fontra-ui-regular, sans-serif;
@@ -748,7 +748,7 @@ export default class TextEntryPanel extends Panel {
 
       .proofing-chip {
         font: inherit;
-        font-family: menlo, monospace;
+        font-family: inherit;
         font-size: 0.82rem;
         line-height: 1.5;
         padding: 0.05em 0.5em;
@@ -771,12 +771,12 @@ export default class TextEntryPanel extends Panel {
         font-family: inherit;
         font-size: 0.86rem;
         font-weight: 600;
-        background: #2a6fdb22;
-        border-color: #2a6fdb88;
+        background: var(--accent-soft-color);
+        border-color: var(--accent-color);
       }
 
       .proofing-chip.proofing-primary:hover {
-        background: #2a6fdb38;
+        background: color-mix(in srgb, var(--accent-color) 35%, transparent);
       }
 
       .proofing-status {
@@ -801,7 +801,7 @@ export default class TextEntryPanel extends Panel {
 
       .feature-tag-button {
         color: var(--text-color);
-        font-family: menlo, monospace;
+        font-family: inherit;
         cursor: pointer;
         display: grid;
         grid-template-columns: auto auto;

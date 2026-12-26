@@ -95,9 +95,10 @@ export class ModalDialog extends SimpleElement {
       font-size: 1.15em;
       background-color: var(--ui-element-background-color);
       color: var(--ui-element-foreground-color);
-      padding: 1em;
-      border-radius: 0.5em;
-      box-shadow: 1px 3px 8px #0006;
+      padding: 1.2em;
+      border: 1px solid var(--ui-border-color);
+      border-radius: calc(1.3 * var(--ui-radius-l));
+      box-shadow: var(--ui-shadow-popup);
     }
 
     dialog .headline {
@@ -111,14 +112,14 @@ export class ModalDialog extends SimpleElement {
     }
 
     dialog .button {
-      color: white;
+      color: var(--ui-foreground-color);
       cursor: pointer;
-      background-color: gray;
+      background-color: var(--ui-field-color);
 
-      border-radius: 1em;
-      padding: 0.35em 2em 0.35em 2em;
+      border-radius: var(--ui-radius-m);
+      padding: 0.4em 1.6em;
 
-      border: none;
+      border: 1px solid var(--ui-border-color);
       font-family: fontra-ui-regular, sans-serif;
       font-size: 1em;
       text-align: center;
@@ -138,11 +139,15 @@ export class ModalDialog extends SimpleElement {
     }
 
     dialog .button.default {
-      background-color: var(--fontra-red-color);
+      font-weight: 600;
+      color: var(--accent-foreground-color);
+      background-color: var(--accent-color);
+      border-color: transparent;
     }
 
     dialog .button.disabled {
-      background-color: #8885;
+      color: var(--ui-muted-color);
+      background-color: var(--ui-hover-color);
       pointer-events: none;
     }
 
@@ -157,10 +162,10 @@ export class ModalDialog extends SimpleElement {
     dialog input[type="text"] {
       background-color: var(--text-input-background-color);
       color: var(--text-input-foreground-color);
-      border-radius: 0.25em;
-      border: none;
+      border-radius: var(--ui-radius-s);
+      border: 1px solid var(--ui-strong-border-color);
       outline: none;
-      padding: 0.2em 0.5em;
+      padding: 0.3em 0.5em;
       font-family: fontra-ui-regular, sans-serif;
       font-size: 1.1rem;
       resize: none;

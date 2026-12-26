@@ -81,7 +81,7 @@ const LIST_HEADER_ANIMATION_STYLE = `
 
 export default class DesignspaceNavigationPanel extends Panel {
   identifier = "designspace-navigation";
-  iconPath = "/phosphor-icons/sliders-horizontal.svg";
+  iconPath = "/images/panel-designspace.svg";
 
   constructor(editorController) {
     super(editorController);

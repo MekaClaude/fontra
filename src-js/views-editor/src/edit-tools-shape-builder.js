@@ -22,7 +22,7 @@ const DISPLAYED_LAYER = "displayed"; // Key for the path the regions belong to
 const DRAG_SAMPLE_DISTANCE = 3; // In screen pixels
 
 export class ShapeBuilderTool extends BaseTool {
-  iconPath = "/images/shapebuildertool.svg";
+  iconPath = "/images/tool-shape-builder.svg";
   identifier = "shape-builder-tool";
   defaultShortCut = { baseKey: "m", shiftKey: true };
 

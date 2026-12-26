@@ -6,6 +6,9 @@
 
 :root.figma-theme {
   /* === Figma Color Palette === */
+  --theme-accent-light: #0a6bc2;
+  --theme-accent-dark: #0d99ff;
+  --theme-accent-foreground-dark: #03131f;
   --fontra-red-color: #f54859;
   --fontra-light-red-color: #ff6b7a;
   
@@ -83,106 +86,6 @@
 /* === Override default styles for Figma theme === */
 :root.figma-theme {
   --horizontal-rule-color: var(--border-color);
-}
-
-/* Tool buttons with Figma styling */
-:root.figma-theme .tool-button,
-:root.figma-theme .subtool-button {
-  border-radius: var(--border-radius-md);
-  border: 1px solid transparent;
-  transition: all 0.15s ease;
-}
-
-:root.figma-theme .tool-button:hover {
-  border-color: var(--border-color);
-  box-shadow: var(--shadow-sm);
-}
-
-:root.figma-theme .tool-button.selected {
-  background-color: var(--figma-blue);
-  fill: white;
-  /* Phosphor icons use `fill="currentColor"`; recolor them via `color`. */
-  color: white;
-  border-color: var(--figma-blue);
-  box-shadow: var(--shadow-md);
-}
-
-:root.figma-theme .tool-button.selected .icon-tabler {
-  stroke: white;
-}
-
-:root.figma-theme .tool-icon {
-  transition: transform 0.15s ease;
-}
-
-:root.figma-theme .tool-icon:hover {
-  transform: scale(1.15, 1.15);
-}
-
-/* Sidebar and panels */
-:root.figma-theme .sidebar-container {
-  border-right: 1px solid var(--border-color);
-}
-
-:root.figma-theme .sidebar-tab {
-  border-radius: var(--border-radius-md);
-  transition: all 0.12s ease;
-}
-
-:root.figma-theme .sidebar-tab:hover {
-  background-color: var(--ui-element-background-color);
-  box-shadow: var(--shadow-sm);
-}
-
-:root.figma-theme .sidebar-tab.selected {
-  background-color: var(--figma-blue);
-  fill: white;
-  color: white;
-}
-
-:root.figma-theme .sidebar-tab.selected inline-svg {
-  fill: white;
-}
-
-:root.figma-theme .sidebar-tab.selected .icon-tabler {
-  stroke: white;
-}
-
-/* Top bar */
-:root.figma-theme .top-bar-container {
-  box-shadow: var(--shadow-md);
-  border-bottom: 1px solid var(--border-color);
-}
-
-/* Tools overlay */
-:root.figma-theme .tools-item {
-  border-radius: var(--border-radius-lg);
-  box-shadow: var(--shadow-lg);
-  border: 1px solid var(--border-color);
-}
-
-/* Mini console */
-:root.figma-theme #mini-console {
-  border-radius: var(--border-radius-sm);
-  border: 1px solid var(--border-color);
-  box-shadow: var(--shadow-md);
-}
-
-/* Input styling */
-:root.figma-theme input[type="text"],
-:root.figma-theme input[type="number"],
-:root.figma-theme input[type="password"] {
-  border: 1px solid var(--border-color);
-  border-radius: var(--border-radius-sm);
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
-}
-
-:root.figma-theme input[type="text"]:focus,
-:root.figma-theme input[type="number"]:focus,
-:root.figma-theme input[type="password"]:focus {
-  border-color: var(--figma-blue);
-  box-shadow: 0 0 0 2px rgba(13, 153, 255, 0.2);
-  outline: none;
 }
 
 /* Metrics handles */

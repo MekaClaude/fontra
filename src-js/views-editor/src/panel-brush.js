@@ -73,17 +73,17 @@ const STYLES = `
     -webkit-appearance: none; appearance: none; cursor: pointer;
     background: linear-gradient(
       to right,
-      var(--fontra-red-color, #f11759) var(--filled, 0%),
+      var(--accent-color) var(--filled, 0%),
       color-mix(in srgb, currentColor 25%, transparent) var(--filled, 0%)
     );
   }
   .brush-row input[type="range"]::-webkit-slider-thumb {
     -webkit-appearance: none; appearance: none; width: 13px; height: 13px; border-radius: 50%;
-    background: var(--ui-element-background-color); border: 2px solid var(--fontra-red-color, #f11759);
+    background: var(--ui-element-background-color); border: 2px solid var(--accent-color);
     cursor: grab;
   }
   .brush-row input[type="range"]::-webkit-slider-thumb:active { cursor: grabbing; }
-  .brush-row input[type="range"]:focus-visible { outline: 2px solid var(--fontra-red-color, #f11759); outline-offset: 5px; }
+  .brush-row input[type="range"]:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 5px; }
 
   .brush-panel-value {
     width: 100%; box-sizing: border-box; padding: 0.15em 0.4em; border: none; border-radius: 0.25em; outline: none;
@@ -92,7 +92,7 @@ const STYLES = `
     appearance: textfield; -moz-appearance: textfield;
   }
   .brush-panel-value::-webkit-inner-spin-button { appearance: none; margin: 0; }
-  .brush-panel-value:focus { box-shadow: 0 0 0 1.5px var(--fontra-red-color, #f11759); }
+  .brush-panel-value:focus { box-shadow: 0 0 0 1.5px var(--accent-color); }
 
   .brush-mode-selector {
     display: flex; flex-wrap: wrap; gap: 1px; padding: 2px; border-radius: 0.45em;
@@ -103,14 +103,14 @@ const STYLES = `
     font: inherit; font-size: 0.92em; color: inherit; background: none; cursor: pointer;
   }
   .brush-mode-btn:hover { background-color: color-mix(in srgb, currentColor 10%, transparent); }
-  .brush-mode-btn:focus-visible { box-shadow: 0 0 0 1.5px var(--fontra-red-color, #f11759); }
+  .brush-mode-btn:focus-visible { box-shadow: 0 0 0 1.5px var(--accent-color); }
   .brush-mode-btn.is-active {
     font-weight: 700; background-color: var(--ui-element-background-color); box-shadow: 0 1px 3px #0004;
   }
 
   .brush-toggles { display: flex; flex-wrap: wrap; gap: 0.1rem 1.2rem; padding-top: 0.2rem; }
   .brush-toggles > label { display: flex; align-items: center; gap: 0.4em; cursor: pointer; }
-  .brush-toggles input { margin: 0; accent-color: var(--fontra-red-color, #f11759); }
+  .brush-toggles input { margin: 0; accent-color: var(--accent-color); }
 
   .brush-preview {
     display: block; width: 100%; height: 44px; border-radius: 0.35em;

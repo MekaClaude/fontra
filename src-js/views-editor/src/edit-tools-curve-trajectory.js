@@ -80,7 +80,7 @@ try {
  * reference trajectories stay visible while other tools are used.
  */
 export class CurveTrajectoryTool extends BaseTool {
-  inlineSVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="currentColor"><path d="M40 216A176 176 0 0 0 216 40h-48a128 128 0 0 1-128 128zM77 165l14 14-14 14-14-14zm51-37l14 14-14 14-14-14zm51-37l14 14-14 14-14-14z"/></svg>`;
+  iconPath = "/images/tool-curve-trajectory.svg";
   identifier = "curve-trajectory";
 
   constructor(editor) {

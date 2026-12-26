@@ -6,14 +6,14 @@ import Panel from "./panel.js";
 
 export default class GlyphNotePanel extends Panel {
   identifier = "glyph-note";
-  iconPath = "/phosphor-icons/note.svg";
+  iconPath = "/images/panel-note.svg";
 
   static styles = `
     #glyph-note-textarea {
       background-color: var(--text-input-background-color);
       color: var(--text-input-foreground-color);
       border-radius: 0.25em;
-      border: 0.5px solid lightgray;
+      border: 1px solid var(--ui-border-color);
       outline: none;
       padding: 0.2em 0.5em;
       font-family: fontra-ui-regular, sans-serif;

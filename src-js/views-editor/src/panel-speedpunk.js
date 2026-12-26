@@ -7,7 +7,7 @@ const SPEEDPUNK_IDENTIFIER = "fontra.speedpunk";
 
 export default class SpeedPunkPanel extends Panel {
   identifier = "speedpunk-panel";
-  inlineSVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="currentColor"><path d="M128,24A104,104,0,1,0,232,128,104.11,104.11,0,0,0,128,24Zm0,192a88,88,0,1,1,88-88A88.1,88.1,0,0,1,128,216Zm16-120a8,8,0,0,1,0,16H112a8,8,0,0,1,0-16Zm0,48H112a8,8,0,0,1,0-16h32A8,8,0,0,1,144,144Z"/></svg>`;
+  iconPath = "/images/panel-speedpunk.svg";
 
   static styles = `
     .sp-section { margin: 0 0 8px; padding: 0 1em; }
@@ -17,11 +17,15 @@ export default class SpeedPunkPanel extends Panel {
     .sp-value { flex: none; width: 26px; text-align: right; }
     .sp-btn {
       width: 100%; padding: 3px 0; font-size: 12px; font-weight: 600;
-      cursor: pointer; border: 1px solid var(--ui-element-background-color);
-      border-radius: 4px; color: white;
+      cursor: pointer; border: 1px solid var(--ui-border-color);
+      border-radius: var(--ui-radius-m);
+      color: var(--ui-foreground-color);
     }
-    .sp-btn-on { background: var(--fontra-green, #1D9E75); }
-    .sp-btn-off { background: var(--fontra-red, #E24B4A); }
+    .sp-btn-on {
+      color: var(--accent-foreground-color);
+      background: var(--accent-color);
+    }
+    .sp-btn-off { background: var(--ui-field-color); }
     .sp-legend {
       margin: 0;
     }

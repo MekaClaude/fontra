@@ -24,7 +24,7 @@ export function partPicture(glyph, line) {
     `<path d="${outline}" fill="currentColor" fill-opacity=".35"/>` +
     `<line x1="${line[0].toFixed(1)}" y1="${(-line[1]).toFixed(1)}" ` +
     `x2="${line[2].toFixed(1)}" y2="${(-line[3]).toFixed(1)}" ` +
-    `stroke="#f11759" stroke-width="${(size * 0.045).toFixed(1)}"/></svg>`
+    `style="stroke: var(--accent-color)" stroke-width="${(size * 0.045).toFixed(1)}"/></svg>`
   );
 }
 

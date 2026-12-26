@@ -13,12 +13,12 @@ export const controlStyles = `
     color: var(--text-input-foreground-color);
     background-color: var(--text-input-background-color);
     border: none;
-    border-radius: 5px;
+    border-radius: var(--ui-radius-m);
   }
   button { padding: 0 10px; cursor: pointer; }
   button:hover:not(:disabled) { box-shadow: inset 0 0 0 1px #8888; }
   button:disabled { opacity: .4; cursor: default; }
-  :is(button, select, input):focus-visible { outline: 2px solid #0d99ff; outline-offset: -1px; }
+  :is(button, select, input):focus-visible { outline: 2px solid var(--accent-color); outline-offset: -1px; }
   input[type="number"] { width: 64px; flex: none; }
   input[type="checkbox"] { flex: none; margin: 0; }
   input[type="range"] { flex: 1; min-width: 0; margin: 0; }

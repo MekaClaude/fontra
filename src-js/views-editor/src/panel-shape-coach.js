@@ -14,7 +14,7 @@ const SCHOOL_PANEL_ID = "type-design-course";
 
 export default class ShapeCoachPanel extends Panel {
   identifier = "shape-coach";
-  inlineSVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"><path d="M24 216H232"/><path d="M48 176C48 88 96 48 168 48"/><path d="M168 48H104"/><circle cx="184" cy="48" r="16"/><path d="M144 144L168 168L216 112"/></svg>`;
+  iconPath = "/images/panel-shape-coach.svg";
 
   static styles = `
     .coach { display: grid; gap: 1em; line-height: 1.45; }

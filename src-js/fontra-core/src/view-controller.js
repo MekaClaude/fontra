@@ -1,5 +1,5 @@
 import * as html from "@fontra/core/html-utils.js";
-import { ensureLanguageHasLoaded } from "@fontra/core/localization.js";
+import { ensureLanguageHasLoaded, translate } from "@fontra/core/localization.js";
 import { InlineSVG } from "@fontra/web-components/inline-svg.js";
 import { dialog, dialogSetup, message } from "@fontra/web-components/modal-dialog.js";
 import { registerAction } from "./actions.js";
@@ -78,12 +78,7 @@ export class ViewController {
 
     const topBar = document.querySelector(".top-bar-container");
 
-    topBar?.appendChild(
-      html.div({ id: "fontra-project-name" }, [
-        this.fontController.readOnly ? new InlineSVG("/tabler-icons/lock.svg") : "",
-        projectName,
-      ])
-    );
+    topBar?.appendChild(makeProjectButton(projectName, this.fontController.readOnly));
 
     for (const format of this.fontController.backendInfo.projectManagerFeatures[
       "export-as"
@@ -250,4 +245,33 @@ export class ViewController {
     );
     location.reload();
   }
+}
+
+// A folder that tells where the font is. In the desktop app, it opens that folder.
+function makeProjectButton(projectName, isReadOnly) {
+  const canShowFolder = !!window.fontraPak?.showFontInFolder;
+  const title = [
+    projectName,
+    isReadOnly && translate("project.read-only"),
+    canShowFolder && translate("project.show-in-folder"),
+  ]
+    .filter((line) => line)
+    .join("\n");
+  const button = html.button(
+    {
+      id: "fontra-project-name",
+      type: "button",
+      title,
+      ariaLabel: title,
+      onclick: () => window.fontraPak?.showFontInFolder?.(),
+    },
+    [
+      isReadOnly ? new InlineSVG("/tabler-icons/lock.svg") : "",
+      new InlineSVG("/images/folder.svg"),
+    ]
+  );
+  button.classList.toggle("clickable", canShowFolder);
+  // In a tab of the desktop app, the folder button is in the title bar
+  window.fontraPak?.setProject?.({ title, isReadOnly: !!isReadOnly });
+  return button;
 }

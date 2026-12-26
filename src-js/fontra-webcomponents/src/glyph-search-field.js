@@ -4,8 +4,8 @@ import { translate } from "@fontra/core/localization.js";
 import { themeColorCSS } from "./theme-support.js";
 
 const colors = {
-  "search-input-foreground-color": ["black", "white"],
-  "search-input-background-color": ["#eee", "#333"],
+  "search-input-foreground-color": ["var(--ui-foreground-color)", "var(--ui-foreground-color)"],
+  "search-input-background-color": ["var(--ui-field-color)", "var(--ui-field-color)"],
 };
 
 export class GlyphSearchField extends SimpleElement {
@@ -16,8 +16,8 @@ export class GlyphSearchField extends SimpleElement {
       color: var(--search-input-foreground-color);
       background-color: var(--search-input-background-color);
       font-family: fontra-ui-regular, sans-serif;
-      font-size: 1.1rem;
-      border-radius: 2em;
+      font-size: 1rem;
+      border-radius: var(--ui-radius-m);
       border: none;
       outline: none;
       resize: none;

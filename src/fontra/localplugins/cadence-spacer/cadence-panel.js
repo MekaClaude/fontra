@@ -44,7 +44,7 @@ const td = (attrs, ...children) => el("td", attrs, children);
 
 export default class CadenceSpacerPanel extends Panel {
   identifier = "cadence-spacer-panel-plugin";
-  inlineSVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="currentColor"><path d="M237.66,133.66l-32,32a8,8,0,0,1-11.32-11.32L212.69,136H43.31l18.35,18.34a8,8,0,0,1-11.32,11.32l-32-32a8,8,0,0,1,0-11.32l32-32a8,8,0,0,1,11.32,11.32L43.31,120H212.69l-18.35-18.34a8,8,0,0,1,11.32-11.32l32,32A8,8,0,0,1,237.66,133.66Z"/></svg>`;
+  iconPath = "/images/panel-cadence.svg";
 
   static styles = `
     ${controlStyles}
@@ -54,7 +54,7 @@ export default class CadenceSpacerPanel extends Panel {
       font-size: 11px; font-weight: 500; text-transform: uppercase;
       letter-spacing: .05em; color: var(--ui-element-foreground-color);
       opacity: .55; padding-bottom: 2px;
-      border-bottom: 0.5px solid var(--ui-element-background-color);
+      border-bottom: 0.5px solid var(--ui-border-color);
     }
     .cs-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
     .cs-row > select, .cs-row > input:is([type="text"], [type="search"]) { flex: 1; min-width: 0; max-width: 70%; }
@@ -65,20 +65,20 @@ export default class CadenceSpacerPanel extends Panel {
     .cs-label { color: var(--ui-element-foreground-color); }
     .cs-hint { color: var(--ui-element-foreground-color); opacity: .55; font-size: 11px; line-height: 1.35; }
     .cs-error {
-      color: var(--fontra-red, #E24B4A); font-size: 11px; line-height: 1.35;
+      color: var(--ui-error-color); font-size: 11px; line-height: 1.35;
       white-space: pre-wrap;
     }
-    .cs-warning { color: #B8860B; font-size: 11px; line-height: 1.35; white-space: pre-wrap; }
-    .cs-ok { color: #1D9E75; font-size: 11px; }
+    .cs-warning { color: var(--ui-warning-color); font-size: 11px; line-height: 1.35; white-space: pre-wrap; }
+    .cs-ok { color: var(--ui-ok-color); font-size: 11px; }
     .cs-actions { display: flex; gap: 6px; flex-wrap: wrap; }
     .cs-actions button { flex: 1 1 auto; }
-    .cs-table-wrap { max-height: 260px; overflow: auto; border: 0.5px solid var(--ui-element-background-color); }
+    .cs-table-wrap { max-height: 260px; overflow: auto; border: 0.5px solid var(--ui-border-color); }
     .cs-table { width: 100%; border-collapse: collapse; font-size: 11px; }
     .cs-table th { position: sticky; top: 0; text-align: right; font-weight: 500; padding: 3px 4px;
       background: var(--ui-element-background-color); color: var(--ui-element-foreground-color); opacity: .8; }
     .cs-table th:first-child, .cs-table td:first-child { text-align: left; }
     .cs-table td { padding: 2px 4px; text-align: right; font-variant-numeric: tabular-nums; }
-    .cs-table tr.cs-bad td { color: var(--fontra-red, #E24B4A); }
+    .cs-table tr.cs-bad td { color: var(--ui-error-color); }
     .cs-editor { max-height: 300px; overflow: auto; display: flex; flex-direction: column; gap: 2px; }
     .cs-editor-row { display: flex; align-items: center; gap: 4px; }
     .cs-editor-row input { min-width: 0; }
@@ -86,8 +86,8 @@ export default class CadenceSpacerPanel extends Panel {
     .cs-editor-row .cs-num { flex: 0 1 46px; padding: 0 2px 0 5px; }
     .cs-editor-row .cs-side { flex: 0 1 54px; padding: 0 2px; }
     .cs-editor-row .cs-del { flex: 0 0 22px; padding: 0; }
-    .cs-progress { height: 4px; background: var(--ui-element-background-color); border-radius: 2px; overflow: hidden; }
-    .cs-progress-bar { height: 100%; width: 0; background: #1D9E75; transition: width .1s linear; }
+    .cs-progress { height: 4px; background: var(--ui-field-color); border-radius: 2px; overflow: hidden; }
+    .cs-progress-bar { height: 100%; width: 0; background: var(--ui-ok-color); transition: width .1s linear; }
     .cs-summary { font-size: 11px; line-height: 1.4; white-space: pre-wrap; }
   `;
 

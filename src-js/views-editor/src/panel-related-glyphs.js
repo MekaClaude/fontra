@@ -15,7 +15,7 @@ import { showMenu } from "@fontra/web-components/menu-panel.js";
 
 export default class RelatedGlyphPanel extends Panel {
   identifier = "related-glyphs";
-  iconPath = "/phosphor-icons/git-branch.svg";
+  iconPath = "/images/panel-related-glyphs.svg";
 
   static styles = `
     glyph-cell-view {

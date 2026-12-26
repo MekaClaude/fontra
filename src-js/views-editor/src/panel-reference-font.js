@@ -185,7 +185,7 @@ async function writeFontFileToOPFS(fileName, file) {
 
 export default class ReferenceFontPanel extends Panel {
   identifier = "reference-font";
-  iconPath = "/phosphor-icons/book-open.svg";
+  iconPath = "/images/panel-reference.svg";
 
   static styles = `
     .reference-font-section {

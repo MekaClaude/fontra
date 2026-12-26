@@ -33,7 +33,7 @@ import Panel from "./panel.js";
 
 export default class SelectionInfoPanel extends Panel {
   identifier = "selection-info";
-  iconPath = "/phosphor-icons/info.svg";
+  iconPath = "/images/info.svg";
   defaultShortCut = { baseKey: "i", commandKey: true };
 
   constructor(editorController) {

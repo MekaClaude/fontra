@@ -30,13 +30,13 @@ const INNER_RING = { rIn: 36, rOut: 90, gap: 3.5 };
 const OUTER_RING = { rIn: 94, rOut: 158, gap: 3.5 };
 
 const colors = {
-  "background-color": ["#f4f4f6", "#26262e"],
-  "foreground-color": ["#24242a", "#f2f2f7"],
-  "segment-color": ["#ffffff", "#31313c"],
-  "segment-hover-color": ["var(--fontra-red-color)", "var(--fontra-red-color)"],
-  "segment-hover-foreground-color": ["#ffffff", "#ffffff"],
-  "center-color": ["#e9e9ed", "#1b1b21"],
-  "border-color": ["#0000001f", "#ffffff1a"],
+  "background-color": ["var(--ui-popup-color)", "var(--ui-popup-color)"],
+  "foreground-color": ["var(--ui-foreground-color)", "var(--ui-foreground-color)"],
+  "segment-color": ["var(--ui-field-color)", "var(--ui-field-color)"],
+  "segment-hover-color": ["var(--accent-color)", "var(--accent-color)"],
+  "segment-hover-foreground-color": ["var(--accent-foreground-color)", "var(--accent-foreground-color)"],
+  "center-color": ["var(--ui-sunken-color)", "var(--ui-sunken-color)"],
+  "border-color": ["var(--ui-border-color)", "var(--ui-border-color)"],
 };
 
 function sectorPolygon(rOut, rIn, a0, a1) {

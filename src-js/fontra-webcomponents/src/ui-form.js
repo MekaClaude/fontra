@@ -66,9 +66,9 @@ export class Form extends SimpleElement {
     }
 
     input {
-      background-color: var(--text-input-background-color);
+      background-color: var(--ui-field-color);
       color: var(--text-input-foreground-color);
-      border-radius: 0.25em;
+      border-radius: var(--ui-radius-s);
       border: none;
       outline: none;
       padding: 0.1em 0.3em;

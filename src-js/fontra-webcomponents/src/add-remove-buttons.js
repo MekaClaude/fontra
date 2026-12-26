@@ -3,12 +3,12 @@ import { InlineSVG } from "./inline-svg.js";
 import { themeColorCSS } from "./theme-support.js";
 
 const colors = {
-  "button-color": ["#ddd", "#888"],
-  "button-disabled-color": ["#eee", "#555"],
-  "button-hover-color": ["#ccc", "#999"],
-  "button-active-color": ["#bbb", "#bbb"],
-  "text-color": ["#000", "#fff"],
-  "text-disabled-color": ["#aaa", "#888"],
+  "button-color": ["var(--ui-field-color)", "var(--ui-field-color)"],
+  "button-disabled-color": ["var(--ui-field-color)", "var(--ui-field-color)"],
+  "button-hover-color": ["var(--ui-pressed-color)", "var(--ui-pressed-color)"],
+  "button-active-color": ["var(--ui-strong-border-color)", "var(--ui-strong-border-color)"],
+  "text-color": ["var(--ui-foreground-color)", "var(--ui-foreground-color)"],
+  "text-disabled-color": ["var(--ui-strong-border-color)", "var(--ui-strong-border-color)"],
 };
 
 class AddRemoveButtons extends html.UnlitElement {
@@ -30,7 +30,7 @@ class AddRemoveButtons extends html.UnlitElement {
       height: 1.6rem;
       padding: 0;
       margin: 0;
-      border-radius: 1rem;
+      border-radius: var(--ui-radius-m);
       background-color: var(--button-color);
       fill: var(--text-color);
       border: none;

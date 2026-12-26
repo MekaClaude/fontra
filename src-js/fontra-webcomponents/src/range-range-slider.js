@@ -5,10 +5,10 @@ import { themeColorCSS } from "./theme-support.js";
 // Based on https://codepen.io/scottbram/pen/PoGpyKa
 
 const colors = {
-  "thumb-color": ["#333", "#ddd"],
-  "thumb-color-at-default": ["#A0A0A0", "#777"],
-  "track-color": ["#ccc", "#222"],
-  "range-track-color": ["#ccc", "#222"],
+  "thumb-color": ["var(--accent-color)", "var(--accent-color)"],
+  "thumb-color-at-default": ["var(--ui-muted-solid-color)", "var(--ui-muted-solid-color)"],
+  "track-color": ["var(--ui-pressed-color)", "var(--ui-pressed-color)"],
+  "range-track-color": ["var(--ui-pressed-color)", "var(--ui-pressed-color)"],
 };
 
 export class RangeRangeSlider extends html.UnlitElement {

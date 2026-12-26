@@ -67,7 +67,7 @@ export class SketchOverlay {
     badgeStyle.color = "var(--foreground-color, #000)";
     badgeStyle.backgroundColor =
       "color-mix(in srgb, var(--background-color, #fff) 80%, transparent)";
-    badgeStyle.border = "1px solid var(--border-color, #8888)";
+    badgeStyle.border = "1px solid var(--ui-border-color)";
     badgeStyle.borderRadius = "6px";
     badgeStyle.padding = "3px 10px";
     badgeStyle.pointerEvents = "none";
