@@ -12,7 +12,7 @@
 //
 // An entry can have a mini tutorial: see feature-tutorials.js.
 
-export const FEATURE_GUIDE_VERSION = "2026-12-25";
+export const FEATURE_GUIDE_VERSION = "2026-12-26";
 
 export const FEATURE_GUIDE = [
   // ------------------------------------------------------------------
@@ -217,6 +217,84 @@ export const FEATURE_GUIDE = [
   // ------------------------------------------------------------------
   // Editor UI
   // ------------------------------------------------------------------
+  {
+    id: "studio",
+    title: "Studio: Workspaces and Tabs",
+    category: "Editor UI",
+    status: "new",
+    since: "2026-12-26",
+    summary:
+      "Arrange the editor around your work: workspaces for each task, tabs at both sides, and panels as cards that you can move.",
+    howToUse: [
+      "Click Draw, Space, Learn or Focus in the bar at the top. Each workspace has its own tabs and tools.",
+      "Click a tab to see its cards. Click the arrow of a card to fold or unfold it.",
+      "Drag a card to another place or another tab. The … button of a card has more choices, such as Detach.",
+      "Click + beside the tabs for a new tab, or “Add a module” at the bottom of a tab for another card.",
+      "Click “Build your studio” to choose the tools, tabs and modules on one screen. Type a name and save it as your own workspace.",
+      "Press Tab to hide everything around the canvas, and Tab again to bring it back.",
+    ],
+    intention:
+      "Drawing, spacing and learning need different tools. Show what you need now, and keep the rest out of the way.",
+    usefulFor: [
+      "Giving the canvas more room on a small screen.",
+      "Keeping your spacing panels together in one tab.",
+      "Going back to a clean start: open “Workspace options” (…) and choose Reset.",
+    ],
+    where: [
+      "Top bar → Draw, Space, Learn, Focus",
+      "Top bar → Workspace options (…)",
+      "Top bar → Build your studio",
+    ],
+    related: ["font-map", "screenshots", "settings-panel"],
+  },
+  {
+    id: "font-map",
+    title: "Font Map",
+    category: "Editor UI",
+    status: "new",
+    since: "2026-12-26",
+    summary:
+      "See your letters as families that grow from a few key letters, with what is drawn and what comes next.",
+    howToUse: [
+      "Click Map in the top bar.",
+      "Choose Lowercase, Capitals or Figures.",
+      "Start with the two large letters, such as n and o. The lines show which letters grow from them.",
+      "Grey letters are not drawn yet. Click “Next: draw …” to open the letter that the map suggests.",
+      "Click any letter to open it on the canvas. Drag to move around, and scroll to zoom.",
+      "Press Escape, or click “Back to the canvas”, to close the map.",
+    ],
+    intention:
+      "Letters share parts. Draw the ones that decide the shapes first, and the others follow more easily.",
+    usefulFor: [
+      "Knowing which letter to draw next.",
+      "Seeing how far you are, such as “12 of 26 drawn”.",
+      "Finding the letters to check after you change the n.",
+    ],
+    where: ["Top bar → Map", "View menu → The font as one map"],
+    related: ["studio", "sketch-to-release", "related-glyphs"],
+  },
+  {
+    id: "screenshots",
+    title: "Screenshots",
+    category: "Editor UI",
+    status: "new",
+    since: "2026-12-26",
+    summary: "Take a picture of your letters, look at it, then save or copy it.",
+    howToUse: [
+      "Click the camera in the status bar, at the bottom right.",
+      "Choose what to show: Window (in the desktop app), Canvas, or Preview for only the text.",
+      "Click “Save…” to keep the picture as a file, or Copy to paste it somewhere else.",
+      "Click beside the picture, or press Escape, to close it.",
+    ],
+    intention: "Show your work, or keep a picture of today to compare with later.",
+    usefulFor: [
+      "Asking somebody for feedback.",
+      "Keeping a record of how a letter changed.",
+      "A clean picture of a word, without points and guides.",
+    ],
+    where: ["Status bar → camera", "View menu → Take a Screenshot"],
+    related: ["studio", "proof-sheet"],
+  },
   {
     id: "sidebar-rail",
     title: "Sidebar Rail: Scrolling and Grouping",
@@ -479,6 +557,33 @@ export const FEATURE_GUIDE = [
     ],
     where: ["Tools toolbar", "Shift+M"],
     related: ["transformation-panel", "brush-tool"],
+  },
+  {
+    id: "stroke-weight",
+    title: "Stroke Weight Tool",
+    category: "Editor UI",
+    status: "new",
+    since: "2026-12-25",
+    summary:
+      "Draw a single line, give it a weight, and keep editing the line until the letter looks right.",
+    howToUse: [
+      "Double-click a glyph to edit it, and draw an open line with the Pen Tool.",
+      "Pick the Stroke Weight tool in the toolbar, or press Shift+W.",
+      "Click the line to give it a weight, or drag away from it to make it thicker.",
+      "Use the up and down arrow keys for small steps. Hold Shift for steps of 10.",
+      "Choose the ends and corners in the Stroke Weight panel.",
+      "Move the points of the line as usual. The weight follows.",
+      "Press Enter to turn the line into a shape. Do this before you export the font.",
+    ],
+    intention:
+      "Think about the skeleton of a letter first, and about its thickness second.",
+    usefulFor: [
+      "Letters with one even thickness.",
+      "Trying several weights before you draw outlines.",
+      "Learning how a letter is built.",
+    ],
+    where: ["Tools toolbar", "Right sidebar → Stroke Weight"],
+    related: ["puppet-stroke", "brush-tool", "shape-builder"],
   },
   {
     id: "curve-trajectory",
@@ -923,6 +1028,56 @@ export const FEATURE_GUIDE = [
       "type-design-school",
       "fontra-tutorials",
     ],
+  },
+
+  {
+    id: "opentype-course",
+    title: "OpenType Features Course",
+    category: "Learning & help",
+    status: "new",
+    since: "2026-12-25",
+    summary:
+      "26 short lessons about ligatures, small capitals, alternates, fractions and kerning, with code that you can run and change.",
+    howToUse: [
+      "Open OpenType Features in the Learn tab.",
+      "On Course, click the first lesson. Change the code and watch the result.",
+      "Do the exercise and click “Check my code”. Ask for a hint when you are stuck.",
+      "Use Reference to look up a feature.",
+      "Use “My font” to see which features work in the open font.",
+    ],
+    intention:
+      "Features look like programming, but most are a few lines. Practise on a small font that comes with the course, so your own font is safe.",
+    usefulFor: [
+      "Writing your first ligature.",
+      "Finding out why a feature does nothing.",
+      "Understanding the code that “Generate from glyph names” writes.",
+    ],
+    where: ["Learn tab → OpenType Features", "Plugin: opentype-course"],
+    related: ["auto-features", "type-design-school", "variable-components-course"],
+  },
+  {
+    id: "variable-components-course",
+    title: "Variable Components Course",
+    category: "Learning & help",
+    status: "new",
+    since: "2026-12-25",
+    summary:
+      "13 short lessons and a workshop: draw one stroke that you can adjust, and build a whole word from it.",
+    howToUse: [
+      "Open the Variable Components panel.",
+      "On Course, click the first lesson. Move the sliders and watch the letter change.",
+      "Do the exercise and click Check.",
+      "On Workshop, choose a letter and set its strokes yourself.",
+      "Click “Put this letter in my font” to add it as new glyphs. Your own letters stay as they are.",
+    ],
+    intention:
+      "One adjustable stroke in many letters keeps them alike, and one change reaches them all.",
+    usefulFor: [
+      "Understanding variable components before you use them in your font.",
+      "Script letters that repeat the same stroke.",
+    ],
+    where: ["Panel → Variable Components", "Plugin: variable-components"],
+    related: ["variable-components", "component-from-selection", "opentype-course"],
   },
 
   // ------------------------------------------------------------------
