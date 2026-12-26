@@ -23,7 +23,7 @@ button:disabled { opacity: .5; cursor: default; }
 button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visible,
 select:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 1px; }
 button[aria-pressed="true"], button.primary { background: var(--accent-color); border-color: transparent;
-  color: var(--accent-foreground-color); }
+  color: var(--accent-foreground-color); font-weight: 600; }
 .lesson { display: flex; gap: .7em; width: 100%; text-align: left; padding: .5em .4em;
   border: 0; background: none; font-size: 1em; }
 .lesson:hover { background: var(--ui-hover-color); }

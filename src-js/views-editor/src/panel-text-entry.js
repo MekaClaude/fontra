@@ -748,7 +748,7 @@ export default class TextEntryPanel extends Panel {
 
       .proofing-chip {
         font: inherit;
-        font-family: menlo, consolas, monospace;
+        font-family: inherit;
         font-size: 0.82rem;
         line-height: 1.5;
         padding: 0.05em 0.5em;
@@ -801,7 +801,7 @@ export default class TextEntryPanel extends Panel {
 
       .feature-tag-button {
         color: var(--text-color);
-        font-family: menlo, consolas, monospace;
+        font-family: inherit;
         cursor: pointer;
         display: grid;
         grid-template-columns: auto auto;

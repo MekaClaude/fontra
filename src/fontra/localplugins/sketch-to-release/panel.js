@@ -52,7 +52,7 @@ button:hover { border-color: currentColor; }
 button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visible,
 select:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 1px; }
 button[aria-pressed="true"], button.primary { background: var(--accent-color); border-color: transparent;
-  color: var(--accent-foreground-color); }
+  color: var(--accent-foreground-color); font-weight: 600; }
 .stage { display: flex; gap: .7em; width: 100%; text-align: left; padding: .55em .4em;
   border: 0; border-radius: var(--ui-radius-m); background: none; font-size: 1em; }
 .stage:hover { background: var(--ui-hover-color); }
