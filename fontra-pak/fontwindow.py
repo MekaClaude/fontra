@@ -8,12 +8,22 @@ nor on the rest of Fontra Pak. Import it before creating the QApplication, as
 Qt WebEngine requires that.
 """
 
+import base64
 import json
 import os
 import pathlib
 import secrets
 
-from PyQt6.QtCore import QSettings, QStandardPaths, Qt, QTimer, QUrl, pyqtSignal
+from PyQt6.QtCore import (
+    QBuffer,
+    QIODevice,
+    QSettings,
+    QStandardPaths,
+    Qt,
+    QTimer,
+    QUrl,
+    pyqtSignal,
+)
 from PyQt6.QtGui import QColor, QGuiApplication, QKeySequence, QPalette, QShortcut
 from PyQt6.QtNetwork import QTcpSocket
 from PyQt6.QtQuickWidgets import QQuickWidget
@@ -82,6 +92,29 @@ FOCUS_SCRIPT = """
 """ % json.dumps(FOCUS_MESSAGE)
 
 
+# A web page can't take a picture of the window, but we can. The page calls
+# window.fontraPak.captureWindow(), and gets a data URL.
+CAPTURE_MESSAGE = f"fontra-pak-capture-{secrets.token_hex(8)}"
+CAPTURE_SCRIPT = """
+(() => {
+  let finish = null;
+  window.fontraPak = {
+    captureWindow() {
+      return new Promise((resolve, reject) => {
+        finish?.("");
+        finish = (url) => (url ? resolve(url) : reject(new Error("no picture")));
+        console.debug(%s);
+      });
+    },
+    windowCaptured(url) {
+      finish?.(url);
+      finish = null;
+    },
+  };
+})();
+""" % json.dumps(CAPTURE_MESSAGE)
+
+
 def setChromiumFlags() -> None:
     """Call this before creating the QApplication"""
     name = "QTWEBENGINE_CHROMIUM_FLAGS"
@@ -142,11 +175,12 @@ class FontWindowManager:
         self.profile.setHttpCacheType(QWebEngineProfile.HttpCacheType.MemoryHttpCache)
         self.profile.downloadRequested.connect(self.downloadRequested)
 
-        script = QWebEngineScript()
-        script.setSourceCode(FOCUS_SCRIPT)
-        script.setInjectionPoint(QWebEngineScript.InjectionPoint.DocumentCreation)
-        script.setWorldId(QWebEngineScript.ScriptWorldId.MainWorld)
-        self.profile.scripts().insert(script)
+        for sourceCode in [FOCUS_SCRIPT, CAPTURE_SCRIPT]:
+            script = QWebEngineScript()
+            script.setSourceCode(sourceCode)
+            script.setInjectionPoint(QWebEngineScript.InjectionPoint.DocumentCreation)
+            script.setWorldId(QWebEngineScript.ScriptWorldId.MainWorld)
+            self.profile.scripts().insert(script)
 
         webSettings = self.profile.settings()
         attributes = QWebEngineSettings.WebAttribute
@@ -311,6 +345,7 @@ class FontWindowManager:
 
 class Page(QWebEnginePage):
     focusRequested = pyqtSignal()
+    captureRequested = pyqtSignal()
 
     def __init__(self, manager: FontWindowManager, parent):
         super().__init__(manager.profile, parent)
@@ -323,6 +358,8 @@ class Page(QWebEnginePage):
     def javaScriptConsoleMessage(self, level, message, lineNumber, sourceID):
         if message == FOCUS_MESSAGE:
             self.focusRequested.emit()
+        elif message == CAPTURE_MESSAGE:
+            self.captureRequested.emit()
         else:
             super().javaScriptConsoleMessage(level, message, lineNumber, sourceID)
 
@@ -391,6 +428,7 @@ class PageView(QWebEngineView):
         page.setBackgroundColor(manager.backgroundColor)
         page.loadFinished.connect(self.pageLoaded)
         page.focusRequested.connect(lambda: manager.showView(self))
+        page.captureRequested.connect(self.captureWindow)
         page.windowCloseRequested.connect(self.unloadPage)
         page.fullScreenRequested.connect(
             lambda request: self.fullScreenToggled.emit(request.toggleOn())
@@ -408,6 +446,16 @@ class PageView(QWebEngineView):
                 "getComputedStyle(document.body).backgroundColor",
                 self.manager.rememberBackgroundColor,
             )
+
+    def captureWindow(self):
+        """Give the page a picture of the window it is in"""
+        buffer = QBuffer()
+        buffer.open(QIODevice.OpenModeFlag.WriteOnly)
+        url = ""
+        if self.isVisible() and self.window().grab().save(buffer, "PNG"):
+            data = base64.b64encode(buffer.data().data()).decode("ascii")
+            url = f"data:image/png;base64,{data}"
+        self.page().runJavaScript(f"window.fontraPak.windowCaptured({json.dumps(url)})")
 
     def showEvent(self, event):
         self.discardTimer.stop()
