@@ -6,6 +6,7 @@ import {
 import { block, script, scriptNames } from "./unicode-scripts-blocks.js";
 import {
   capitalizeFirstLetter,
+  escapeRegExp,
   getBaseGlyphName,
   getCodePointFromGlyphItem,
   getGlyphNameExtension,
@@ -100,7 +101,7 @@ export class GlyphOrganizer {
     });
 
     const regexSearchItems = [
-      ...searchStrings.map((s) => new RegExp(RegExp.escape(s))),
+      ...searchStrings.map((s) => new RegExp(escapeRegExp(s))),
       ...hexSearchItems,
     ];
 

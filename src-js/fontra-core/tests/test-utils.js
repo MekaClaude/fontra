@@ -10,6 +10,7 @@ import {
   disambiguateGlyphName,
   dumpURLFragment,
   enumerate,
+  escapeRegExp,
   fileNameExtension,
   getCharFromCodePoint,
   glyphMapToItemList,
@@ -816,5 +817,13 @@ describe("disambiguateGlyphName", () => {
 
   parametrize("compare test", testData, ({ name, reference, result }) => {
     expect(disambiguateGlyphName(name, reference)).to.equal(result);
+  });
+});
+
+describe("escapeRegExp", () => {
+  const testData = ["a", "A.sc", "*", "^", "$", "[a-b]", "(x)|{2}", "a\\b", "a/b", "+?"];
+  parametrize("escapeRegExp tests", testData, (string) => {
+    expect(new RegExp(`^${escapeRegExp(string)}$`).test(string)).to.equal(true);
+    expect(new RegExp(escapeRegExp(string)).test("Q")).to.equal(false);
   });
 });

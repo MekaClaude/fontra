@@ -527,6 +527,11 @@ export function memoize<Fn extends (...args: any[]) => any>(func: Fn): Fn {
   }) as Fn;
 }
 
+// RegExp.escape() is missing from the browser inside the desktop app.
+export function escapeRegExp(string: string): string {
+  return string.replace(/[\\^$.*+?()[\]{}|\/-]/g, "\\$&");
+}
+
 export function escapeHTMLCharacters(dangerousString: string) {
   const encodedSymbolMap: Record<string, string> = {
     // '"': '&quot;',
