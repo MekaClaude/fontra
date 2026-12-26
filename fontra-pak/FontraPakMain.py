@@ -499,12 +499,20 @@ class FontraMainWidget(QMainWindow):
             if window is not None:
                 window.close()
 
+    # The question whether to quit was dealt with before the pages were closed. The
+    # server may tell us only later that their fonts are closed: don't ask again.
+    pagesAreClosed = False
+
+    def closeAfterPages(self):
+        self.pagesAreClosed = True
+        self.close()
+
     def closeEvent(self, event):
         if fontWindowManager is not None and fontWindowManager.views:
             openInBrowser = self.openProjects - fontWindowManager.openProjects()
         else:
             openInBrowser = self.openProjects
-        if openInBrowser:
+        if openInBrowser and not self.pagesAreClosed:
             if self.isMinimized():
                 self.showMainWindow()
             response = showMessageDialog(
@@ -524,7 +532,7 @@ class FontraMainWidget(QMainWindow):
         if fontWindowManager is not None and fontWindowManager.views:
             # Let the pages finish first. Then we get here again.
             event.ignore()
-            fontWindowManager.closeAll(self.close)
+            fontWindowManager.closeAll(self.closeAfterPages)
             return
 
         QApplication.closeAllWindows()

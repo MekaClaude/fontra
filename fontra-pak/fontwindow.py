@@ -329,10 +329,13 @@ class FontWindowManager:
             )
         )
         parent = next((v for v in self.views if v.page() is download.page()), None)
+        suffix = pathlib.Path(download.suggestedFileName()).suffix
         path, _ = QFileDialog.getSaveFileName(
             parent,
             "Save File...",
             str(pathlib.Path(folder) / download.suggestedFileName()),
+            # With a filter, a name typed without extension gets one
+            f"*{suffix}" if suffix else "",
         )
         if not path:
             download.cancel()
