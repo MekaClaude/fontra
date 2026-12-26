@@ -121,6 +121,8 @@ def main(sourcePath, folder):
     folder = pathlib.Path(folder)
     files = [p for p in sorted(folder.iterdir()) if p.suffix in BINARY | SOURCES]
     # A designspace has a UFO per source next to it. Those are read through it.
+    # A variable font exported as UFO is a folder with both.
+    files += sorted(folder.glob("* UFO/*.designspace"))
     parts = tuple(p.stem + "_" for p in files if p.suffix == ".designspace")
     files = [p for p in files if not (p.suffix == ".ufo" and p.name.startswith(parts))]
     if not files:
@@ -140,7 +142,7 @@ def main(sourcePath, folder):
             print(f"UNREADABLE {path.name}: {type(error).__name__}: {error}")
             failed = True
             continue
-        print("DIFFERENT " if problems else "OK        ", path.name, detail)
+        print("DIFFERENT " if problems else "OK        ", path.relative_to(folder), detail)
         for problem in problems:
             print("            ", problem)
         failed = failed or bool(problems)

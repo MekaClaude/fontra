@@ -27,6 +27,8 @@ const size = (file) => {
 const refused = {};
 for (const format of formats) {
   const file = path.join(folder, `font.${format}`);
+  // A variable font becomes a folder of UFOs
+  const ufoFolder = path.join(folder, "font UFO");
   const answer = await app.editor.action(`action.export-as.${format}`, { wait: false });
   if (answer !== "ok") {
     console.log(format, "command", answer);
@@ -37,36 +39,57 @@ for (const format of formats) {
     console.log(format, "NO SAVE DIALOG");
     continue;
   }
-  // Finished when the size stays the same and no progress or message window is open
+  // Finished when the size stays the same and the progress window is gone, or when a
+  // message with an OK button is open: an error, or notes about what was exported
   const started = Date.now();
   let last = -1;
   let message = "";
-  while (Date.now() - started < 120000) {
+  while (Date.now() - started < 180000) {
     await sleep(1500);
-    const now = size(file);
+    const now = size(file) || size(ufoFolder);
     const windows = (await app.agent("state")).split("\n")[0].split(" ; ");
-    const texts = await app.agent("texts");
-    message = texts
-      .split(" ; ")
-      .filter((t) =>
-        /^(Text|Edit|Document):.*(error|not support|cannot|failed)/i.test(t)
-      )
-      .join(" / ");
-    if (message || (now && now === last && windows.length === 1)) break;
+    if (/(^|; |\n)(OK|Close)( ;|\n|$)/.test(await app.agent("names"))) {
+      const texts = (await app.agent("texts")).split(/ ; |\n/);
+      message = texts
+        .filter((t) => /^(Text|Edit|Document):./.test(t))
+        .map((t) => t.replace(/^\w+:/, ""))
+        .join(" ");
+      break;
+    }
+    if (now && now === last && windows.length === 1) break;
     last = now;
   }
   const seconds = Math.round((Date.now() - started) / 1000);
-  console.log(
-    format,
-    message
-      ? `REFUSED: ${message.slice(0, 500)}`
-      : `${size(file)} ${path.extname(file) && fs.existsSync(file) && fs.statSync(file).isDirectory() ? "files" : "bytes"}, ${seconds} s`
-  );
+  const written = fs.existsSync(ufoFolder) && format === "ufo" ? ufoFolder : file;
+  const exported = /was exported as/.test(message);
+  if (message && !exported) refused[path.basename(file)] = message;
+  const title =
+    message && !exported
+      ? "REFUSED"
+      : `${path.basename(written)}, size ${size(written)}, ${seconds} s`;
+  console.log(format, title, message.slice(0, 1200));
   if (message) {
-    refused[path.basename(file)] = message;
     await app.agent("button|^(OK|Close)$");
     await sleep(700);
   }
 }
+
+// Cancel one. Neither the file nor a work folder may stay behind.
+await app.editor.action("action.export-as.ttf", { wait: false });
+await app.agent(`savedialog|${path.join(folder, "cancelled.ttf")}`);
+let pressed = "";
+for (let i = 0; i < 30 && !pressed.startsWith("pressed"); i++) {
+  await sleep(100);
+  pressed = await app.agent("button|^(Cancel|Annuler)$");
+}
+await sleep(6000);
+const left = fs
+  .readdirSync(folder)
+  .filter((name) => /^cancelled|^\.fontra-export/.test(name));
+console.log(
+  "cancel:",
+  pressed,
+  left.length ? `LEFT BEHIND ${left}` : "nothing left behind"
+);
 fs.writeFileSync(path.join(folder, "refused.json"), JSON.stringify(refused));
 await app.finish();
