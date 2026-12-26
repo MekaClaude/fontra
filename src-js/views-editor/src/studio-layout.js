@@ -1,6 +1,7 @@
-// The studio layout: which panels sit where, which are open, and which extra
-// bars are shown. Everything in this module is plain data in, plain data out,
-// so it can be tested without a browser. The DOM side lives in studio.js.
+// The studio layout: the tabs at both sides of the window, the modules (panels)
+// that each tab holds, which of them are unfolded, and which tools and extra bars
+// are shown. Everything in this module is plain data in, plain data out, so it can
+// be tested without a browser. The DOM side lives in studio.js.
 //
 // A layout never drops a panel identifier it does not recognize: plug-in
 // panels are registered late, and a disabled plug-in should come back to the
@@ -10,104 +11,144 @@ export const STUDIO_STORAGE_KEY = "fontra-studio-layout";
 
 // Raise this when the built-in workspaces change in a way everyone should see.
 // The workspaces that people saved are kept.
-export const STATE_VERSION = 4;
+export const STATE_VERSION = 5;
 
 const MIN_FLOATING_WIDTH = 220;
 const MIN_FLOATING_HEIGHT = 80;
 
 export const SIDES = ["left", "right"];
 
-// The bar with the tools: next to the workspaces, above the hint line, or in a
+export const otherSide = (side) => (side === "left" ? "right" : "left");
+
+// The bar with the tools: next to the workspaces, above the status bar, or in a
 // column of its own at the left side
 export const TOOLS_PLACES = ["top", "bottom", "left"];
 
+// The status bar, with the options of the tool and the key hints, is at the bottom
+// of the window for as long as this panel is not in a tab.
+export const STATUS_PANEL = "tool-hints";
+
+// There is always a way back to selecting things
+export const REQUIRED_TOOL = "pointer-tool";
+
+// The tab that a panel belongs to when a layout does not say anything about it
+const HOME_TABS = {
+  "glyph-search": "glyphs",
+  "glyph-categories": "glyphs",
+  "designspace-navigation": "glyphs",
+  "preview": "glyphs",
+  "settings": "glyphs",
+  "type-design-course": "learn",
+  "sketch-to-release": "learn",
+  "opentype-course": "learn",
+  "fontra-tutorials": "learn",
+  "pro-advice": "learn",
+  "glyph-note": "notes",
+  "reference-font": "notes",
+  "sketch-layer-plugin": "notes",
+  "selection-info": "draw",
+  "selection-transformation": "draw",
+  "brush-settings": "draw",
+  "stroke-weight": "draw",
+  "variable-components": "draw",
+  "commonform-panel-plugin": "draw",
+  "control-grid-plugin": "draw",
+  "text-entry": "space",
+  "kerning-manager": "space",
+  "cadence-spacer-panel-plugin": "space",
+  "characters-glyphs": "space",
+  "shape-coach": "check",
+  "speedpunk-panel": "check",
+  "curve-trajectory-panel": "check",
+  "triangle-guardian-panel": "check",
+  "triangle-guardian-panel-plugin": "check",
+  "related-glyphs": "check",
+};
+
+const makeTabs = (tabs) =>
+  Object.entries(tabs).map(([id, panels]) => ({ id, name: null, panels }));
+
 export const BUILTIN_WORKSPACES = {
   draw: {
-    left: ["glyph-categories", "glyph-search", "text-entry"],
-    right: [
-      "preview",
-      "selection-info",
-      "selection-transformation",
-      "designspace-navigation",
-      "brush-settings",
-      "speedpunk-panel",
-      "related-glyphs",
-      "reference-font",
-      "glyph-note",
-      "kerning-manager",
-      "pro-advice",
-      "characters-glyphs",
-      "settings",
-    ],
-    hidden: [],
+    left: makeTabs({
+      glyphs: ["glyph-search", "designspace-navigation", "preview", "glyph-categories"],
+      learn: ["type-design-course", "sketch-to-release", "pro-advice"],
+      notes: ["glyph-note", "reference-font"],
+    }),
+    right: makeTabs({
+      draw: [
+        "selection-info",
+        "selection-transformation",
+        "brush-settings",
+        "stroke-weight",
+      ],
+      space: ["text-entry", "cadence-spacer-panel-plugin", "kerning-manager"],
+      check: ["shape-coach", "speedpunk-panel"],
+    }),
     open: [
-      "preview",
-      "glyph-categories",
       "glyph-search",
+      "preview",
+      "type-design-course",
+      "glyph-note",
       "selection-info",
       "selection-transformation",
+      "text-entry",
+      "cadence-spacer-panel-plugin",
+      "shape-coach",
     ],
-    infoBox: true,
   },
   space: {
-    left: ["text-entry", "glyph-categories", "glyph-search"],
-    right: [
-      "preview",
-      "selection-info",
-      "kerning-manager",
-      "cadence-spacer-panel-plugin",
-      "characters-glyphs",
-      "designspace-navigation",
-      "reference-font",
-      "settings",
-    ],
-    hidden: ["brush-settings", "speedpunk-panel", "selection-transformation"],
+    left: makeTabs({
+      glyphs: ["text-entry", "glyph-search", "designspace-navigation"],
+      learn: ["type-design-course", "sketch-to-release", "pro-advice"],
+    }),
+    right: makeTabs({
+      space: [
+        "preview",
+        "selection-info",
+        "kerning-manager",
+        "cadence-spacer-panel-plugin",
+        "characters-glyphs",
+      ],
+      check: ["shape-coach", "speedpunk-panel"],
+    }),
     open: [
-      "preview",
       "text-entry",
       "glyph-search",
+      "type-design-course",
+      "preview",
       "selection-info",
       "kerning-manager",
+      "shape-coach",
     ],
-    infoBox: true,
   },
   learn: {
-    left: [
+    left: makeTabs({
+      learn: [
+        "type-design-course",
+        "sketch-to-release",
+        "opentype-course",
+        "fontra-tutorials",
+      ],
+      glyphs: ["glyph-search", "designspace-navigation", "glyph-categories"],
+    }),
+    right: makeTabs({
+      check: ["preview", "pro-advice", "shape-coach"],
+      draw: ["selection-info", "selection-transformation"],
+    }),
+    open: [
       "type-design-course",
-      "fontra-tutorials",
       "glyph-search",
-      "glyph-categories",
-    ],
-    right: [
       "preview",
       "pro-advice",
       "selection-info",
       "selection-transformation",
-      "designspace-navigation",
-      "text-entry",
-      "settings",
     ],
-    hidden: [
-      "kerning-manager",
-      "characters-glyphs",
-      "speedpunk-panel",
-      "related-glyphs",
-    ],
-    open: [
-      "preview",
-      "type-design-course",
-      "glyph-search",
-      "pro-advice",
-      "selection-info",
-    ],
-    infoBox: true,
   },
   focus: {
     left: [],
-    right: ["selection-info", "selection-transformation"],
-    hidden: [],
+    right: makeTabs({ draw: ["selection-info", "selection-transformation"] }),
     open: ["selection-info", "selection-transformation"],
-    infoBox: true,
     hideOthers: true,
   },
 };
@@ -122,18 +163,45 @@ const identifierList = (value) =>
 // a valid layout. A panel that is listed twice keeps its first place.
 export function normalizeLayout(value) {
   const source = isObject(value) ? value : {};
-  const seen = new Set();
+  // In older layouts, panels that were turned off kept their place
+  const seenPanels = new Set(identifierList(source.off));
+  const seenTabs = new Set();
   const unique = (items) =>
-    identifierList(items).filter((item) => !seen.has(item) && seen.add(item));
+    identifierList(items).filter(
+      (item) => !seenPanels.has(item) && seenPanels.add(item)
+    );
+
+  const [left, right] = SIDES.map((side) =>
+    getSourceTabs(source[side], side)
+      .filter(({ id }) => !seenTabs.has(id) && seenTabs.add(id))
+      .map(({ id, name, panels }) => ({
+        id,
+        name: typeof name === "string" && name.trim() ? name.trim() : null,
+        panels: unique(panels),
+      }))
+  );
 
   return {
-    left: unique(source.left),
-    right: unique(source.right),
-    hidden: unique(source.hidden),
-    off: [...new Set(identifierList(source.off))],
+    left,
+    right,
+    active: Object.fromEntries(
+      SIDES.map((side) => {
+        const tabs = { left, right }[side];
+        const active = isObject(source.active) ? source.active[side] : null;
+        return [
+          side,
+          tabs.some(({ id }) => id === active) ? active : (tabs[0]?.id ?? null),
+        ];
+      })
+    ),
+    closed: SIDES.filter((side) => identifierList(source.closed).includes(side)),
+    hidden: [...identifierList(source.off), ...unique(source.hidden)],
     open: [...new Set(identifierList(source.open))],
     floating: normalizeFloating(source.floating),
-    toolsPlace: TOOLS_PLACES.includes(source.toolsPlace) ? source.toolsPlace : "top",
+    toolsPlace: TOOLS_PLACES.includes(source.toolsPlace) ? source.toolsPlace : "left",
+    hiddenTools: [...new Set(identifierList(source.hiddenTools))].filter(
+      (identifier) => identifier !== REQUIRED_TOOL
+    ),
     toolOptions: source.toolOptions !== false,
     hints: source.hints !== false,
     infoBox: source.infoBox !== false,
@@ -141,8 +209,19 @@ export function normalizeLayout(value) {
   };
 }
 
-// Panels that float over the canvas keep their place in `left` or `right`: that
-// is where their tab is, and where they go when they are docked again.
+// A side used to be a plain list of panels. They become one tab.
+function getSourceTabs(value, side) {
+  const panels = identifierList(value);
+  if (panels.length) {
+    return [{ id: `panels:${side}`, name: null, panels }];
+  }
+  return Array.isArray(value)
+    ? value.filter((tab) => isObject(tab) && typeof tab.id === "string" && tab.id)
+    : [];
+}
+
+// Panels that float over the canvas keep their place in their tab: that is where
+// they go when they are docked again.
 // `floating` maps their identifiers to { x, y, width, height }, in pixels from
 // the top left of the window. A height of null means: as tall as needed.
 function normalizeFloating(value) {
@@ -181,6 +260,7 @@ const COMFORTABLE_WIDTHS = {
   "related-glyphs": 340,
   "settings": 340,
   "sketch-to-release": 480,
+  "tool-hints": 340,
   "type-design-course": 420,
   "variable-components": 480,
 };
@@ -277,98 +357,242 @@ export function snapRect(rect, others, { distance = 8, gap = 8 } = {}) {
   };
 }
 
-export function findPanel(layout, identifier) {
+// The tab that holds a panel, as { side, tab }, or null
+export function findTabOfPanel(layout, identifier) {
+  for (const side of SIDES) {
+    const tab = layout[side].find(({ panels }) => panels.includes(identifier));
+    if (tab) {
+      return { side, tab };
+    }
+  }
+  return null;
+}
+
+export function findTab(layout, tabId) {
+  for (const side of SIDES) {
+    const tab = layout[side].find(({ id }) => id === tabId);
+    if (tab) {
+      return { side, tab };
+    }
+  }
+  return null;
+}
+
+export const getActiveTab = (layout, side) =>
+  layout[side].find(({ id }) => id === layout.active[side]) ?? layout[side][0] ?? null;
+
+export const isPanelShown = (layout, identifier) =>
+  !!findTabOfPanel(layout, identifier);
+
+// Whether a side takes room in the window
+export const isSideVisible = (layout, side) =>
+  layout[side].length > 0 && !layout.closed.includes(side);
+
+// Whether the header of a panel can be seen
+export function isPanelInView(layout, identifier) {
+  const place = findTabOfPanel(layout, identifier);
   return (
-    ["left", "right", "hidden"].find((place) => layout[place].includes(identifier)) ??
-    null
+    !!place &&
+    (isFloating(layout, identifier) ||
+      (isSideVisible(layout, place.side) &&
+        getActiveTab(layout, place.side) === place.tab))
   );
 }
+
+const mapTabs = (layout, func) => ({
+  ...layout,
+  left: layout.left.map(func),
+  right: layout.right.map(func),
+});
 
 function withoutPanel(layout, identifier) {
   const without = (items) => items.filter((item) => item !== identifier);
   return {
-    ...layout,
-    left: without(layout.left),
-    right: without(layout.right),
+    ...mapTabs(layout, (tab) =>
+      tab.panels.includes(identifier) ? { ...tab, panels: without(tab.panels) } : tab
+    ),
     hidden: without(layout.hidden),
-    off: without(layout.off),
   };
 }
 
-// A panel is not shown when it is in none of the stacks (`hidden`), or when it
-// was turned off (`off`). In the latter case it keeps its place.
-export const isPanelShown = (layout, identifier) =>
-  SIDES.includes(findPanel(layout, identifier)) && !layout.off.includes(identifier);
-
-export function showPanel(layout, identifier, defaultSide = "right") {
-  return SIDES.includes(findPanel(layout, identifier))
-    ? { ...layout, off: layout.off.filter((item) => item !== identifier) }
-    : movePanel(layout, identifier, defaultSide);
-}
-
-// Move a panel without turning it on when it is off
-export function arrangePanel(layout, identifier, side, beforeIdentifier) {
-  const result = movePanel(layout, identifier, side, beforeIdentifier);
-  return isPanelShown(layout, identifier) ? result : hidePanel(result, identifier);
-}
-
-// All panels in the order in which they are listed to arrange them.
-// `defaultSides` maps the panels that exist to the side they belong to when they
-// have no place yet.
-export function getPanelListRows(layout, defaultSides) {
-  return SIDES.flatMap((side) =>
-    [
-      ...layout[side],
-      ...layout.hidden.filter((item) => defaultSides.get(item) === side),
-    ]
-      .filter((identifier) => defaultSides.has(identifier))
-      .map((identifier) => ({
-        identifier,
-        side,
-        isShown: isPanelShown(layout, identifier),
-      }))
-  );
-}
-
-// Place a panel on a side, before the panel `beforeIdentifier`, or last.
-export function movePanel(layout, identifier, side, beforeIdentifier = null) {
-  if (!SIDES.includes(side)) {
-    throw new Error(`Not a studio side: ${side}`);
+// Place a panel in a tab, before the panel `beforeIdentifier`, or last.
+export function movePanel(layout, identifier, tabId, beforeIdentifier = null) {
+  if (!findTab(layout, tabId)) {
+    throw new Error(`Not a studio tab: ${tabId}`);
   }
   if (identifier === beforeIdentifier) {
     return layout;
   }
-  const result = withoutPanel(layout, identifier);
-  const items = [...result[side]];
-  const index = items.indexOf(beforeIdentifier);
-  items.splice(index < 0 ? items.length : index, 0, identifier);
-  return { ...result, [side]: items };
+  return mapTabs(withoutPanel(layout, identifier), (tab) => {
+    if (tab.id !== tabId) {
+      return tab;
+    }
+    const panels = [...tab.panels];
+    const index = panels.indexOf(beforeIdentifier);
+    panels.splice(index < 0 ? panels.length : index, 0, identifier);
+    return { ...tab, panels };
+  });
 }
 
 // Move a panel one step up or down among `visibleIdentifiers`: the panels of
-// that side that are really on screen, in order.
+// its tab that are really on screen, in order.
 export function stepPanel(layout, identifier, delta, visibleIdentifiers) {
-  const side = findPanel(layout, identifier);
+  const place = findTabOfPanel(layout, identifier);
   const index = visibleIdentifiers.indexOf(identifier);
   const newIndex = index + delta;
-  if (
-    !SIDES.includes(side) ||
-    index < 0 ||
-    newIndex < 0 ||
-    newIndex >= visibleIdentifiers.length
-  ) {
+  if (!place || index < 0 || newIndex < 0 || newIndex >= visibleIdentifiers.length) {
     return layout;
   }
   const beforeIdentifier = visibleIdentifiers[delta < 0 ? newIndex : newIndex + 1];
-  return movePanel(layout, identifier, side, beforeIdentifier ?? null);
+  return movePanel(layout, identifier, place.tab.id, beforeIdentifier ?? null);
 }
 
 export function hidePanel(layout, identifier) {
-  if (SIDES.includes(findPanel(layout, identifier))) {
-    return { ...layout, off: [...new Set([...layout.off, identifier])] };
-  }
   const result = withoutPanel(layout, identifier);
-  return { ...result, hidden: [...result.hidden, identifier] };
+  return {
+    ...dockPanel(result, identifier),
+    hidden: [...result.hidden, identifier],
+  };
+}
+
+// Give a panel a place if it has none: in the tab it belongs to, or else in the
+// tab that is in view at its side.
+export function showPanel(layout, identifier, defaultSide = "right") {
+  if (findTabOfPanel(layout, identifier)) {
+    return layout;
+  }
+  const homeTab = HOME_TABS[identifier];
+  const tabId =
+    findTab(layout, homeTab)?.tab.id ??
+    getActiveTab(layout, defaultSide)?.id ??
+    getActiveTab(layout, otherSide(defaultSide))?.id;
+  if (tabId) {
+    return movePanel(layout, identifier, tabId);
+  }
+  const { layout: result, tabId: newTabId } = addTab(
+    layout,
+    defaultSide,
+    null,
+    homeTab
+  );
+  return movePanel(result, identifier, newTabId);
+}
+
+// Do what it takes to have a panel in view, and unfolded
+export function revealPanel(layout, identifier, defaultSide) {
+  let result = setPanelOpen(
+    showPanel(layout, identifier, defaultSide),
+    identifier,
+    true
+  );
+  if (!isFloating(result, identifier)) {
+    result = setActiveTab(result, findTabOfPanel(result, identifier).tab.id);
+  }
+  return result;
+}
+
+// Tabs
+
+// The new tab is in view. Returns { layout, tabId }.
+export function addTab(layout, side, name = null, preferredId = null) {
+  let tabId = preferredId;
+  for (let number = 1; !tabId || findTab(layout, tabId); number++) {
+    tabId = `tab:${number}`;
+  }
+  const result = {
+    ...layout,
+    [side]: [...layout[side], { id: tabId, name, panels: [] }],
+  };
+  return { layout: setActiveTab(result, tabId), tabId };
+}
+
+export const renameTab = (layout, tabId, name) =>
+  mapTabs(layout, (tab) =>
+    tab.id === tabId ? { ...tab, name: name?.trim() || null } : tab
+  );
+
+// The panels of the tab are not shown anymore
+export function removeTab(layout, tabId) {
+  const place = findTab(layout, tabId);
+  if (!place) {
+    return layout;
+  }
+  let result = layout;
+  for (const identifier of place.tab.panels) {
+    result = hidePanel(result, identifier);
+  }
+  return takeTabOut(result, tabId);
+}
+
+function takeTabOut(layout, tabId) {
+  const { side } = findTab(layout, tabId);
+  const index = layout[side].findIndex(({ id }) => id === tabId);
+  const tabs = layout[side].filter(({ id }) => id !== tabId);
+  const active =
+    layout.active[side] === tabId
+      ? ((tabs[index] ?? tabs[index - 1])?.id ?? null)
+      : layout.active[side];
+  return { ...layout, [side]: tabs, active: { ...layout.active, [side]: active } };
+}
+
+// Place a tab at a side, before the tab `beforeTabId`, or last. It is in view then.
+export function moveTab(layout, tabId, side, beforeTabId = null) {
+  const place = findTab(layout, tabId);
+  if (!place || tabId === beforeTabId) {
+    return layout;
+  }
+  const result = takeTabOut(layout, tabId);
+  const tabs = [...result[side]];
+  const index = tabs.findIndex(({ id }) => id === beforeTabId);
+  tabs.splice(index < 0 ? tabs.length : index, 0, place.tab);
+  return setActiveTab({ ...result, [side]: tabs }, tabId);
+}
+
+// Have everything at one side, and nothing at the other
+export function moveAllTabs(layout, side) {
+  const other = otherSide(side);
+  return setSideOpen(
+    {
+      ...layout,
+      [side]: [...layout[side], ...layout[other]],
+      [other]: [],
+      active: {
+        [side]: layout.active[side] ?? layout.active[other],
+        [other]: null,
+      },
+    },
+    side,
+    true
+  );
+}
+
+export function setActiveTab(layout, tabId) {
+  const place = findTab(layout, tabId);
+  return place
+    ? setSideOpen(
+        { ...layout, active: { ...layout.active, [place.side]: tabId } },
+        place.side,
+        true
+      )
+    : layout;
+}
+
+export function setSideOpen(layout, side, open) {
+  const closed = layout.closed.filter((item) => item !== side);
+  return { ...layout, closed: open ? closed : [...closed, side] };
+}
+
+// Tools
+
+export function setToolShown(layout, identifier, shown) {
+  const hiddenTools = layout.hiddenTools.filter((item) => item !== identifier);
+  return {
+    ...layout,
+    hiddenTools:
+      shown || identifier === REQUIRED_TOOL
+        ? hiddenTools
+        : [...hiddenTools, identifier],
+  };
 }
 
 export function setPanelOpen(layout, identifier, open) {
@@ -378,12 +602,12 @@ export function setPanelOpen(layout, identifier, open) {
 
 // Make sure a newly registered panel has a place. Known panels keep theirs.
 export function adoptPanel(layout, identifier, defaultSide = "right") {
-  if (findPanel(layout, identifier)) {
+  if (findTabOfPanel(layout, identifier) || layout.hidden.includes(identifier)) {
     return layout;
   }
-  return layout.hideOthers
+  return layout.hideOthers || identifier === STATUS_PANEL
     ? hidePanel(layout, identifier)
-    : movePanel(layout, identifier, defaultSide);
+    : showPanel(layout, identifier, defaultSide);
 }
 
 export function defaultStudioState() {
@@ -412,7 +636,16 @@ export function parseStudioState(string) {
     custom[name] = normalizeLayout(layout);
   }
   if (value.version !== STATE_VERSION) {
-    return { ...defaultStudioState(), custom };
+    const state = defaultStudioState();
+    const { toolsPlace, toolOptions, hints, infoBox } = normalizeLayout(value.current);
+    if (toolsPlace === "bottom") {
+      state.current.toolsPlace = toolsPlace;
+    }
+    return {
+      ...state,
+      current: { ...state.current, toolOptions, hints, infoBox },
+      custom,
+    };
   }
   return {
     ...defaultStudioState(),

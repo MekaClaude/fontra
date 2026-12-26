@@ -3,7 +3,7 @@ import { translate } from "@fontra/core/localization.js";
 import { clamp, hyphenatedToLabel } from "@fontra/core/utils.ts";
 import { isStudioEnabled } from "./studio.js";
 
-export const MIN_SIDEBAR_WIDTH = 240;
+export const MIN_SIDEBAR_WIDTH = 252;
 export const MAX_SIDEBAR_WIDTH = 720;
 
 export class Sidebar {

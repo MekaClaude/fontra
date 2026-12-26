@@ -32,7 +32,7 @@ const GLOBAL_HINTS = [
   ["action.view.toggle-user-interface", "global.hide-interface"],
 ];
 
-// The line at the bottom of the window that tells what the current tool does,
+// The line in the status bar that tells what the current tool does,
 // and what the keys change about it. Keys light up while they are held down.
 export class StudioHintLine {
   constructor(editorController) {
@@ -40,8 +40,12 @@ export class StudioHintLine {
     this.toolName = html.span({ class: "studio-hint-tool" });
     this.hints = html.div({ class: "studio-hints" });
     this.globalHints = html.div({ class: "studio-hints" });
-    this.element = document.querySelector("#studio-hint-line");
-    this.element.append(this.toolName, this.hints, this.globalHints);
+    // This is in the bar at the bottom of the window, or in a card
+    this.element = html.div({ class: "studio-status" }, [
+      this.toolName,
+      this.hints,
+      this.globalHints,
+    ]);
 
     this.requestUpdate = addToolStateListener(editorController, () => this.update());
     for (const eventName of ["keydown", "keyup", "pointerdown"]) {
@@ -65,7 +69,9 @@ export class StudioHintLine {
   }
 
   set visible(onOff) {
-    this.element.hidden = !onOff;
+    for (const element of [this.toolName, this.hints, this.globalHints]) {
+      element.hidden = !onOff;
+    }
     this.requestUpdate();
   }
 
@@ -76,7 +82,7 @@ export class StudioHintLine {
     const tool = studio?.fontMap?.isOpen
       ? studio.fontMap
       : tools[selectedToolIdentifier];
-    if (this.element.hidden || !tool) {
+    if (this.hints.hidden || !tool) {
       return;
     }
     let hints = [];

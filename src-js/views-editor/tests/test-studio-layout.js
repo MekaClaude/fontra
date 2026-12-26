@@ -3,25 +3,53 @@ import { categorizeGlyph } from "../src/glyph-categories.js";
 import { expect } from "chai";
 
 const layout = studio.normalizeLayout({
-  left: ["a", "b", "c"],
-  right: ["d"],
+  left: [
+    { id: "one", panels: ["a", "b", "c"] },
+    { id: "two", name: "Second", panels: [] },
+  ],
+  right: [{ id: "three", panels: ["d"] }],
   hidden: ["e"],
   open: ["a", "d"],
 });
 
+const panelsOf = (layout, tabId) => studio.findTab(layout, tabId).tab.panels;
+const tabsOf = (layout, side) => layout[side].map(({ id }) => id);
+
 describe("studio-layout tests", () => {
   it("normalizes unusable data", () => {
-    for (const value of [null, 12, "x", [], { left: "nope", right: [1, null] }]) {
+    for (const value of [null, 12, "x", [], { left: "nope", right: [1, null, {}] }]) {
       const result = studio.normalizeLayout(value);
       expect(result.left).to.deep.equal([]);
       expect(result.right).to.deep.equal([]);
-      expect(result.toolsPlace).to.equal("top");
+      expect(result.active).to.deep.equal({ left: null, right: null });
+      expect(result.toolsPlace).to.equal("left");
       expect(result.floating).to.deep.equal({});
     }
-    expect(studio.normalizeLayout({ left: ["a", "a"], right: ["a"] })).to.deep.include({
-      left: ["a"],
-      right: [],
+    const { left, right } = studio.normalizeLayout({
+      left: [{ id: "x", panels: ["a", "a"] }],
+      right: [
+        { id: "x", panels: ["b"] },
+        { id: "y", panels: ["a"] },
+      ],
     });
+    expect(left).to.deep.equal([{ id: "x", name: null, panels: ["a"] }]);
+    expect(right).to.deep.equal([{ id: "y", name: null, panels: [] }]);
+  });
+
+  it("makes one tab of a side that was saved before there were tabs", () => {
+    const result = studio.normalizeLayout({
+      left: ["a", "b"],
+      right: ["c"],
+      off: ["b"],
+      hidden: ["d"],
+      open: ["a"],
+      toolsPlace: "top",
+    });
+    expect(result.left.map(({ panels }) => panels)).to.deep.equal([["a"]]);
+    expect(result.right.map(({ panels }) => panels)).to.deep.equal([["c"]]);
+    expect(result.hidden).to.deep.equal(["b", "d"]);
+    expect(result.toolsPlace).to.equal("top");
+    expect(studio.normalizeLayout(result)).to.deep.equal(result);
   });
 
   it("starts with the draw workspace when the stored state is unreadable", () => {
@@ -33,68 +61,114 @@ describe("studio-layout tests", () => {
   });
 
   it("round-trips the state through JSON", () => {
-    const state = studio.saveWorkspace(studio.defaultStudioState(), "Mine");
+    const state = studio.saveWorkspace(
+      { ...studio.defaultStudioState(), current: layout },
+      "Mine"
+    );
     expect(studio.parseStudioState(JSON.stringify(state))).to.deep.equal(state);
   });
 
   it("shows new built-in workspaces once, and keeps the saved ones", () => {
     const state = studio.saveWorkspace(studio.defaultStudioState(), "Mine");
-    const { version, ...oldState } = { ...state, current: layout };
+    const { version, ...oldState } = {
+      ...state,
+      current: { ...layout, toolsPlace: "bottom", hints: false },
+    };
     const result = studio.parseStudioState(JSON.stringify(oldState));
-    expect(result.current).to.deep.equal(studio.defaultStudioState().current);
+    expect(result.current).to.deep.equal({
+      ...studio.defaultStudioState().current,
+      toolsPlace: "bottom",
+      hints: false,
+    });
     expect(result.custom).to.deep.equal(state.custom);
   });
 
-  it("lists every panel of a built-in workspace once", () => {
+  it("lists every panel and tab of a built-in workspace once", () => {
     for (const workspace of Object.values(studio.BUILTIN_WORKSPACES)) {
-      const all = [...workspace.left, ...workspace.right, ...workspace.hidden];
-      expect(new Set(all).size).to.equal(all.length);
-      expect(all).to.include.members(workspace.open);
+      const tabs = [...workspace.left, ...workspace.right];
+      const panels = tabs.flatMap((tab) => tab.panels);
+      expect(new Set(tabs.map(({ id }) => id)).size).to.equal(tabs.length);
+      expect(new Set(panels).size).to.equal(panels.length);
+      expect(panels).to.include.members(workspace.open);
     }
   });
 
   it("moves panels", () => {
-    expect(studio.movePanel(layout, "a", "right", "d").right).to.deep.equal(["a", "d"]);
-    expect(studio.movePanel(layout, "a", "right").right).to.deep.equal(["d", "a"]);
-    expect(studio.movePanel(layout, "c", "left", "a").left).to.deep.equal([
+    const move = studio.movePanel;
+    expect(panelsOf(move(layout, "a", "three", "d"), "three")).to.deep.equal([
+      "a",
+      "d",
+    ]);
+    expect(panelsOf(move(layout, "a", "two"), "two")).to.deep.equal(["a"]);
+    expect(panelsOf(move(layout, "c", "one", "a"), "one")).to.deep.equal([
       "c",
       "a",
       "b",
     ]);
-    expect(studio.movePanel(layout, "e", "left").hidden).to.deep.equal([]);
-    expect(studio.movePanel(layout, "a", "left", "a")).to.equal(layout);
-    expect(() => studio.movePanel(layout, "a", "top")).to.throw();
-    expect(layout.left).to.deep.equal(["a", "b", "c"]); // untouched
+    expect(move(layout, "e", "one").hidden).to.deep.equal([]);
+    expect(move(layout, "a", "one", "a")).to.equal(layout);
+    expect(() => move(layout, "a", "nowhere")).to.throw();
+    expect(panelsOf(layout, "one")).to.deep.equal(["a", "b", "c"]); // untouched
   });
 
   it("steps over panels that are not on screen", () => {
     // "b" belongs to a plug-in that is not loaded
-    expect(studio.stepPanel(layout, "c", -1, ["a", "c"]).left).to.deep.equal([
+    const visible = ["a", "c"];
+    expect(panelsOf(studio.stepPanel(layout, "c", -1, visible), "one")).to.deep.equal([
       "c",
       "a",
       "b",
     ]);
-    expect(studio.stepPanel(layout, "a", 1, ["a", "c"]).left).to.deep.equal([
+    expect(panelsOf(studio.stepPanel(layout, "a", 1, visible), "one")).to.deep.equal([
       "b",
       "c",
       "a",
     ]);
-    expect(studio.stepPanel(layout, "a", -1, ["a", "c"])).to.equal(layout);
-    expect(studio.stepPanel(layout, "c", 1, ["a", "c"])).to.equal(layout);
+    expect(studio.stepPanel(layout, "a", -1, visible)).to.equal(layout);
+    expect(studio.stepPanel(layout, "c", 1, visible)).to.equal(layout);
   });
 
   it("gives new panels a place, and hides them in a workspace that asks so", () => {
-    expect(studio.adoptPanel(layout, "new", "left").left.at(-1)).to.equal("new");
+    expect(panelsOf(studio.adoptPanel(layout, "new", "left"), "one").at(-1)).to.equal(
+      "new"
+    );
     expect(studio.adoptPanel(layout, "e", "left")).to.equal(layout);
     const focus = studio.normalizeLayout(studio.BUILTIN_WORKSPACES.focus);
     expect(studio.adoptPanel(focus, "new").hidden).to.deep.equal(["new"]);
+    // Panels that belong to a tab go there, whatever is in view
+    const draw = studio.normalizeLayout(studio.BUILTIN_WORKSPACES.draw);
+    const adopted = studio.adoptPanel(draw, "characters-glyphs", "right");
+    expect(panelsOf(adopted, "space")).to.include("characters-glyphs");
+    expect(adopted.active).to.deep.equal(draw.active);
+  });
+
+  it("keeps the status bar at the bottom until it is put in a tab", () => {
+    const adopted = studio.adoptPanel(layout, studio.STATUS_PANEL);
+    expect(studio.isPanelShown(adopted, studio.STATUS_PANEL)).to.equal(false);
+    const shown = studio.revealPanel(adopted, studio.STATUS_PANEL, "right");
+    expect(studio.isPanelInView(shown, studio.STATUS_PANEL)).to.equal(true);
+  });
+
+  it("takes panels out, and puts them back in the tab they belong to", () => {
+    const floating = studio.floatPanel(layout, "b", { x: 0, y: 0, width: 300 });
+    const hidden = studio.hidePanel(floating, "b");
+    expect(studio.isPanelShown(hidden, "b")).to.equal(false);
+    expect(hidden.hidden).to.deep.equal(["e", "b"]);
+    expect(hidden.floating).to.deep.equal({});
+    expect(studio.showPanel(layout, "a")).to.equal(layout);
+    expect(panelsOf(studio.showPanel(hidden, "b", "right"), "three")).to.include("b");
+    const empty = studio.normalizeLayout({ hidden: ["kerning-manager"] });
+    const shown = studio.showPanel(empty, "kerning-manager", "right");
+    expect(shown.right).to.deep.equal([
+      { id: "space", name: null, panels: ["kerning-manager"] },
+    ]);
   });
 
   it("saves, applies and deletes workspaces", () => {
     let state = { ...studio.defaultStudioState(), current: layout };
     state = studio.saveWorkspace(state, "draw"); // same name as a built-in one
     state = studio.applyWorkspace(state, "draw");
-    expect(state.current.left).to.include("glyph-search");
+    expect(panelsOf(state.current, "glyphs")).to.include("glyph-search");
     state = studio.applyWorkspace(state, "custom:draw");
     expect(state.current).to.deep.equal(layout);
     state = studio.deleteWorkspace(state, "draw");
@@ -103,44 +177,70 @@ describe("studio-layout tests", () => {
     expect(state.current).to.deep.equal(layout);
     expect(studio.applyWorkspace(state, "custom:gone")).to.equal(state);
   });
+
+  it("hides tools, but never the one to select things with", () => {
+    const hidden = studio.setToolShown(layout, "knife-tool", false);
+    expect(hidden.hiddenTools).to.deep.equal(["knife-tool"]);
+    expect(studio.setToolShown(hidden, "knife-tool", true)).to.deep.equal(layout);
+    const { hiddenTools } = studio.setToolShown(layout, studio.REQUIRED_TOOL, false);
+    expect(hiddenTools).to.deep.equal([]);
+  });
 });
 
-describe("panel list tests", () => {
-  it("turns panels off and on without losing their place", () => {
-    const off = studio.hidePanel(layout, "b");
-    expect(studio.isPanelShown(off, "b")).to.equal(false);
-    expect(off.left).to.deep.equal(["a", "b", "c"]);
-    expect(studio.showPanel(off, "b")).to.deep.equal(layout);
-    expect(studio.showPanel(layout, "e", "left").left).to.deep.equal([
-      ...layout.left,
-      "e",
-    ]);
+describe("studio tabs tests", () => {
+  it("shows one tab at a side", () => {
+    expect(studio.isPanelInView(layout, "a")).to.equal(true);
+    const other = studio.setActiveTab(layout, "two");
+    expect(studio.isPanelInView(other, "a")).to.equal(false);
+    expect(studio.isPanelInView(studio.revealPanel(other, "a"), "a")).to.equal(true);
   });
 
-  it("reorders panels, and leaves those that are off, off", () => {
-    const off = studio.hidePanel(layout, "b");
-    const moved = studio.arrangePanel(off, "b", "right", "d");
-    expect(moved.right).to.deep.equal(["b", "d"]);
-    expect(studio.isPanelShown(moved, "b")).to.equal(false);
-    const swapped = studio.arrangePanel(layout, "c", "left", "a");
-    expect(swapped.left).to.deep.equal(["c", "a", "b"]);
-    expect(studio.isPanelShown(swapped, "c")).to.equal(true);
+  it("closes and opens a side", () => {
+    const closed = studio.setSideOpen(layout, "left", false);
+    expect(studio.isSideVisible(closed, "left")).to.equal(false);
+    expect(studio.isPanelInView(closed, "a")).to.equal(false);
+    expect(studio.isSideVisible(studio.revealPanel(closed, "a"), "left")).to.equal(
+      true
+    );
+    expect(studio.setSideOpen(closed, "left", true)).to.deep.equal(layout);
+    // A floating panel does not depend on it
+    const floating = studio.floatPanel(closed, "a", { x: 0, y: 0, width: 300 });
+    expect(studio.isPanelInView(floating, "a")).to.equal(true);
   });
 
-  it("lists every existing panel once", () => {
-    const sides = new Map([
-      ["a", "left"],
-      ["b", "left"],
-      ["d", "right"],
-      ["e", "left"],
-    ]);
-    const rows = studio.getPanelListRows(studio.hidePanel(layout, "a"), sides);
-    expect(rows).to.deep.equal([
-      { identifier: "a", side: "left", isShown: false },
-      { identifier: "b", side: "left", isShown: true },
-      { identifier: "e", side: "left", isShown: false },
-      { identifier: "d", side: "right", isShown: true },
-    ]);
+  it("adds, renames and removes tabs", () => {
+    const { layout: added, tabId } = studio.addTab(layout, "right", "Mine");
+    expect(added.active.right).to.equal(tabId);
+    expect(studio.addTab(added, "left").tabId).to.not.equal(tabId);
+    const renamed = studio.renameTab(added, tabId, " Yours ");
+    expect(studio.findTab(renamed, tabId).tab.name).to.equal("Yours");
+    expect(
+      studio.findTab(studio.renameTab(renamed, tabId, " "), tabId).tab.name
+    ).to.equal(null);
+    expect(studio.removeTab(added, tabId)).to.deep.equal(layout);
+    const removed = studio.removeTab(layout, "one");
+    expect(removed.hidden).to.deep.equal(["e", "a", "b", "c"]);
+    expect(removed.active.left).to.equal("two");
+    expect(studio.removeTab(removed, "one")).to.equal(removed);
+  });
+
+  it("moves tabs", () => {
+    const swapped = studio.moveTab(layout, "two", "left", "one");
+    expect(tabsOf(swapped, "left")).to.deep.equal(["two", "one"]);
+    expect(swapped.active.left).to.equal("two");
+    const moved = studio.moveTab(layout, "one", "right", "three");
+    expect(tabsOf(moved, "right")).to.deep.equal(["one", "three"]);
+    expect(moved.active).to.deep.equal({ left: "two", right: "one" });
+    expect(studio.moveTab(layout, "one", "left", "one")).to.equal(layout);
+  });
+
+  it("has everything at one side", () => {
+    const closed = studio.setSideOpen(layout, "right", false);
+    const result = studio.moveAllTabs(closed, "right");
+    expect(tabsOf(result, "right")).to.deep.equal(["three", "one", "two"]);
+    expect(result.active).to.deep.equal({ left: null, right: "three" });
+    expect(studio.isSideVisible(result, "left")).to.equal(false);
+    expect(studio.isSideVisible(result, "right")).to.equal(true);
   });
 });
 
@@ -157,10 +257,10 @@ describe("floating panel tests", () => {
   const rect = { x: 10, y: 20, width: 300, height: null };
   const area = { x: 40, y: 80, width: 1000, height: 600 };
 
-  it("floats and docks panels, which keep their place on a side", () => {
+  it("floats and docks panels, which keep their place in a tab", () => {
     const floating = studio.floatPanel(layout, "b", rect);
     expect(studio.isFloating(floating, "b")).to.equal(true);
-    expect(floating.left).to.deep.equal(["a", "b", "c"]);
+    expect(panelsOf(floating, "one")).to.deep.equal(["a", "b", "c"]);
     expect(studio.dockPanel(floating, "b")).to.deep.equal(layout);
   });
 

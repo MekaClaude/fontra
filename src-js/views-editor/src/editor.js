@@ -151,6 +151,7 @@ import DesignspaceNavigationPanel from "./panel-designspace-navigation.js";
 import GlyphNotePanel from "./panel-glyph-note.js";
 import KerningManagerPanel from "./panel-kerning-manager.js";
 import PreviewPanel from "./panel-preview.js";
+import ToolHintsPanel from "./panel-tool-hints.js";
 import GlyphCategoriesPanel from "./panel-glyph-categories.js";
 import GlyphSearchPanel from "./panel-glyph-search.js";
 import ReferenceFontPanel from "./panel-reference-font.js";
@@ -1443,6 +1444,32 @@ export class EditorController extends ViewController {
         this._refreshToolbarSelection();
       }
     }
+    if (this.studio?.isStarted) {
+      this.setHiddenTools(this.studio.layout.hiddenTools);
+    }
+  }
+
+  // The tools that the user does not want to see. They keep their shortcuts.
+  setHiddenTools(identifiers) {
+    const showAll = this.isToolbarShowAllTools;
+    for (const button of document.querySelectorAll("#edit-tools > .tool-button")) {
+      const children = [...button.children].filter((child) => child.dataset.tool);
+      for (const element of children.length ? children : [button]) {
+        element.classList.toggle(
+          "tool-hidden",
+          identifiers.includes(element.dataset.tool)
+        );
+      }
+      if (children.length) {
+        const shown = children.filter((el) => !el.classList.contains("tool-hidden"));
+        button.classList.toggle("tool-hidden", !shown.length);
+        if (!showAll && shown.length && shown[0] !== children[0]) {
+          // The first one stands for the group
+          button.prepend(shown[0]);
+          collapseSubTools(button);
+        }
+      }
+    }
   }
 
   get isToolbarShowAllTools() {
@@ -1665,6 +1692,7 @@ export class EditorController extends ViewController {
     this.addSidebarPanel(new ReferenceFontPanel(this), "left");
     if (this.studio) {
       this.addSidebarPanel(new PreviewPanel(this), "right");
+      this.addSidebarPanel(new ToolHintsPanel(this), "right");
     }
     this.addSidebarPanel(new SelectionInfoPanel(this), "right");
     this.addSidebarPanel(new TransformationPanel(this), "right");
