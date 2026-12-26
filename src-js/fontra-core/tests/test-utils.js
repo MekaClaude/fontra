@@ -13,6 +13,7 @@ import {
   escapeRegExp,
   fileNameExtension,
   getCharFromCodePoint,
+  getFontName,
   glyphMapToItemList,
   guessCharFromGlyphName,
   hexToRgba,
@@ -821,9 +822,38 @@ describe("disambiguateGlyphName", () => {
 });
 
 describe("escapeRegExp", () => {
-  const testData = ["a", "A.sc", "*", "^", "$", "[a-b]", "(x)|{2}", "a\\b", "a/b", "+?"];
+  const testData = [
+    "a",
+    "A.sc",
+    "*",
+    "^",
+    "$",
+    "[a-b]",
+    "(x)|{2}",
+    "a\\b",
+    "a/b",
+    "+?",
+  ];
   parametrize("escapeRegExp tests", testData, (string) => {
     expect(new RegExp(`^${escapeRegExp(string)}$`).test(string)).to.equal(true);
     expect(new RegExp(escapeRegExp(string)).test("Q")).to.equal(false);
   });
+});
+
+describe("getFontName", () => {
+  parametrize(
+    "getFontName tests",
+    [
+      ["D:\\DESIGN\\FONT MAKING\\My_Bold-test accent.fontra", "My_Bold-test accent"],
+      ["C:/Fonts/My.designspace", "My"],
+      ["fonts/My.v1.2.UFO", "My.v1.2"],
+      ["/home/me/My.glyphspackage/", "My"],
+      ["My-s.p.0o", "My-s.p.0o"],
+      ["my-project", "my-project"],
+      [".ufo", ".ufo"],
+    ],
+    ([projectName, fontName]) => {
+      expect(getFontName(projectName)).to.equal(fontName);
+    }
+  );
 });

@@ -212,7 +212,7 @@ const importTimeStamp = Date.now(); /* for cache busting */
 
 export class EditorController extends ViewController {
   static titlePattern(displayName) {
-    return `Glyph Editor — ${displayName}`;
+    return `Type Design — ${displayName}`;
   }
 
   constructor(font, projectIdentifier) {
