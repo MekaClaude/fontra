@@ -1,0 +1,250 @@
+/* Only the page around the components. Their own look comes from the app. */
+
+html,
+body {
+  height: auto;
+  overflow: visible;
+  touch-action: auto;
+}
+
+body {
+  display: grid;
+  grid-template-columns: 12rem minmax(0, 1fr);
+  line-height: 1.45;
+}
+
+nav {
+  position: sticky;
+  top: 0;
+  align-self: start;
+  display: grid;
+  gap: 0.2rem;
+  height: 100vh;
+  align-content: start;
+  padding: 1.4rem 0.8rem;
+  background-color: var(--ui-surface-color);
+  border-right: 1px solid var(--ui-border-color);
+}
+
+nav > strong {
+  padding: 0 0.6rem 0.6rem;
+}
+
+nav > a {
+  padding: 0.35rem 0.6rem;
+  color: inherit;
+  text-decoration: none;
+  border-radius: var(--ui-radius-m);
+}
+
+nav > a:hover {
+  background-color: var(--ui-hover-color);
+}
+
+main {
+  max-width: 76rem;
+  padding: 1rem 2rem 6rem;
+}
+
+section {
+  padding-top: 1.6rem;
+}
+
+h2 {
+  margin: 0;
+  font-size: 1.5rem;
+}
+
+h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+p {
+  margin: 0.3rem 0 0;
+  max-width: 44rem;
+  color: var(--ui-muted-color);
+}
+
+small {
+  display: block;
+  color: var(--ui-muted-color);
+}
+
+code,
+pre {
+  font-family: "Cascadia Mono", Consolas, Menlo, "Courier New", monospace;
+  font-size: 0.9em;
+}
+
+.group,
+.demo {
+  margin-top: 1rem;
+  padding: 1rem;
+  background-color: var(--ui-surface-color);
+  border: 1px solid var(--ui-border-color);
+  border-radius: var(--ui-radius-l);
+}
+
+.demo > header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 1rem;
+  align-items: baseline;
+}
+
+.demo > header > code {
+  color: var(--ui-muted-color);
+}
+
+.stage {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.8rem;
+  align-items: center;
+  padding: 1rem 0 0.2rem;
+}
+
+.stage:empty {
+  display: none;
+}
+
+.stage > appearance-settings {
+  width: 100%;
+}
+
+.stage > icon-button {
+  width: 1.5rem;
+  height: 1.5rem;
+}
+
+.column {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.wide {
+  width: min(30rem, 100%);
+}
+
+details {
+  margin-top: 0.8rem;
+}
+
+summary {
+  width: max-content;
+  color: var(--ui-muted-color);
+  cursor: pointer;
+}
+
+pre {
+  margin: 0.5rem 0 0;
+  padding: 0.8rem;
+  overflow: auto;
+  background-color: var(--ui-field-color);
+  border-radius: var(--ui-radius-m);
+  user-select: text;
+}
+
+.swatches,
+.icons {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
+  gap: 0.8rem;
+  margin-top: 0.8rem;
+}
+
+.swatch {
+  display: flex;
+  gap: 0.7rem;
+}
+
+.color {
+  flex: none;
+  width: 3rem;
+  height: 3rem;
+  background-color: var(--color);
+  border: 1px solid var(--ui-border-color);
+  border-radius: var(--ui-radius-m);
+}
+
+.icons {
+  grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr));
+}
+
+.icons > div {
+  display: grid;
+  justify-items: center;
+  gap: 0.3rem;
+  text-align: center;
+}
+
+.icons inline-svg {
+  width: 1.8rem;
+  height: 1.8rem;
+}
+
+.icons small {
+  overflow-wrap: anywhere;
+}
+
+.sample {
+  text-align: center;
+}
+
+.sample > .box {
+  width: 8rem;
+  height: 4rem;
+  margin: 0 auto 0.5rem;
+  background-color: var(--ui-popup-color);
+  border: 1px solid var(--ui-border-color);
+}
+
+.fontra-button.primary {
+  font-weight: 600;
+  color: var(--accent-foreground-color);
+  background-color: var(--accent-color);
+  border-color: transparent;
+}
+
+.side {
+  width: min(23rem, 100%);
+  padding: 0.2rem;
+  background-color: var(--background-color);
+  border-radius: var(--ui-radius-l);
+}
+
+.side > .studio-stack {
+  height: auto;
+}
+
+.status {
+  padding-left: 0.7rem;
+  border-left: 3px solid var(--status);
+}
+
+.progress {
+  height: 5px;
+  overflow: hidden;
+  background-color: var(--ui-field-color);
+  border-radius: 3px;
+}
+
+.progress > div {
+  height: 100%;
+  background-color: var(--accent-color);
+}
+
+@media (max-width: 800px) {
+  body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  nav {
+    display: none;
+  }
+
+  main {
+    padding: 1rem;
+  }
+}
