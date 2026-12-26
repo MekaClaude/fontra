@@ -1084,8 +1084,10 @@ export const strings = {
     "Choose your tools. Then click a tab, and click or drag the modules you want in it.",
   "studio.build.modules": "Modules",
   "studio.build.name": "Workspace name",
+  "studio.build.rename": "Rename and save",
   "studio.build.reorder": "Drag to move, or use the up and down arrow keys",
   "studio.build.save": "Save workspace",
+  "studio.build.save-as-new": "Save as new",
   "studio.build.status-bar":
     "Status bar at the bottom, with tool options and key hints",
   "studio.build.tools": "Tools",
@@ -1119,6 +1121,8 @@ export const strings = {
   "studio.panel-options": "Options for %0",
   "studio.remove-tab": "Remove this tab",
   "studio.rename-tab": "Rename…",
+  "studio.rename-workspace": "Rename “%0”…",
+  "studio.rename-workspace.title": "New name of the workspace",
   "studio.reset-workspace": "Reset “%0”",
   "studio.resize-side":
     "Drag to change the width. Double-click to make the open panels fit, or to go back.",

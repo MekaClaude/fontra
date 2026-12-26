@@ -261,7 +261,9 @@ export class AppearanceSettings extends SimpleElement {
         "appearance.interface-size",
         canChangeInterfaceSize()
           ? this.makeSizeControl()
-          : html.createDomElement("p", {}, [translate("appearance.interface-size.browser")])
+          : html.createDomElement("p", {}, [
+              translate("appearance.interface-size.browser"),
+            ])
       )
     );
   }
@@ -397,7 +399,10 @@ function makeThemeSample(theme) {
   const windows =
     theme === "automatic"
       ? drawWindow(THEME_SAMPLES["light"]) +
-        drawWindow(THEME_SAMPLES["dark"], 'style="clip-path: polygon(62% 0, 100% 0, 100% 100%, 38% 100%)"')
+        drawWindow(
+          THEME_SAMPLES["dark"],
+          'style="clip-path: polygon(62% 0, 100% 0, 100% 100%, 38% 100%)"'
+        )
       : drawWindow(THEME_SAMPLES[theme]);
   const template = document.createElement("template");
   template.innerHTML = `<svg viewBox="0 0 96 60" aria-hidden="true">${windows}</svg>`;
