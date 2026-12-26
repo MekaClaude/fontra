@@ -2,6 +2,12 @@ import * as html from "@fontra/core/html-utils.js";
 import { translate } from "@fontra/core/localization.js";
 import { consolidateCalls } from "@fontra/core/utils.ts";
 import Panel from "./panel.js";
+import {
+  getPreviewColors,
+  PALETTES,
+  previewColorsController,
+  swapPreviewColors,
+} from "./preview-colors.js";
 import { addThemeListener, fillCanvas } from "./studio-canvas.js";
 
 const MARGIN = 12;
@@ -15,9 +21,47 @@ export default class PreviewPanel extends Panel {
 
   static styles = `
     .preview {
+      display: flex;
+      flex-direction: column;
       height: 100%;
       overflow: hidden;
+    }
+    .line {
+      flex: 1;
+      min-height: 0;
+      overflow: hidden;
       color: var(--ui-element-foreground-color);
+    }
+    .colors {
+      display: flex;
+      flex: none;
+      gap: 0.2em;
+      padding: 0.2em 0.6em;
+      font-size: 0.85em;
+    }
+    .colors > button {
+      display: flex;
+      align-items: center;
+      gap: 0.4em;
+      padding: 0.15em 0.6em;
+      font: inherit;
+      color: inherit;
+      white-space: nowrap;
+      background: none;
+      border: none;
+      border-radius: 0.45em;
+      cursor: pointer;
+    }
+    .colors > button:hover {
+      background-color: color-mix(in srgb, currentColor 10%, transparent);
+    }
+    .colors > button[aria-pressed="true"] {
+      background-color: color-mix(in srgb, currentColor 18%, transparent);
+    }
+    .colors inline-svg {
+      display: block;
+      width: 1.4em;
+      height: 1.4em;
     }
     canvas {
       display: block;
@@ -37,8 +81,10 @@ export default class PreviewPanel extends Panel {
       this.requestDraw
     );
     addThemeListener(this.requestDraw);
+    previewColorsController.addListener(() => this.updateColors());
+    this.updateColors();
     // This also takes care of the panel being opened
-    new ResizeObserver(this.requestDraw).observe(this.contentElement);
+    new ResizeObserver(this.requestDraw).observe(this.lineElement);
   }
 
   getContentElement() {
@@ -47,7 +93,38 @@ export default class PreviewPanel extends Panel {
       ariaLabel: translate("sidebar.preview"),
       onclick: (event) => this.selectGlyphAt(event.offsetX),
     });
-    return html.div({ class: "preview" }, [this.canvas]);
+    this.lineElement = html.div({ class: "line" }, [this.canvas]);
+    const { model } = previewColorsController;
+    this.paletteButtons = PALETTES.map((palette) =>
+      html.button({ type: "button", onclick: () => (model.palette = palette) }, [
+        translate(`preview-colors.${palette}`),
+      ])
+    );
+    const swap = translate("preview-colors.swap");
+    this.swapButton = html.button(
+      { type: "button", title: swap, ariaLabel: swap, onclick: swapPreviewColors },
+      [html.createDomElement("inline-svg", { src: "/images/studio-swap.svg" })]
+    );
+    return html.div({ class: "preview" }, [
+      this.lineElement,
+      html.div(
+        {
+          class: "colors",
+          role: "group",
+          ariaLabel: translate("preview-colors.title"),
+        },
+        [...this.paletteButtons, this.swapButton]
+      ),
+    ]);
+  }
+
+  updateColors() {
+    const { palette, swapped } = previewColorsController.model;
+    for (const [index, button] of this.paletteButtons.entries()) {
+      button.ariaPressed = `${PALETTES[index] === palette}`;
+    }
+    this.swapButton.ariaPressed = `${swapped}`;
+    this.requestDraw();
   }
 
   get glyphs() {
@@ -57,10 +134,17 @@ export default class PreviewPanel extends Panel {
   }
 
   draw() {
-    const { clientWidth: width, clientHeight: height } = this.contentElement;
+    const { clientWidth: width, clientHeight: height } = this.lineElement;
     if (!width || !height) {
       return;
     }
+    // The theme's colors are those of the card
+    const { palette, swapped } = previewColorsController.model;
+    const { foreground, background } =
+      palette === "theme" && !swapped ? {} : getPreviewColors();
+    this.lineElement.style.color = foreground ?? "";
+    this.lineElement.style.backgroundColor = background ?? "";
+
     const glyphs = this.glyphs;
     fillCanvas(this.canvas, width, height, (context) => {
       if (!glyphs.length) {

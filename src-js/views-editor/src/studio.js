@@ -4,6 +4,12 @@ import { translate } from "@fontra/core/localization.js";
 import { MenuItemDivider, showMenu } from "@fontra/web-components/menu-panel.js";
 import { askString } from "@fontra/web-components/modal-dialog.js";
 import { FontMap } from "./font-map.js";
+import {
+  getPreviewColors,
+  getPreviewColorsMenuItems,
+  previewColorsController,
+} from "./preview-colors.js";
+import { addThemeListener } from "./studio-canvas.js";
 import { StudioBuilder } from "./studio-builder.js";
 import { StudioHintLine } from "./studio-hint-line.js";
 import { StudioInfoBox } from "./studio-info-box.js";
@@ -49,6 +55,7 @@ import {
   TOOLS_PLACES,
 } from "./studio-layout.js";
 import { StudioMasters } from "./studio-masters.js";
+import { StudioScreenshot } from "./studio-screenshot.js";
 import { StudioTabs } from "./studio-tabs.js";
 import { StudioToolBar } from "./studio-tool-bar.js";
 
@@ -157,6 +164,11 @@ export class Studio {
     this.toolBar = new StudioToolBar(this.editorController);
     this.hintLine = new StudioHintLine(this.editorController);
     this.hintLine.element.prepend(this.makeStatusGrip(), this.toolBar.element);
+    this.screenshot = new StudioScreenshot(this.editorController);
+    this.hintLine.actions.append(
+      this.makePreviewColorsButton(),
+      this.makeScreenshotButton()
+    );
     this.infoBox = new StudioInfoBox(this.editorController);
 
     // The setting that the classic layout has for this
@@ -218,6 +230,47 @@ export class Studio {
       }
     });
     return grip;
+  }
+
+  // Shows the colors, and opens a menu to change them
+  makePreviewColorsButton() {
+    const title = translate("preview-colors.title");
+    const button = html.button(
+      {
+        type: "button",
+        class: "studio-preview-colors",
+        title: translate("preview-colors.explanation"),
+        ariaLabel: title,
+        ariaHasPopup: "menu",
+        onclick: () => {
+          const { left, top } = button.getBoundingClientRect();
+          showMenu(getPreviewColorsMenuItems(), { x: left, y: top - 4 });
+        },
+      },
+      [html.span({}, ["A"])]
+    );
+    const update = () => {
+      const { foreground, background } = getPreviewColors();
+      button.firstChild.style.color = foreground;
+      button.firstChild.style.backgroundColor = background;
+    };
+    previewColorsController.addListener(update);
+    addThemeListener(update);
+    update();
+    return button;
+  }
+
+  makeScreenshotButton() {
+    const title = translate("screenshot.take");
+    return html.button(
+      {
+        type: "button",
+        title,
+        ariaLabel: title,
+        onclick: () => this.screenshot.open(),
+      },
+      [html.createDomElement("inline-svg", { src: "/images/studio-screenshot.svg" })]
+    );
   }
 
   placeStatusBar() {

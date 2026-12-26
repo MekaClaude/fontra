@@ -40,11 +40,13 @@ export class StudioHintLine {
     this.toolName = html.span({ class: "studio-hint-tool" });
     this.hints = html.div({ class: "studio-hints" });
     this.globalHints = html.div({ class: "studio-hints" });
+    this.actions = html.div({ class: "studio-status-actions" });
     // This is in the bar at the bottom of the window, or in a card
     this.element = html.div({ class: "studio-status" }, [
       this.toolName,
       this.hints,
       this.globalHints,
+      this.actions,
     ]);
 
     this.requestUpdate = addToolStateListener(editorController, () => this.update());
