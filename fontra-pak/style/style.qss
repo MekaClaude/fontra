@@ -1,28 +1,250 @@
+/* The names after an @ are colors and sizes that the user chose in Fontra: see
+makeStyleSheet() in appearance.py */
+
+QMainWindow, QDialog, #home, PreferencesWindow {
+    background-color: @background;
+}
+
+QToolTip {
+    color: @foreground;
+    background-color: @popup;
+    border: 1px solid @border;
+    padding: @4px;
+}
+
+/* === Title bar === */
+
+#titleBar {
+    background-color: @bar;
+}
+
+#divider {
+    background-color: @border;
+}
+
+#menuButton {
+    color: @foreground;
+    background: transparent;
+    border: none;
+    border-radius: @radius;
+    margin: @4px 0;
+    padding: 0 @9px;
+}
+
+#menuButton::menu-indicator {
+    image: none;
+}
+
+#menuButton:hover, #menuButton:pressed, #menuButton[open="true"] {
+    background-color: @border;
+}
+
+#tabs {
+    background: transparent;
+    border: none;
+}
+
+#tabs::tab {
+    color: @muted;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: @radius;
+    height: @26px;
+    margin: @4px @1px;
+    padding: 0 @4px 0 @10px;
+}
+
+#tabs::tab:hover {
+    color: @foreground;
+    background-color: @surface;
+}
+
+#tabs::tab:selected {
+    color: @foreground;
+    background-color: @field;
+    border-color: @border;
+}
+
+#tabs[atHome="true"]::tab:selected {
+    color: @muted;
+    background-color: transparent;
+    border-color: transparent;
+}
+
+#tabs QToolButton {
+    background-color: @bar;
+    border: none;
+}
+
+/* === Menus === */
+
+QMenu {
+    color: @foreground;
+    background-color: @popup;
+    border: 1px solid @border;
+    padding: @4px;
+}
+
+QMenu::item {
+    padding: @5px @24px @5px @12px;
+    border-radius: @radius;
+}
+
+QMenu::item:selected {
+    color: @accentForeground;
+    background-color: @accent;
+}
+
+QMenu::item:disabled {
+    color: @muted;
+    background: transparent;
+}
+
+QMenu::separator {
+    height: 1px;
+    margin: @4px @8px;
+    background-color: @border;
+}
+
+QMenuBar {
+    color: @foreground;
+    background-color: @bar;
+}
+
+QMenuBar::item {
+    background: transparent;
+    border-radius: @radius;
+    padding: @4px @8px;
+}
+
+QMenuBar::item:selected {
+    background-color: @border;
+}
+
+/* === Controls === */
+
+QPushButton {
+    color: @foreground;
+    background-color: @field;
+    border: 1px solid @border;
+    border-radius: @radius;
+    padding: @6px @14px;
+}
+
+QPushButton:hover {
+    border-color: @strongBorder;
+}
+
+QPushButton:pressed {
+    background-color: @border;
+}
+
+QPushButton:focus {
+    border-color: @accent;
+}
+
+QPushButton:disabled {
+    color: @muted;
+}
+
+QPushButton#primaryButton, QPushButton:default {
+    color: @accentForeground;
+    background-color: @accent;
+    border-color: @accent;
+    font-weight: 600;
+}
+
+QLineEdit, QPlainTextEdit {
+    color: @foreground;
+    background-color: @field;
+    border: 1px solid @border;
+    border-radius: @radius;
+    padding: @4px @6px;
+    selection-color: @accentForeground;
+    selection-background-color: @accent;
+}
+
+QLineEdit:focus, QPlainTextEdit:focus {
+    border-color: @accent;
+}
+
+QScrollBar {
+    background: transparent;
+    border: none;
+}
+
+QScrollBar:vertical {
+    width: @10px;
+}
+
+QScrollBar:horizontal {
+    height: @10px;
+}
+
+QScrollBar::handle {
+    background-color: @strongBorder;
+    border-radius: @3px;
+    margin: @2px;
+    min-height: @24px;
+    min-width: @24px;
+}
+
+QScrollBar::add-line, QScrollBar::sub-line {
+    width: 0;
+    height: 0;
+}
+
+QScrollBar::add-page, QScrollBar::sub-page {
+    background: transparent;
+}
+
+/* === Home === */
+
+#sectionTitle {
+    color: @muted;
+    font-weight: 600;
+}
+
+#recentList {
+    background-color: @surface;
+    border: 1px solid @border;
+    border-radius: @largeRadius;
+    padding: @6px;
+    outline: none;
+}
+
 DropAreaFrame {
-    border-radius: 20px;
-    border: 5px dashed lightgray;
+    border-radius: @largeRadius;
+    border: 2px dashed @strongBorder;
     padding: 16px;
-    background-color: rgba(255,255,255,128);
+    background-color: @surface;
+}
+
+DropAreaFrame:hover {
+    border-color: @muted;
 }
 
 DropAreaFrame QLabel {
-    font-size: 18px;
-    margin-top: 18px;
+    color: @muted;
+    font-size: @14px;
+    margin-top: @16px;
     qproperty-alignment: AlignCenter;
 }
 
 DropAreaFrame QLabel#dropAreaTitle {
-    font-size: 40px;
+    color: @foreground;
+    font-size: @30px;
+    font-weight: 600;
     margin-top: 0;
 }
 
 DropAreaFrame QLabel#dropAreaSubtitle {
-    margin-top: -6px;
+    margin-top: 0;
 }
 
 DropAreaFrame[dropping="true"] {
-    background-color: rgba(255,255,255,64);
-    border-color: gray;
+    background-color: @field;
+    border-color: @accent;
 }
 
 QMessageBox QTextEdit {

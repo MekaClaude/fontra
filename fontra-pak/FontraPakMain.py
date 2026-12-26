@@ -9,6 +9,7 @@ import pathlib
 import secrets
 import signal
 import socket
+import subprocess
 import sys
 import tempfile
 import threading
@@ -18,7 +19,7 @@ from contextlib import aclosing
 from datetime import datetime
 from importlib.metadata import entry_points
 from random import uniform
-from urllib.parse import quote, urlencode
+from urllib.parse import parse_qs, quote, urlencode
 from urllib.request import urlopen
 
 import certifi
@@ -30,12 +31,27 @@ from PyQt6.QtCore import (
     QEvent,
     QFileInfo,
     QObject,
+    QPointF,
+    QRect,
+    QRectF,
     QSettings,
+    QSize,
     Qt,
     QTimer,
+    QUrl,
     pyqtSignal,
 )
-from PyQt6.QtGui import QAction, QIcon, QKeySequence, QShortcut
+from PyQt6.QtGui import (
+    QAction,
+    QFont,
+    QIcon,
+    QKeySequence,
+    QPainter,
+    QPalette,
+    QPen,
+    QPolygonF,
+    QShortcut,
+)
 from PyQt6.QtNetwork import QLocalServer, QLocalSocket
 from PyQt6.QtWidgets import (
     QApplication,
@@ -57,8 +73,18 @@ from PyQt6.QtWidgets import (
     QProgressDialog,
     QPushButton,
     QSizePolicy,
+    QStyle,
+    QStyledItemDelegate,
+    QStyleOptionButton,
     QVBoxLayout,
     QWidget,
+)
+
+from appearance import (
+    loadAppearance,
+    makePalette,
+    makeStyleSheet,
+    styleNativeTitleBar,
 )
 
 # Only the server process, and exporting and creating fonts, need most of Fontra. To
@@ -255,6 +281,94 @@ class DropAreaFrame(QFrame):
         self.update()
 
 
+class CheckBox(QCheckBox):
+    """The box of the Fusion style almost disappears on a dark background"""
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        palette = self.palette()
+        roles = QPalette.ColorRole
+        option = QStyleOptionButton()
+        self.initStyleOption(option)
+        style = self.style()
+        elements = QStyle.SubElement
+        box = QRectF(
+            style.subElementRect(elements.SE_CheckBoxIndicator, option, self)
+        ).adjusted(0.5, 0.5, -0.5, -0.5)
+        isActive = self.underMouse() or self.hasFocus()
+        painter.setPen(palette.color(roles.Highlight if isActive else roles.Dark))
+        painter.setBrush(palette.color(roles.Highlight if self.isChecked() else roles.Base))
+        painter.drawRoundedRect(box, 3, 3)
+        if self.isChecked():
+            pen = QPen(palette.color(roles.HighlightedText), box.width() / 8)
+            pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+            pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+            painter.setPen(pen)
+            points = [(0.25, 0.52), (0.43, 0.7), (0.76, 0.32)]
+            painter.drawPolyline(
+                QPolygonF(
+                    [
+                        QPointF(box.x() + x * box.width(), box.y() + y * box.height())
+                        for x, y in points
+                    ]
+                )
+            )
+        rect = style.subElementRect(elements.SE_CheckBoxContents, option, self)
+        flags = Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft
+        painter.setPen(palette.color(roles.WindowText))
+        painter.drawText(rect, flags | Qt.TextFlag.TextShowMnemonic, self.text())
+
+
+class RecentFontDelegate(QStyledItemDelegate):
+    """The name of the font, and below it the folder it is in"""
+
+    def lineHeight(self, option):
+        return option.fontMetrics.height()
+
+    def sizeHint(self, option, index):
+        return QSize(100, round(self.lineHeight(option) * 3))
+
+    def paint(self, painter, option, index):
+        painter.save()
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        palette = option.palette
+        lineHeight = self.lineHeight(option)
+        rect = option.rect.adjusted(2, 1, -2, -1)
+        states = QStyle.StateFlag
+        if option.state & (states.State_MouseOver | states.State_HasFocus):
+            background = palette.color(QPalette.ColorRole.Text)
+            background.setAlphaF(0.08)
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(background)
+            painter.drawRoundedRect(rect, 6, 6)
+        margin = round(lineHeight * 0.6)
+        textRect = rect.adjusted(margin, 0, -margin, 0)
+        top = rect.top() + (rect.height() - round(lineHeight * 2.15)) // 2
+        folder = index.data(Qt.ItemDataRole.UserRole)
+        elide = Qt.TextElideMode
+        for text, offset, role, weight, mode in [
+            (index.data(), 0, "Text", QFont.Weight.DemiBold, elide.ElideRight),
+            (folder, 1.15, "PlaceholderText", QFont.Weight.Normal, elide.ElideMiddle),
+        ]:
+            font = QFont(option.font)
+            font.setWeight(weight)
+            painter.setFont(font)
+            painter.setPen(palette.color(QPalette.ColorRole[role]))
+            text = painter.fontMetrics().elidedText(text or "", mode, textRect.width())
+            painter.drawText(
+                QRect(
+                    textRect.left(),
+                    top + round(offset * lineHeight),
+                    textRect.width(),
+                    lineHeight,
+                ),
+                Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
+                text,
+            )
+        painter.restore()
+
+
 class FontraMainWidget(QMainWindow):
     def __init__(self, port, parentWatchWrite):
         super().__init__()
@@ -263,6 +377,7 @@ class FontraMainWidget(QMainWindow):
         self.openProjects = set()
         self.preferencesWindow = None
         self.tabs = None
+        self.nativeFrame = None
 
         # The latest release of Fontra Pak would replace this app with one that
         # doesn't have its own windows, nor the changes of this fork.
@@ -319,8 +434,11 @@ class FontraMainWidget(QMainWindow):
 
         centralWidget = QWidget()
         layout = QVBoxLayout(centralWidget)
+        layout.setContentsMargins(24, 24, 24, 24)
+        layout.setSpacing(12)
 
         buttonNew = QPushButton("&New Font...")
+        buttonNew.setObjectName("primaryButton")
         buttonNew.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
         buttonNew.clicked.connect(self.newFont)
 
@@ -369,7 +487,7 @@ class FontraMainWidget(QMainWindow):
 
         layout.addWidget(self.dropAreaFrame, 1)
 
-        readOnlyCheckBox = QCheckBox("Open fonts in read-only mode")
+        readOnlyCheckBox = CheckBox("Open fonts in read-only mode")
         readOnlyCheckBox.setChecked(
             applicationSettings.value("openFontsInReadOnlyMode", False, type=bool)
         )
@@ -393,13 +511,15 @@ class FontraMainWidget(QMainWindow):
                 "editorSampleText", self.sampleTextBox.toPlainText()
             )
         )
-        layout.addWidget(QLabel("Sample text:"))
+        sampleTextLabel = QLabel("Sample text")
+        sampleTextLabel.setObjectName("sectionTitle")
+        layout.addWidget(sampleTextLabel)
         layout.addWidget(self.sampleTextBox)
 
         if fontWindowManager is None:
             self.setCentralWidget(centralWidget)
         else:
-            self.setupTabs(centralWidget, fileMenu, closeAction)
+            self.setupTabs(centralWidget, fileMenu, helpMenu, closeAction)
 
     @property
     def geometryKey(self):
@@ -408,41 +528,68 @@ class FontraMainWidget(QMainWindow):
             "mainWindowGeometry" if fontWindowManager is None else "tabWindowGeometry"
         )
 
-    def setupTabs(self, launcher, fileMenu, closeAction):
+    def setupTabs(self, launcher, fileMenu, helpMenu, closeAction):
         from fontwindow import PageTabs, addPageShortcuts, makeGPUWindow
 
         home = QWidget()
+        home.setObjectName("home")
+        home.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
         homeLayout = QHBoxLayout(home)
-        launcher.setMaximumWidth(720)
+        launcher.setMaximumWidth(760)
         homeLayout.addStretch(1)
         homeLayout.addWidget(launcher, 100)
         self.recentList = QListWidget()
-        self.recentList.setMaximumWidth(360)
-        self.recentList.setAlternatingRowColors(False)
+        self.recentList.setObjectName("recentList")
+        self.recentList.setMaximumWidth(420)
+        self.recentList.setMouseTracking(True)
+        self.recentList.setVerticalScrollMode(
+            QListWidget.ScrollMode.ScrollPerPixel
+        )
+        self.recentList.setHorizontalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAlwaysOff
+        )
+        self.recentList.setItemDelegate(RecentFontDelegate(self.recentList))
         self.recentList.itemActivated.connect(self.openRecentItem)
         self.recentList.itemClicked.connect(self.openRecentItem)
         recentLayout = QVBoxLayout()
-        recentLayout.setContentsMargins(0, 12, 12, 12)
-        recentLayout.addWidget(QLabel("Recent fonts:"))
+        recentLayout.setContentsMargins(0, 24, 24, 24)
+        recentLayout.setSpacing(10)
+        recentLabel = QLabel("Recent fonts")
+        recentLabel.setObjectName("sectionTitle")
+        recentLayout.addWidget(recentLabel)
         recentLayout.addWidget(self.recentList)
-        homeLayout.addLayout(recentLayout, 50)
+        homeLayout.addLayout(recentLayout, 55)
         homeLayout.addStretch(1)
 
         makeGPUWindow(self)
-        self.tabs = PageTabs(fontWindowManager, home, self)
+        self.tabs = PageTabs(fontWindowManager, home, self.windowIcon(), self)
         self.tabs.currentChanged.connect(self.currentTabChanged)
         self.tabs.pageFullScreenToggled.connect(self.setPageFullScreen)
+        self.tabs.folderRequested.connect(lambda view: view.showFontInFolder())
 
-        # The pages have their own menu bar, so ours is only visible on the home
-        # screen. The same commands are always available in the "+" menu.
+        # The same commands are always available in the "+" menu
         self.openMenu = QMenu(self)
         self.openMenu.addAction("New Font...", self.newFont)
         self.openMenu.addAction("Open Font...", self.openFont)
         self.openMenu.addMenu(self.recentMenu)
         self.openMenu.addSeparator()
         self.openMenu.addAction("Preferences...", self.preferences)
-        self.tabs.setOpenMenu(self.openMenu)
-        # The shortcuts of a hidden menu bar don't work
+        self.tabs.titleBar.openButton.menu = self.openMenu
+
+        # The home screen has our own menus, and so do pages that have no menus
+        settingsMenu = QMenu(self)
+        settingsMenu.addAction("Appearance...", self.showAppearanceSettings)
+        settingsMenu.addAction("Preferences...", self.preferences)
+        if sys.platform != "darwin":
+            self.menuBar().hide()
+            self.tabs.setHomeMenus(
+                [("File", fileMenu), ("Settings", settingsMenu), ("Help", helpMenu)]
+            )
+            # The shortcuts of a hidden menu bar don't work. These are only for the
+            # home screen, as the pages have shortcuts of their own.
+            home.addActions(
+                [action for action in fileMenu.actions() if action is not closeAction]
+            )
         self.addAction(closeAction)
 
         addPageShortcuts(
@@ -455,19 +602,79 @@ class FontraMainWidget(QMainWindow):
         self.setCentralWidget(self.tabs)
         fontWindowManager.tabs = self.tabs
         fontWindowManager.openLocalFile = lambda path: self.openFiles([path])
+        fontWindowManager.showFontInFolder = self.showFontInFolder
+        fontWindowManager.commands = {
+            "home": self.goHome,
+            "new": self.newFont,
+            "open": self.openFont,
+            "quit": self.quit,
+        }
+        self.setupNativeFrame()
         self.updateRecentList()
+
+    def setupNativeFrame(self):
+        """Our title bar instead of the one of Windows"""
+        if (
+            sys.platform != "win32"
+            or QApplication.platformName() != "windows"
+            or applicationSettings.value("useWindowsTitleBar", False, type=bool)
+        ):
+            return
+        from titlebar import NativeFrame
+
+        self.setWindowFlag(Qt.WindowType.FramelessWindowHint)
+        self.nativeFrame = NativeFrame(self, self.tabs.titleBar)
+
+    def nativeEvent(self, eventType, message):
+        if self.nativeFrame is not None and eventType == b"windows_generic_MSG":
+            result = self.nativeFrame.handle(message)
+            if result is not None:
+                return result
+        return False, 0
+
+    def showEvent(self, event):
+        if self.nativeFrame is not None:
+            self.nativeFrame.apply()
+        super().showEvent(event)
+
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.WindowStateChange and self.tabs is not None:
+            self.tabs.titleBar.windowStateChanged()
+
+    def setAppearance(self, appearance):
+        if self.tabs is not None:
+            self.tabs.titleBar.setAppearance(appearance)
+            if self.nativeFrame is None:
+                styleNativeTitleBar(self, appearance)
+            self.recentList.doItemsLayout()
+        self.sampleTextBox.setFixedHeight(appearance.px(52))
+        if self.preferencesWindow is not None:
+            styleNativeTitleBar(self.preferencesWindow, appearance)
+
+    def goHome(self):
+        self.showMainWindow()
+        self.tabs.goHome()
+
+    def showAppearanceSettings(self):
+        fontWindowManager.openURL(
+            f"http://localhost:{self.port}/applicationsettings.html"
+            "#theme-settings-panel"
+        )
+
+    def showFontInFolder(self, url):
+        path = getPathFromURL(url)
+        if path is not None:
+            showInFolder(path)
 
     def currentTabChanged(self, index):
         view = self.tabs.currentView
-        if sys.platform != "darwin":
-            self.menuBar().setVisible(view is None)
         if view is None:
             self.setWindowTitle("Fontra Pak")
             self.updateRecentList()
 
     def setPageFullScreen(self, fullScreen):
-        self.tabs.tabBar().setVisible(not fullScreen)
-        self.tabs.cornerWidget().setVisible(not fullScreen)
+        self.tabs.titleBar.setVisible(not fullScreen)
         if fullScreen:
             self.setWindowState(self.windowState() | Qt.WindowState.WindowFullScreen)
         else:
@@ -480,11 +687,9 @@ class FontraMainWidget(QMainWindow):
             for path in applicationSettings.value("recentFiles", [], type=list)
             if isFontPath(path)
         ]
-        names = [pathlib.Path(path).name for path in paths]
-        for path, name in zip(paths, names):
-            if names.count(name) > 1:
-                name = f"{name} ({pathlib.Path(path).parent.name})"
-            item = QListWidgetItem(name)
+        for path in paths:
+            item = QListWidgetItem(pathlib.Path(path).name)
+            item.setData(Qt.ItemDataRole.UserRole, str(pathlib.Path(path).parent))
             item.setToolTip(path)
             self.recentList.addItem(item)
 
@@ -646,6 +851,10 @@ class FontraMainWidget(QMainWindow):
     def preferences(self):
         if self.preferencesWindow is None:
             self.preferencesWindow = PreferencesWindow()
+            if fontWindowManager is not None:
+                styleNativeTitleBar(
+                    self.preferencesWindow, fontWindowManager.appearance
+                )
         self.preferencesWindow.showNormal()
         self.preferencesWindow.activateWindow()
         self.preferencesWindow.raise_()
@@ -858,12 +1067,25 @@ class PreferencesWindow(QWidget):
         formLayout.addRow("", self.restartNote)
 
         if fontWindowManager is not None:
-            openInBrowserCheckBox = QCheckBox("Open fonts in the default web browser")
+            openInBrowserCheckBox = CheckBox("Open fonts in the default web browser")
             openInBrowserCheckBox.setChecked(shouldOpenFontsInBrowser())
             openInBrowserCheckBox.toggled.connect(
                 lambda s: applicationSettings.setValue("openFontsInBrowser", s)
             )
             formLayout.addRow("", openInBrowserCheckBox)
+
+            if sys.platform == "win32":
+                titleBarCheckBox = CheckBox(
+                    "Use the title bar of Windows (after a restart)"
+                )
+                titleBarCheckBox.setChecked(
+                    applicationSettings.value("useWindowsTitleBar", False, type=bool)
+                )
+                titleBarCheckBox.toggled.connect(
+                    lambda s: applicationSettings.setValue("useWindowsTitleBar", s)
+                )
+                formLayout.addRow("", titleBarCheckBox)
+        formLayout.setVerticalSpacing(6)
 
         windowWidth = applicationSettings.value("prefs-width", 600, type=int)
         windowHeight = self.sizeHint().height()
@@ -1041,6 +1263,29 @@ def openFile(path, port):
     urlParams = urlencode(params, safe="/", quote_via=quote)
     urlFragment = dumpURLFragment({"text": sampleText}) if sampleText else ""
     openFontURL(f"http://localhost:{port}/{view}.html?{urlParams}{urlFragment}")
+
+
+def getPathFromURL(url):
+    """The path of the font that is open in one of our pages, see openFile()"""
+    project = parse_qs(url.query(QUrl.ComponentFormattingOption.FullyEncoded)).get(
+        "project"
+    )
+    if not project:
+        return None
+    path = pathlib.Path(project[0])
+    if not path.drive:
+        path = pathlib.Path("/" + project[0])
+    return path if path.exists() else None
+
+
+def showInFolder(path):
+    if sys.platform == "win32":
+        # A path can't contain quotes on Windows
+        subprocess.Popen(f'explorer /select,"{path}"')
+    elif sys.platform == "darwin":
+        subprocess.Popen(["open", "-R", str(path)])
+    else:
+        openURL(path.parent.as_uri())
 
 
 def showMessageDialog(
@@ -1285,11 +1530,33 @@ def main():
     if singleInstance:
         singleInstanceServer = SingleInstanceServer(mainWindow)  # noqa: F841
 
+    # The native styles only partly follow our colors
+    app.setStyle("Fusion")
     styleSheet = resourcePath("style/style.qss").read_text(encoding="utf-8")
-    app.setStyleSheet(styleSheet)
+    baseFont = app.font()
+
+    def applyAppearance():
+        appearance = (
+            loadAppearance(applicationSettings)
+            if fontWindowManager is None
+            else fontWindowManager.appearance
+        )
+        font = QFont(baseFont)
+        font.setPointSizeF(baseFont.pointSizeF() * appearance.scale)
+        app.setFont(font)
+        app.setPalette(makePalette(appearance))
+        app.setStyleSheet(makeStyleSheet(styleSheet, appearance))
+        mainWindow.setAppearance(appearance)
+
+    if fontWindowManager is None:
+        colorSchemeChanged = applyAppearance
+    else:
+        fontWindowManager.appearanceCallback = applyAppearance
+        colorSchemeChanged = fontWindowManager.colorSchemeChanged
+    applyAppearance()
     app.styleHints().colorSchemeChanged.connect(
-        # Delay slightly so Windows finishes updating its system palette before re-applying QSS
-        lambda: QTimer.singleShot(50, lambda: app.setStyleSheet(styleSheet))
+        # Delay slightly so Windows finishes updating its system palette first
+        lambda: QTimer.singleShot(50, colorSchemeChanged)
     )
 
     thread = callInNewThread(queueGetter, queue, mainWindow.messageFromServer)

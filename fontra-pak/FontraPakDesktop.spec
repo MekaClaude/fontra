@@ -62,7 +62,7 @@ def buildWindowsVersionResource():
 
 datas = [("icon/FontraIcon.ico", "icon"), ("style/*.qss", "style")]
 binaries = [(shutil.which("sr-aef"), ".")]
-hiddenimports = ["fontwindow", "FontraPakMain"]
+hiddenimports = ["appearance", "titlebar", "fontwindow", "FontraPakMain"]
 
 for moduleName in [
     "fontra",
