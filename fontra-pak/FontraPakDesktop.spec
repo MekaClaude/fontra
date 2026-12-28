@@ -66,7 +66,7 @@ def buildWindowsVersionResource():
     )
 
 
-datas = [("icon/FontraIcon.ico", "icon"), ("style/*.qss", "style")]
+datas = [("icon/FontraIcon.ico", "icon"), ("style/*.qss", "style"), ("LICENSE", ".")]
 binaries = [(shutil.which("sr-aef"), ".")]
 hiddenimports = ["appearance", "titlebar", "fontwindow", "FontraPakMain"]
 

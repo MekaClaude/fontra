@@ -4,7 +4,7 @@
   "identifier": "com.fontra.plugins.sketch-to-release",
   "version": "1.0.0",
   "author": "Meka Claude",
-  "license": "MIT",
+  "license": "GPL-3.0",
   "init": "init.js",
   "function": "init"
 }
