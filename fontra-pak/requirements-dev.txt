@@ -1,0 +1,5 @@
+pyinstaller==6.22.3
+# delocate is macOS-only, not needed for Windows builds
+# git+https://github.com/justvanrossum/delocate.git
+# delocate==0.12.0
+pytest==9.2.0

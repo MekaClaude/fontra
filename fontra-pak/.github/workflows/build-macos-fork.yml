@@ -1,0 +1,214 @@
+name: Build macOS app (unsigned)
+
+# Builds a macOS disk image of *this fork*.
+#
+# The upstream workflow (python-app.yml) builds the upstream fontra from
+# git, and then signs and notarizes the result — which needs the signing
+# certificate and the notarization credentials that this fork does not have.
+#
+# This workflow builds the fontra of the fork's own branch instead, and
+# produces an *unsigned* disk image. It is meant for testing on Apple
+# Silicon; a signed build needs the certificates.
+
+on:
+  workflow_dispatch:
+    inputs:
+      fontra_ref:
+        description: "The fontra branch to build"
+        default: "code-review-feedback-42427"
+        required: false
+        type: string
+
+jobs:
+  build-macos:
+    # Use an Intel macOS runner: since November 2026 GitHub's macOS arm64
+    # pool intermittently assigns a runner that never comes online, so the
+    # job is cancelled after ~15 min with zero steps (actions/runner#4833,
+    # runner-images#15291). Intel jobs are unaffected. This is safe here:
+    # macos/ensure_universal_wheels.py was written for x86 runners too — it
+    # downloads both x86 and arm64 wheels and fuses them, so the spec's
+    # universal2 build still gets fat binaries.
+    runs-on: macos-15-intel
+    permissions:
+      contents: write
+
+    steps:
+      - name: Git checkout (fontra-pak)
+        uses: actions/checkout@v4
+
+      - name: Git checkout (fontra)
+        uses: actions/checkout@v4
+        with:
+          repository: MekaClaude/fontra
+          ref: ${{ inputs.fontra_ref }}
+          path: fontra
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20.x
+          cache: npm
+          cache-dependency-path: fontra/package-lock.json
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install dependencies
+        run: |
+          set -o pipefail
+          python -m pip install --upgrade pip
+          # Install the fontra of the fork instead of the upstream one, so
+          # that the app is the fork's. The wheel build hook of fontra runs
+          # `npm install` and `npm run bundle`, so the client bundle in the
+          # image is the one of this fork.
+          sed 's|git+https://github.com/fontra/fontra.git|./fontra|' requirements.txt > requirements-fork.txt
+          pip install -r requirements-fork.txt 2>&1 | tee pip_log.txt
+          pip install -r requirements-dev.txt
+
+      - name: Make and install universal wheels
+        run: |
+          # FontraPak.spec builds a universal2 app, so every compiled
+          # dependency has to be a fat binary. The wheels that pip serves
+          # on an arm64 runner are arm64 only, so they are merged into
+          # universal2 wheels first.
+          pip install delocate
+          python macos/ensure_universal_wheels.py pip_log.txt
+          pip install --force build/universal_wheels/*.whl
+
+      - name: Stamp the version
+        run: |
+          python - <<'EOF'
+          import datetime
+          import pathlib
+          import re
+          import zoneinfo
+
+          import fontra
+
+          now = datetime.datetime.now(zoneinfo.ZoneInfo("Europe/Paris"))
+          version = f"{now.year}.{now.month:02d}.{now.day:02d}.{now.hour:02d}"
+          path = pathlib.Path(fontra.__file__).parent / "_version.py"
+          text = path.read_text(encoding="utf-8")
+          text = re.sub(
+              r"__version__ = version = '[^']*'",
+              f"__version__ = version = '{version}'",
+              text,
+          )
+          text = re.sub(
+              r"__version_tuple__ = version_tuple = \([^)]*\)",
+              f"__version_tuple__ = version_tuple = "
+              f"({now.year}, {now.month}, {now.day}, {now.hour})",
+              text,
+          )
+          path.write_text(text, encoding="utf-8")
+          print("stamped", version)
+          with open("version.txt", "w", encoding="utf-8") as f:
+              f.write(version)
+          EOF
+
+      - name: Verify stamped version module
+        # Fail here, with a clear traceback, if a future stamp produces
+        # invalid Python (e.g. a leading-zero month in the version tuple)
+        # instead of letting PyInstaller die inside the .spec import.
+        run: python -c "import fontra; print('stamped version:', fontra.__version__)"
+
+      - name: Build app with PyInstaller
+        run: pyinstaller FontraPak.spec -y
+      - name: Install the versioned client bundle
+        # The wheel build hook regenerates the client with whatever npm
+        # resolves on the runner, which can leave the frozen app without
+        # the HTML entry point the launcher opens (localhost:8000/fontoverview.html
+        # -> 404). Copy the client committed at fontra_ref instead: HTML and
+        # hashed JS/CSS then always match, and the shipped UI is the one
+        # that is under version control.
+        run: |
+          set -e
+          CLIENT="dist/Fontra Pak.app/Contents/Resources/fontra/client"
+          mkdir -p "$CLIENT"
+          cp -R fontra/src/fontra/client/. "$CLIENT/"
+          echo "--- client entry pages in the app ---"
+          ls -la "$CLIENT"/*.html
+          for page in editor.html fontoverview.html fontinfo.html applicationsettings.html; do
+            test -f "$CLIENT/$page"
+          done
+
+      - name: Record version-control provenance
+        run: |
+          set -e
+          FONTRA_SHA=$(git -C fontra rev-parse HEAD)
+          PAK_SHA=$(git rev-parse HEAD)
+          VERSION=$(cat version.txt)
+          cat > "dist/Fontra Pak.app/Contents/Resources/FONTRA_BUILD_INFO.txt" <<EOF
+          Fontra Pak build provenance
+          version: $VERSION
+          fontra_ref: ${{ inputs.fontra_ref }}
+          fontra_commit: $FONTRA_SHA
+          fontra-pak_commit: $PAK_SHA
+          built_at_utc: $(date -u +"%Y-%m-%dT%H:%M:%SZ")
+          EOF
+          cat "dist/Fontra Pak.app/Contents/Resources/FONTRA_BUILD_INFO.txt"
+
+      - name: Re-sign the modified app bundle
+        # PyInstaller signs the BUNDLE at the end of its build. Copying the
+        # client in and writing the provenance file afterwards invalidates
+        # that signature, which makes macOS report "app is damaged and
+        # cannot be opened". Re-sign with an ad-hoc identity and verify.
+        run: |
+          set -e
+          codesign --force --deep --sign - "dist/Fontra Pak.app"
+          codesign --verify --deep --strict --verbose=2 "dist/Fontra Pak.app"
+
+      - name: Check what the app contains
+        run: |
+          # The plug-ins of the fork must be inside the bundle, and the
+          # client must be the bundle of the fork.
+          echo "--- plug-in manifests in the app ---"
+          find "dist/Fontra Pak.app" -name plugin.json | sort
+          echo "--- the course corpus ---"
+          find "dist/Fontra Pak.app" -name course.json -exec ls -la {} \;
+          echo "--- the client bundle ---"
+          find "dist/Fontra Pak.app" -name "fontra-core*.js" -exec ls -la {} \;
+          echo "--- the app identity ---"
+          plutil -p "dist/Fontra Pak.app/Contents/Info.plist" | head -20
+
+      - name: Build the disk image
+        run: |
+          python macos/build_dmg.py "dist/Fontra Pak.app" "dist/FontraPak-MacOS-arm64.dmg"
+          ls -la dist
+
+      - name: Store the disk image
+        uses: actions/upload-artifact@v4
+        with:
+          name: FontraPak-MacOS-arm64
+          path: ./dist/*.dmg
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # The release is the permanent download page: the Actions artifact
+          # needs a login and disappears after ninety days.
+          VERSION="$(cat version.txt)"
+          TAG="v${VERSION}"
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" \
+              --title "Fontra Pak ${VERSION} (macOS arm64)" \
+              --notes "macOS disk image, universal2 (Apple Silicon and Intel).
+
+          Built from this fork: \`code-review-feedback-42427\`.
+
+          The image is **ad-hoc signed** but **not notarized**: the signing
+          certificate and the notarization credentials live in the upstream
+          repository, not in this fork. On the first launch, use
+          right-click → Open (clic droit → Ouvrir). If Finder still reports
+          that the app is damaged, remove the download quarantine with:
+          \`xattr -cr "/Applications/Fontra Pak.app"\`
+
+          It installs on a Mac. A \`.dmg\` cannot be installed on a phone:
+          iPhone apps are \`.ipa\` and Android apps are \`.apk\`."
+          fi
+          gh release upload "$TAG" "dist/FontraPak-MacOS-arm64.dmg" \
+            --repo "$GITHUB_REPOSITORY" --clobber
+          echo "published: https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG"
