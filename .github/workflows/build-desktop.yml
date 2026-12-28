@@ -32,6 +32,8 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
+      - name: Keep the line endings of the repository
+        run: git config --global core.autocrlf false
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with: { node-version: 22.x, cache: npm }
