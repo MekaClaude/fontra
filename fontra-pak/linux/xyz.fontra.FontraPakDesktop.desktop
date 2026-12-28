@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Fontra Pak Desktop
+GenericName=Font Editor
+Comment=Draw and edit fonts
+Comment[fr]=Dessiner et modifier des polices
+Exec=fontra-pak-desktop %F
+Icon=xyz.fontra.FontraPakDesktop
+Terminal=false
+Categories=Graphics;VectorGraphics;
+MimeType=font/ttf;font/otf;font/woff;font/woff2;application/x-designspace+xml;application/x-glyphs;

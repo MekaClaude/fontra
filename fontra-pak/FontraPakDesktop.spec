@@ -1,5 +1,6 @@
 # -*- mode: python ; coding: utf-8 -*-
-"""Fontra Pak with its own window for fonts (Qt WebEngine), for Windows and macOS.
+"""Fontra Pak with its own window for fonts (Qt WebEngine), for Windows, macOS
+and Linux.
 
 This is an addition to FontraPak.spec, which upstream owns. The differences:
 
@@ -9,16 +10,21 @@ This is an addition to FontraPak.spec, which upstream owns. The differences:
 - it has a name of its own, so it can be installed next to Fontra Pak.
 
 Build with: pyinstaller FontraPakDesktop.spec -y
+
+On macOS this makes an app for both kinds of Mac, which needs universal wheels (see
+macos/ensure_universal_wheels.py). Set FONTRA_MAC_ARCH to x86_64 or arm64 to make an
+app for one kind, on a Mac of that kind, with the wheels that pip installs.
+
+On Linux, linux/build_deb.sh makes a Debian package of the result.
 """
 
+import os
 import shutil
 import sys
 from importlib.metadata import PackageNotFoundError
 
 from fontra import __version__ as fontraVersion
 from PyInstaller.utils.hooks import collect_all, copy_metadata
-
-assert sys.platform in {"win32", "darwin"}, "use FontraPak.spec for Linux"
 
 appName = "Fontra Pak Desktop"
 
@@ -98,7 +104,11 @@ exe = EXE(
     name=appName,
     console=False,
     icon="icon/FontraIcon.ico",
-    target_arch="universal2" if sys.platform == "darwin" else None,
+    target_arch=(
+        os.environ.get("FONTRA_MAC_ARCH", "universal2")
+        if sys.platform == "darwin"
+        else None
+    ),
     version=buildWindowsVersionResource() if sys.platform == "win32" else None,
 )
 coll = COLLECT(exe, a.binaries, a.datas, name=appName)

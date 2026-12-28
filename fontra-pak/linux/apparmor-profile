@@ -1,0 +1,8 @@
+# Ubuntu 23.10 and newer only let programs with a profile make the sandbox that the
+# web engine runs pages in. This profile allows that, and restricts nothing else.
+abi <abi/4.0>,
+include <tunables/global>
+
+profile fontra-pak-desktop "/opt/fontra-pak-desktop/{Fontra Pak Desktop,_internal/PyQt6/Qt6/libexec/QtWebEngineProcess}" flags=(unconfined) {
+  userns,
+}
