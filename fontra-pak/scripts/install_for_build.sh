@@ -10,11 +10,19 @@ sed -e '/fontra\/fontra\.git/d' \
     -e 's|fontra-glyphs\.git|&@a307b0b5d4cb6c32d44f7e1a46d4026672091750|' \
     -e 's|fontra-rcjk\.git|&@9078afe71a24c2b549c04517d1b8671cbc38562d|' \
     fontra-pak/requirements.txt > fontra-pak/build-requirements.txt
+# pip would take the newest versions that fontra allows. With sr-aef 0.1.3, fonts with
+# kerning groups lose their kerning when they are opened.
+{
+    sed -e 's/\[.*\]//' requirements.txt
+    echo "fontc==0.6.0"
+    echo "fontmake==3.11.1"
+} > fontra-pak/build-constraints.txt
 python -m pip install --upgrade pip
-python -m pip install . -r fontra-pak/build-requirements.txt \
+python -m pip install . -c fontra-pak/build-constraints.txt \
+    -r fontra-pak/build-requirements.txt \
     -r fontra-pak/requirements-desktop.txt -r fontra-pak/requirements-dev.txt \
     | tee fontra-pak/pip_log.txt
-rm fontra-pak/build-requirements.txt
+rm fontra-pak/build-requirements.txt fontra-pak/build-constraints.txt
 
 # An app for the other kind of Mac needs libraries that have both kinds of code
 if [ "$(uname)" = Darwin ] && [ "${FONTRA_MAC_ARCH:-universal2}" != "$(uname -m)" ]; then
@@ -46,3 +54,22 @@ shutil.copytree(source / "client", package / "client")
 shutil.copy(source / "_version.py", package / "_version.py")
 EOF
 python -c "import fontra; print('fontra', fontra.__version__, fontra.__file__)"
+
+# Opening a font file must keep its kerning, also when it has kerning groups
+python - <<'EOF'
+import asyncio
+import pathlib
+
+from fontra.backends import getFileSystemBackend
+
+data = pathlib.Path("../test-py/data").resolve()
+for name in [
+    "sourcesans/SourceSans3-Regular.subset.otf",
+    "sourcesans/SourceSans3VF-Upright.subset.otf",
+    "mutatorsans/MutatorSans.ttf",
+]:
+    kerning = asyncio.run(getFileSystemBackend(data / name).getKerning())
+    pairs = sum(len(values) for k in kerning.values() for values in k.values.values())
+    assert pairs, f"{name} lost its kerning"
+    print("kerning", name, pairs)
+EOF

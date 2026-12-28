@@ -95,6 +95,8 @@ a = Analysis(
     datas=datas,
     hiddenimports=hiddenimports,
 )
+# pip notes there in which folder the app was built
+a.datas = [entry for entry in a.datas if os.path.basename(entry[0]) != "direct_url.json"]
 pyz = PYZ(a.pure)
 exe = EXE(
     pyz,
