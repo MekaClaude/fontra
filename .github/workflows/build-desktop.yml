@@ -6,8 +6,7 @@ name: Build the desktop app
 # - a Debian package, tested on Debian 12 and 13 and on Ubuntu 24.04
 #
 # The files are stored with the run, for 90 days. Nothing is published as a release.
-# The apps are not signed with a certificate. To make the Windows installer on a PC,
-# see "Check on" in the page of each run.
+# The apps are not signed with a certificate.
 
 on:
   push:
