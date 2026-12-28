@@ -79,7 +79,9 @@ function Invoke-Command2($verb, $arg) {
               if ("$now" -eq $arg) { $stayed++ } else {
                 $stayed = 0
                 if ("$now") { $text = $now }
-                [void][W]::SendMessage($edit, 12, $None, $arg)
+                # Type it: Windows Server ignores a text that was only put in the field
+                [void][V]::SendMessage($edit, 0xB1, $None, [IntPtr](-1))
+                foreach ($c in $arg.ToCharArray()) { [void][V]::SendMessage($edit, 0x102, [IntPtr][int]$c, [IntPtr]1) }
               }
               Start-Sleep -Milliseconds 200
             }
