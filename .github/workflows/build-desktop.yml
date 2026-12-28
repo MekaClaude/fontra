@@ -156,6 +156,15 @@ jobs:
           codesign --verify --deep --strict "dist/Fontra Pak Desktop.app"
           lipo -archs "dist/Fontra Pak Desktop.app/Contents/MacOS/Fontra Pak Desktop"
 
+      - name: Check that every library is for this kind of Mac
+        working-directory: fontra-pak
+        run: |
+          find "dist/Fontra Pak Desktop.app" -type f -print0 | while IFS= read -r -d '' f; do
+            archs=$(lipo -archs "$f" 2>/dev/null) || continue
+            echo "$archs" | grep -qw "$FONTRA_MAC_ARCH" && echo fine || echo "WRONG: $archs $f"
+          done | sort | uniq -c | tee archs.txt
+          ! grep WRONG archs.txt
+
       - name: Find the oldest macOS that it runs on
         working-directory: fontra-pak
         run: |
@@ -278,8 +287,11 @@ jobs:
           $SUDO apt-get update -q
           $SUDO apt-get install -y -q --no-install-recommends ./package/*.deb > install.log || { tail -30 install.log; exit 1; }
           $SUDO apt-get install -y -q --no-install-recommends xvfb xauth xdotool imagemagick openbox > /dev/null
-          echo "--- libraries that are not found"
-          find /opt/fontra-pak-desktop -type f \( -name "*.so*" -o -name QtWebEngineProcess \) -exec ldd {} \; 2>/dev/null | grep "not found" | sort | uniq -c || true
+          echo "--- libraries that are neither in the package nor on the system"
+          find /opt/fontra-pak-desktop -type f \( -name "*.so*" -o -name QtWebEngineProcess \) -exec ldd {} \; 2>/dev/null |
+            awk '/not found/{print $1}' | sort -u | while read -r lib; do
+              [ -n "$(find /opt/fontra-pak-desktop -name "$lib" -print -quit)" ] || echo "missing: $lib"
+            done
           EOF
           cat > run.sh <<'EOF'
           openbox & sleep 1
