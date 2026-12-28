@@ -2,8 +2,6 @@
 
 **Date:** 2026-12-09 · **Branch:** `code-review-feedback-42427` · **Status:** Phase 0 (POC plugin, retired), Phase 1 (core tool), Phase 2 (skeletonise + per-source persistence), Phase 3 (seeded variants + calt) all shipped and verified in the real editor.
 
-Companion document: `docs/puppet-stroke-handwritten-report.md` (the pre-build evaluation/brainstorm).
-
 ---
 
 ## 1. Executive summary

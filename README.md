@@ -7,7 +7,7 @@ Fontra is an in-development browser-based font editor. It consists of two main p
 - Fontra client — runs in the browser, written in JavaScript
 - Fontra server — runs locally or on a remote machine, written in Python
 
-This fork adds a desktop app, a new layout and lessons for new type designers. See [how this version was made](docs/project/README.md).
+This fork adds a desktop app, a new layout and lessons for new type designers.
 
 ## Installing Fontra
 

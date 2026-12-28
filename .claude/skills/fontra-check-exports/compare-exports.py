@@ -3,7 +3,7 @@
     venv/Scripts/python.exe compare-exports.py SOURCE.fontra EXPORTED_FOLDER
 
 Prints OK, DIFFERENT, REFUSED or UNREADABLE per file and exits with 1 when something differs.
-A difference is not always a fault: SKILL.md lists the expected ones.
+A difference is not always a fault: some formats have no place for some data.
 """
 
 import asyncio

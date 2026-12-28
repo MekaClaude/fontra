@@ -1,6 +1,6 @@
 // A first check of a build, about a minute:  node smoke.mjs <Out folder>
 // Draws, edits, undoes, opens every panel and the main pages, then quits. A pass here
-// does not replace the full list in ../checklist.md.
+// does not replace trying everything by hand.
 import { connect } from "./driver.mjs";
 
 const app = await connect(process.argv[2]);

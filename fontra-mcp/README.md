@@ -48,7 +48,7 @@ venv/Scripts/python.exe -m pip install -e ./fontra-mcp
       "fontra": {
         "type": "local",
         "command": [
-          "D:/DEVWEB/MINIMAX AGENT/fontra/fontra/venv/Scripts/python.exe",
+          "C:/path/to/fontra/venv/Scripts/python.exe",
           "-m", "fontra_mcp.server"
         ],
         "cwd": ".",

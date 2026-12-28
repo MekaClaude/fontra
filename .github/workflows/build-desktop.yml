@@ -7,7 +7,7 @@ name: Build the desktop app
 #
 # The files are stored with the run, for 90 days. Nothing is published as a release.
 # The apps are not signed with a certificate. To make the Windows installer on a PC,
-# see .claude/skills/fontra-build-installer.
+# see "Check on" in the page of each run.
 
 on:
   push:
