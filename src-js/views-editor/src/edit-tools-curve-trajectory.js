@@ -82,6 +82,7 @@ try {
 export class CurveTrajectoryTool extends BaseTool {
   iconPath = "/images/tool-curve-trajectory.svg";
   identifier = "curve-trajectory";
+  titleSuffixKey = "shortcuts.kind.tool";
 
   constructor(editor) {
     super(editor);

@@ -18,6 +18,8 @@ const TRIANGLE_GUARDIAN_IDENTIFIER = "fontra.triangle.guardian";
 
 export default class TriangleGuardianPanel extends Panel {
   identifier = "triangle-guardian-panel";
+  // The plug-in with the same name has a panel, too
+  titleSuffixKey = "shortcuts.kind.built-in-panel";
   iconPath = "/images/tool-triangle-guardian.svg";
 
   static styles = `

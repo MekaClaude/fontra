@@ -114,6 +114,7 @@ export function pointInTriangle(pt, A, B, C, eps = 0.01) {
 export class TriangleGuardianTool extends BaseTool {
   iconPath = "/images/tool-triangle-guardian.svg";
   identifier = "triangle-guardian";
+  titleSuffixKey = "shortcuts.kind.tool";
 
   constructor(editor) {
     super(editor);
