@@ -335,6 +335,24 @@ class App {
     throw new Error(`no page like ${pattern}: ${seen}`);
   }
 
+  // Without earlier settings, the app opens the font overview instead of the editor.
+  // Open the editor from there, like the page does.
+  async openEditor() {
+    await this.page(/(editor|fontoverview)\.html/);
+    const isOpen = async () =>
+      (await this.targets().catch(() => [])).some((t) => /editor\.html/.test(t.url));
+    for (let i = 0; i < 32; i++, await sleep(250)) if (await isOpen()) return;
+    const overview = await this.page(/fontoverview\.html/);
+    await overview.send("Runtime.evaluate", {
+      expression: `{
+        const url = new URL(location.href);
+        url.pathname = url.pathname.replace("fontoverview", "editor");
+        window.open(url);
+      }`,
+      userGesture: true,
+    });
+  }
+
   // See agent.ps1 for the commands
   async agent(command) {
     const file = (name) => path.join(this.out, name);
@@ -388,6 +406,7 @@ class App {
 export async function connect(out) {
   if (!out) throw new Error("pass the -Out folder of start-app.ps1");
   const app = new App(out);
+  await app.openEditor();
   app.editor = await (await app.page(/editor\.html/, Editor)).prepare();
   return app;
 }

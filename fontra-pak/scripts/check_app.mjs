@@ -1,5 +1,5 @@
 // Starts a built app with a copy of a font, and checks that it works. For macOS and
-// Linux; on Windows the skill fontra-test-app does more. Needs Node 22, no packages.
+// Linux; on Windows, use smoke.mjs of the skill fontra-test-app. Needs Node 22, no packages.
 //   node check_app.mjs <program> <font> <folder for pictures>
 // On Linux, xdotool has to be installed, and an X display has to be there.
 import { execFileSync, spawn } from "node:child_process";
@@ -74,39 +74,7 @@ async function saveAs(file) {
   execFileSync("xdotool", ["key", "Return"]);
 }
 
-// The app opens the font overview. Open the glyph editor from there, like a click would.
-async function openEditor() {
-  for (const end = Date.now() + 90000; Date.now() < end; await sleep(500)) {
-    const targets = await fetch("http://127.0.0.1:9377/json")
-      .then((response) => response.json())
-      .catch(() => []);
-    if (targets.some((t) => /editor\.html/.test(t.url))) return;
-    const target = targets.find((t) => /fontoverview\.html/.test(t.url));
-    if (!target) continue;
-    await sleep(4000);
-    const socket = new WebSocket(target.webSocketDebuggerUrl);
-    await new Promise((resolve) => (socket.onopen = resolve));
-    const expression = `
-      const url = new URL(location.href);
-      url.pathname = url.pathname.replace("fontoverview", "editor");
-      window.open(url);
-      document.title`;
-    socket.send(
-      JSON.stringify({
-        id: 1,
-        method: "Runtime.evaluate",
-        params: { expression, userGesture: true },
-      })
-    );
-    const answer = await new Promise((resolve) => (socket.onmessage = resolve));
-    check("open the font", true, JSON.parse(answer.data).result.result?.value);
-    socket.close();
-    return;
-  }
-}
-
 try {
-  await openEditor();
   const app = await connect(out);
   const { editor } = app;
   const web = await editor.js("return navigator.userAgent");
