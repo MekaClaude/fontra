@@ -12,8 +12,20 @@ sed -e '/fontra\/fontra\.git/d' \
     fontra-pak/requirements.txt > fontra-pak/build-requirements.txt
 python -m pip install --upgrade pip
 python -m pip install . -r fontra-pak/build-requirements.txt \
-    -r fontra-pak/requirements-desktop.txt -r fontra-pak/requirements-dev.txt
+    -r fontra-pak/requirements-desktop.txt -r fontra-pak/requirements-dev.txt \
+    | tee fontra-pak/pip_log.txt
 rm fontra-pak/build-requirements.txt
+
+# An app for the other kind of Mac needs libraries that have both kinds of code
+if [ "$(uname)" = Darwin ] && [ "${FONTRA_MAC_ARCH:-universal2}" != "$(uname -m)" ]; then
+    (
+        cd fontra-pak
+        python -m pip install delocate
+        python macos/ensure_universal_wheels.py pip_log.txt
+        python -m pip install --force-reinstall --no-deps build/universal_wheels/*.whl
+    )
+fi
+rm fontra-pak/pip_log.txt
 
 # Installing fontra bundles the client again and writes a version of its own. The app
 # gets the client and the version that are in the repository.

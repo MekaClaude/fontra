@@ -31,10 +31,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-15-intel, arch: x86_64, name: Intel }
-          - { os: macos-15, arch: arm64, name: Apple-Silicon }
+          - { arch: x86_64, name: Intel }
+          - { arch: arm64, name: Apple-Silicon }
     name: macOS, ${{ matrix.name }}
-    runs-on: ${{ matrix.os }}
+    # Both are made on an Intel machine. GitHub has too few machines with Apple Silicon
+    # since December 2026 (actions/runner-images#15291), so only the check needs one.
+    runs-on: macos-15-intel
     timeout-minutes: 60
     env:
       FONTRA_MAC_ARCH: ${{ matrix.arch }}
@@ -79,11 +81,31 @@ jobs:
           path: fontra-pak/dist/*.dmg
           if-no-files-found: error
 
-      - name: Check the app from the disk image
+  macos-check:
+    name: Check on ${{ matrix.name }}
+    needs: macos
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-15-intel, name: Intel }
+          - { os: macos-15, name: Apple-Silicon }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 22.x }
+      - uses: actions/download-artifact@v8
+        with: { name: "macOS-${{ matrix.name }}", path: image }
+
+      - name: Install the app from the disk image and check it
         run: |
-          hdiutil attach -nobrowse -mountpoint /tmp/image fontra-pak/dist/*.dmg
+          hdiutil attach -nobrowse -mountpoint /tmp/image image/*.dmg
           cp -R "/tmp/image/Fontra Pak Desktop.app" /Applications/
           hdiutil detach /tmp/image
+          codesign --verify --deep --strict "/Applications/Fontra Pak Desktop.app"
           node fontra-pak/scripts/check_app.mjs \
             "/Applications/Fontra Pak Desktop.app/Contents/MacOS/Fontra Pak Desktop" \
             test-common/fonts/MutatorSans.fontra checked

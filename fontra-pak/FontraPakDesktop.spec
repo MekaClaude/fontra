@@ -13,7 +13,7 @@ Build with: pyinstaller FontraPakDesktop.spec -y
 
 On macOS this makes an app for both kinds of Mac, which needs universal wheels (see
 macos/ensure_universal_wheels.py). Set FONTRA_MAC_ARCH to x86_64 or arm64 to make an
-app for one kind, on a Mac of that kind, with the wheels that pip installs.
+app for one kind. On a Mac of that kind, the wheels that pip installs are enough.
 
 On Linux, linux/build_deb.sh makes a Debian package of the result.
 """
