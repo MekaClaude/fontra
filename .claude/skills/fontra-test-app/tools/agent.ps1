@@ -69,9 +69,20 @@ function Invoke-Command2($verb, $arg) {
         foreach ($d in [W]::Dialogs($AppId)) {
           $edit = [W]::Child($d, 'Edit', 1001); $save = [W]::Child($d, 'Button', 1)
           if ($edit -ne 0 -and $save -ne 0) {
+            # The dialog fills in its own suggestion a moment after it appears, and would
+            # overwrite the path: write it until it has stayed for a second
             $text = New-Object Text.StringBuilder 300
             [void][W]::SendMessage($edit, 13, [IntPtr]300, $text)
-            [void][W]::SendMessage($edit, 12, $None, $arg)
+            for ($stayed = 0; $stayed -lt 5 -and $i -lt 100; $i++) {
+              $now = New-Object Text.StringBuilder 300
+              [void][W]::SendMessage($edit, 13, [IntPtr]300, $now)
+              if ("$now" -eq $arg) { $stayed++ } else {
+                $stayed = 0
+                if ("$now") { $text = $now }
+                [void][W]::SendMessage($edit, 12, $None, $arg)
+              }
+              Start-Sleep -Milliseconds 200
+            }
             [void][W]::PostMessage($save, 245, $None, $None)
             return "'$([W]::Txt($d))' suggested '$text'"
           }

@@ -36,7 +36,7 @@ Installed-Size: $(du -sk "$ROOT" | cut -f1)
 Section: graphics
 Priority: optional
 Homepage: https://github.com/MekaClaude/fontra
-Depends: libc6 (>= 2.35), libstdc++6 (>= 12), libgcc-s1, libgl1, libegl1, libopengl0, libgbm1, libdrm2, libfontconfig1, libfreetype6, libx11-6, libx11-xcb1, libxcb1, libxcb-dri3-0, libasound2t64 | libasound2, libnss3, libnspr4, libdbus-1-3, libglib2.0-0t64 | libglib2.0-0, libwayland-client0, libwayland-cursor0, libwayland-egl1, libwayland-server0, libatomic1, ca-certificates, xdg-utils
+Depends: libc6 (>= 2.35), libstdc++6 (>= 12), libgcc-s1, libgl1, libegl1, libopengl0, libgbm1, libdrm2, libfontconfig1, libfreetype6, libx11-6, libx11-xcb1, libxcb1, libxcb-dri3-0, libasound2t64 | libasound2, libnss3, libnspr4, libdbus-1-3, libglib2.0-0t64 | libglib2.0-0, libwayland-client0, libwayland-cursor0, libwayland-egl1, libwayland-server0, libatomic1, libpulse0, ca-certificates, xdg-utils
 Description: font editor for type designers
  Fontra with its own window: draw glyphs, space and kern them, learn type design
  with the built-in courses, and export fonts. No browser is needed.
