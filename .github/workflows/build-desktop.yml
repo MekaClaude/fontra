@@ -261,6 +261,10 @@ jobs:
           path: fontra-pak/dist/*.deb
           if-no-files-found: error
 
+      - name: Test the window with tabs
+        working-directory: fontra-pak
+        run: python -m pytest -q tests/test_fontwindow.py
+
   debian-check:
     name: Check on ${{ matrix.system }}
     needs: debian

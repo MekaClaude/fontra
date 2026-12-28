@@ -14,6 +14,7 @@ import json
 import os
 import pathlib
 import secrets
+import sys
 
 from PyQt6.QtCore import (
     QBuffer,
@@ -79,6 +80,13 @@ CHROMIUM_FLAGS = [
     "--process-per-site",
     "--disable-features=SpareRendererForSitePerProcess",
 ]
+
+if sys.platform == "darwin":
+    # The web engine of Qt 6.7, which we only use for macOS, crashes when a page that
+    # has opened a dialog is closed or reloaded: it looks for the data of the dialogs
+    # in the document it is deleting. With this, a new document doesn't take over the
+    # place of the old one, but gets a place (a "render frame host") of its own.
+    CHROMIUM_FLAGS.append("--enable-features=RenderDocument:level/all-frames")
 
 # A browser brings a page to the front if another page asks for it: with
 # window.focus(), or by opening a window with a name that is in use. The web engine

@@ -411,6 +411,21 @@ def main():
 
         check("remembers client settings", settingsPersist)
 
+        def reloadsAfterDialog():
+            # With Qt 6.7, leaving a page that had opened a dialog crashed the app
+            js(
+                overview,
+                "const d = document.createElement('dialog'); document.body.append(d);"
+                "d.showModal(); d.close(); d.remove();",
+            )
+            wait(500)
+            js(overview, "window.beforeReload = true; location.reload()")
+            waitFor(lambda: js(overview, "return !window.beforeReload"), 10)
+            wait(1000)
+            return overview in views
+
+        check("reloads a page that had a dialog", reloadsAfterDialog)
+
         def closes():
             count = len(views)
             tabs.setCurrentWidget(editor)

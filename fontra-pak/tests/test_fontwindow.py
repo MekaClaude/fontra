@@ -79,6 +79,7 @@ def results(tmp_path_factory):
         "opens a proof sheet",
         "opens websites in the browser",
         "remembers client settings",
+        "reloads a page that had a dialog",
         "closes a tab",
         "server knows the font was closed",
         "quits with open tabs",
