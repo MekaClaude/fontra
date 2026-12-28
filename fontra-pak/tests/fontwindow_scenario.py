@@ -168,7 +168,11 @@ def main():
             QTest.keyClick(editor.focusProxy(), key, modifiers)
             wait(300)
 
-        control = Qt.KeyboardModifier.ControlModifier
+        control = (
+            Qt.KeyboardModifier.MetaModifier
+            if sys.platform == "darwin"
+            else Qt.KeyboardModifier.ControlModifier
+        )
 
         def keyboard():
             # QTest sends US key codes, whatever the keyboard layout of this computer
@@ -273,7 +277,9 @@ def main():
                 return "the icon doesn't lead to the home screen"
             titles = [button.text() for button in bar.menuButtons]
             tabs.setCurrentWidget(editor)
-            return titles == ["File", "Settings", "Help"] or titles
+            isMac = sys.platform == "darwin"
+            expected = [] if isMac else ["File", "Settings", "Help"]
+            return titles == expected or ["home menus", *titles]
 
         check("shows the menus of the page in the title bar", titleBar)
 
