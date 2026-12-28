@@ -78,21 +78,33 @@ for (const format of formats) {
 }
 
 // Cancel one. Neither the file nor a work folder may stay behind.
-await app.editor.action("action.export-as.ttf", { wait: false });
-await app.agent(`savedialog|${path.join(folder, "cancelled.ttf")}`);
-let pressed = "";
-for (let i = 0; i < 30 && !pressed.startsWith("pressed"); i++) {
-  await sleep(100);
-  pressed = await app.agent("button|^(Cancel|Annuler)$");
+// Only press Cancel in the progress window: the Save dialog has a button like that too.
+// A fast PC can finish first, so try a few times.
+const cancelled = path.join(folder, "cancelled.ttf");
+let result = "";
+for (let attempt = 0; attempt < 4 && !result; attempt++) {
+  await app.editor.action("action.export-as.ttf", { wait: false });
+  await app.agent(`savedialog|${cancelled}`);
+  let pressed = "";
+  for (let i = 0; i < 60 && !pressed.startsWith("pressed"); i++) {
+    const state = await app.agent("state");
+    if (/Export as ttf/.test(state)) pressed = await app.agent("button|^(Cancel|Annuler)$");
+    else if (fs.existsSync(cancelled)) break;
+  }
+  await sleep(6000);
+  if (/was exported as/.test(await app.agent("texts"))) {
+    console.log("cancel: the export was finished first, trying again");
+    await app.agent("button|^OK$");
+    await sleep(700);
+    fs.rmSync(cancelled, { force: true });
+    continue;
+  }
+  const left = fs
+    .readdirSync(folder)
+    .filter((name) => /^cancelled|^\.fontra-export/.test(name));
+  result = `${pressed || "NOT PRESSED"}, ${left.length ? `LEFT BEHIND ${left}` : "nothing left behind"}`;
 }
-await sleep(6000);
-const left = fs
-  .readdirSync(folder)
-  .filter((name) => /^cancelled|^\.fontra-export/.test(name));
-console.log(
-  "cancel:",
-  pressed,
-  left.length ? `LEFT BEHIND ${left}` : "nothing left behind"
-);
+console.log("cancel:", result || "never in time");
+if (!/nothing left/.test(result)) app.errors.push(`cancel: ${result}`);
 fs.writeFileSync(path.join(folder, "refused.json"), JSON.stringify(refused));
 await app.finish();
