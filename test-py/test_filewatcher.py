@@ -2,11 +2,21 @@ import asyncio
 import os
 import pathlib
 import shutil
+import sys
 from contextlib import aclosing
 
 from watchfiles import Change
 
 from fontra.backends.filewatcher import FileWatcher
+
+# macOS can take longer to start watching, and to report a change
+DELAY = 1.0 if sys.platform == "darwin" else 0.15
+
+
+async def waitFor(condition, timeout=10):
+    endTime = asyncio.get_running_loop().time() + timeout
+    while not condition() and asyncio.get_running_loop().time() < endTime:
+        await asyncio.sleep(0.02)
 
 
 async def test_filewatcher_basic(tmpdir):
@@ -33,7 +43,7 @@ async def test_filewatcher_basic(tmpdir):
 
     watcher = FileWatcher(callback)
 
-    delay = 0.15
+    delay = DELAY
 
     async with aclosing(watcher):
         watcher.setPaths([testDir_1])
@@ -88,7 +98,7 @@ async def test_filewatcher_ignoreNextChange(tmp_path):
 
     watcher = FileWatcher(callback)
 
-    delay = 0.15
+    delay = DELAY
 
     async with aclosing(watcher):
         watcher.setPaths([testDir])
@@ -96,6 +106,9 @@ async def test_filewatcher_ignoreNextChange(tmp_path):
 
         # we expect a change
         testPath.write_text("hello")
+        # Wait until it is reported: if that happens after the next write, it can't be
+        # distinguished from our own change
+        await waitFor(lambda: collectedChanges)
         await asyncio.sleep(delay)
 
         testPath.write_text("hello2")
