@@ -9,6 +9,7 @@ import { canFix, describeShort, fixFinding } from "./shape-coach.js";
 import { SHAPE_COACH_LAYER, getFindings } from "./shape-coach-layer.js";
 import { TUTORIALS } from "./shape-coach-tutorials.js";
 import { getSnapping } from "./snapping.js";
+import { translateDocument, translateText } from "@fontra/core/translate-text.js";
 
 const SCHOOL_PANEL_ID = "type-design-course";
 
@@ -181,24 +182,26 @@ export default class ShapeCoachPanel extends Panel {
       });
     const wasOpen = this._switches.querySelector("details")?.open;
     const details = html.createDomElement("details", {}, [
-      html.createDomElement("summary", { class: "quiet" }, ["Snapping options"]),
+      html.createDomElement("summary", { class: "quiet" }, [
+        translateText("Snapping options"),
+      ]),
       html.div({ class: "options" }, [
-        option("snapToMetrics", "Baseline, x-height and other lines"),
-        option("snapToPoints", "Other points"),
-        option("snapToGuides", "Guidelines"),
+        option("snapToMetrics", translateText("Baseline, x-height and other lines")),
+        option("snapToPoints", translateText("Other points")),
+        option("snapToGuides", translateText("Guidelines")),
         html.div({ class: "quiet" }, [
-          "Hold Ctrl (Cmd on a Mac) while you drag to move freely.",
+          translateText("Hold Ctrl (Cmd on a Mac) while you drag to move freely."),
         ]),
       ]),
     ]);
     details.open = !!wasOpen;
     this._switches.replaceChildren(
       this._checkbox(
-        "Show marks on the letter",
+        translateText("Show marks on the letter"),
         layers[SHAPE_COACH_LAYER],
         (checked) => (layers[SHAPE_COACH_LAYER] = checked)
       ),
-      option("snapping", "Snap while drawing and dragging"),
+      option("snapping", translateText("Snap while drawing and dragging")),
       details
     );
   }
@@ -216,7 +219,9 @@ export default class ShapeCoachPanel extends Panel {
     if (!glyph) {
       children.push(
         html.createDomElement("p", { class: "quiet" }, [
-          "Double-click a letter to edit it. Tips about its lines and curves show up here.",
+          translateText(
+            "Double-click a letter to edit it. Tips about its lines and curves show up here."
+          ),
         ])
       );
     } else {
@@ -237,7 +242,7 @@ export default class ShapeCoachPanel extends Panel {
       }
       if (good.length) {
         const details = html.createDomElement("details", {}, [
-          html.createDomElement("summary", {}, [`${good.length} good`]),
+          html.createDomElement("summary", {}, [translateText("%0 good", good.length)]),
           this._renderList(good),
         ]);
         details.open = this._goodIsOpen || active?.level === "good";
@@ -250,7 +255,9 @@ export default class ShapeCoachPanel extends Panel {
       children.push(
         html.div({ class: "actions" }, [
           this._button(
-            `Show ${hidden.length} hidden tip${hidden.length > 1 ? "s" : ""}`,
+            hidden.length > 1
+              ? translateText("Show %0 hidden tips", hidden.length)
+              : translateText("Show 1 hidden tip"),
             () => {
               applicationSettingsController.model.shapeCoachHiddenKinds = [];
             }
@@ -280,10 +287,12 @@ export default class ShapeCoachPanel extends Panel {
   }
 
   _renderCard(finding, toImprove) {
-    const tutorial = TUTORIALS[finding.kind];
+    const tutorial = translateDocument(TUTORIALS[finding.kind]);
     const actions = [];
     if (canFix(finding) && this._editedGlyph?.canEdit) {
-      const fix = this._button("Fix it for me", () => this._fix(finding));
+      const fix = this._button(translateText("Fix it for me"), () =>
+        this._fix(finding)
+      );
       fix.classList.add("primary");
       actions.push(fix);
     }
@@ -291,16 +300,18 @@ export default class ShapeCoachPanel extends Panel {
     if (others.length) {
       const next =
         toImprove[(toImprove.indexOf(finding) + 1) % toImprove.length] ?? others[0];
-      actions.push(this._button("Next", () => this._pick(next)));
+      actions.push(this._button(translateText("Next"), () => this._pick(next)));
     }
     if (tutorial.lesson && this._schoolPanel) {
       actions.push(
-        this._button("Open the lesson", () => this._openLesson(tutorial.lesson))
+        this._button(translateText("Open the lesson"), () =>
+          this._openLesson(tutorial.lesson)
+        )
       );
     }
     if (finding.level !== "good") {
       actions.push(
-        this._button("Hide this tip", () => {
+        this._button(translateText("Hide this tip"), () => {
           const settings = applicationSettingsController.model;
           settings.shapeCoachHiddenKinds = [
             ...(settings.shapeCoachHiddenKinds || []),
@@ -312,8 +323,14 @@ export default class ShapeCoachPanel extends Panel {
     return html.createDomElement("section", { class: "card" }, [
       html.createDomElement("h3", {}, [tutorial.title]),
       html.div({ class: "drawings" }, [
-        ...(tutorial.before ? [drawing(tutorial.before, "Now", "fix")] : []),
-        drawing(tutorial.after, tutorial.before ? "Better" : "Good", "good"),
+        ...(tutorial.before
+          ? [drawing(tutorial.before, translateText("Now"), "fix")]
+          : []),
+        drawing(
+          tutorial.after,
+          tutorial.before ? translateText("Better") : translateText("Good"),
+          "good"
+        ),
       ]),
       html.createDomElement("p", {}, [tutorial.why]),
       html.createDomElement(
@@ -352,7 +369,7 @@ export default class ShapeCoachPanel extends Panel {
           isFixed = fixFinding(path, finding) || isFixed;
         }
       }
-      return "Shape Coach fix";
+      return translateText("Shape Coach fix");
     });
     this.activeKey = null;
     this._followSelection = false;
@@ -360,7 +377,9 @@ export default class ShapeCoachPanel extends Panel {
       // The point numbers changed
       this.sceneController.selection = new Set();
     }
-    this.notice = isFixed ? "Fixed. Undo brings the old shape back." : null;
+    this.notice = isFixed
+      ? translateText("Fixed. Undo brings the old shape back.")
+      : null;
     this.update();
   }
 
@@ -383,12 +402,14 @@ export default class ShapeCoachPanel extends Panel {
 
 function getHeading(count, path) {
   if (!path.numPoints) {
-    return "Nothing drawn yet";
+    return translateText("Nothing drawn yet");
   }
   if (!count) {
-    return "Looking good";
+    return translateText("Looking good");
   }
-  return count === 1 ? "1 thing to look at" : `${count} things to look at`;
+  return count === 1
+    ? translateText("1 thing to look at")
+    : translateText("%0 things to look at", count);
 }
 
 const capitalize = (text) => text[0].toUpperCase() + text.slice(1);

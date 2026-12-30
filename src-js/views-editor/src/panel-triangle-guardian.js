@@ -1,10 +1,5 @@
 import Panel from "./panel.js";
-import {
-  div,
-  label,
-  input,
-  span,
-} from "@fontra/core/html-utils.js";
+import { div, label, input, span } from "@fontra/core/html-utils.js";
 import { ObservableController } from "@fontra/core/observable-object.js";
 import { parseSelection } from "@fontra/core/utils.js";
 
@@ -13,6 +8,7 @@ import {
   pointInTriangle,
   isDegenerate,
 } from "./edit-tools-triangle-guardian.js";
+import { translateText } from "@fontra/core/translate-text.js";
 
 const TRIANGLE_GUARDIAN_IDENTIFIER = "fontra.triangle.guardian";
 
@@ -105,7 +101,8 @@ export default class TriangleGuardianPanel extends Panel {
         } else {
           this.tool[key] = val;
         }
-        if (key !== "triangleOpacity" && key !== "enabled") this._scheduleViolationScan();
+        if (key !== "triangleOpacity" && key !== "enabled")
+          this._scheduleViolationScan();
       }
     });
 
@@ -133,20 +130,26 @@ export default class TriangleGuardianPanel extends Panel {
   _buildEnableSection() {
     this._enableBtn = input({
       type: "button",
-      value: this._controller.model.enabled ? "ON" : "OFF",
+      value: this._controller.model.enabled
+        ? translateText("ON")
+        : translateText("OFF"),
       style: `width: 100%; padding: 3px 0; font-size: 12px; font-weight: 600; cursor: pointer;
         border: 1px solid var(--ui-border-color); border-radius: var(--ui-radius-m);
         ${this._getEnableButtonColors()}`,
     });
     this._enableBtn.addEventListener("click", () => {
-      this._controller.setItem("enabled", !this._controller.model.enabled, { senderID: "panel" });
+      this._controller.setItem("enabled", !this._controller.model.enabled, {
+        senderID: "panel",
+      });
     });
     return div({ class: "tg-section" }, [this._enableBtn]);
   }
 
   _updateEnableButton() {
     if (!this._enableBtn) return;
-    this._enableBtn.value = this._controller.model.enabled ? "ON" : "OFF";
+    this._enableBtn.value = this._controller.model.enabled
+      ? translateText("ON")
+      : translateText("OFF");
     this._enableBtn.style.cssText += this._getEnableButtonColors();
   }
 
@@ -157,14 +160,14 @@ export default class TriangleGuardianPanel extends Panel {
   }
 
   _buildModeSection() {
-    const title = div({ class: "tg-section-title" }, "Mode");
+    const title = div({ class: "tg-section-title" }, translateText("Mode"));
     const rows = [];
 
     const toggles = [
-      { key: "showAllSegments", label: "Show all segments" },
-      { key: "educationalMode", label: "Educational mode" },
-      { key: "highlightViolations", label: "Highlight violations" },
-      { key: "showSCurveLabels", label: "S-curve labels" },
+      { key: "showAllSegments", label: translateText("Show all segments") },
+      { key: "educationalMode", label: translateText("Educational mode") },
+      { key: "highlightViolations", label: translateText("Highlight violations") },
+      { key: "showSCurveLabels", label: translateText("S-curve labels") },
     ];
 
     for (const { key, label: lbl } of toggles) {
@@ -172,19 +175,14 @@ export default class TriangleGuardianPanel extends Panel {
       chk.addEventListener("change", () => {
         this._controller.setItem(key, chk.checked, { senderID: this });
       });
-      rows.push(
-        div({ class: "tg-row" }, [
-          label({ class: "tg-label" }, lbl),
-          chk,
-        ])
-      );
+      rows.push(div({ class: "tg-row" }, [label({ class: "tg-label" }, lbl), chk]));
     }
 
     return div({ class: "tg-section" }, [title, ...rows]);
   }
 
   _buildAppearanceSection() {
-    const title = div({ class: "tg-section-title" }, "Appearance");
+    const title = div({ class: "tg-section-title" }, translateText("Appearance"));
     const slider = input({
       type: "range",
       min: 0,
@@ -210,7 +208,7 @@ export default class TriangleGuardianPanel extends Panel {
     return div({ class: "tg-section" }, [
       title,
       div({ class: "tg-row" }, [
-        label({ class: "tg-label" }, "Triangle opacity"),
+        label({ class: "tg-label" }, translateText("Triangle opacity")),
         slider,
         valLabel,
       ]),
@@ -218,7 +216,7 @@ export default class TriangleGuardianPanel extends Panel {
   }
 
   _buildViolationsSection() {
-    const title = div({ class: "tg-section-title" }, "Violations");
+    const title = div({ class: "tg-section-title" }, translateText("Violations"));
     return div({ class: "tg-section" }, [title, this._violationList]);
   }
 
@@ -255,7 +253,11 @@ export default class TriangleGuardianPanel extends Panel {
 
         const { apex, isSCurve } = computeApex(P0, P1, P2, P3);
         if (isSCurve) {
-          violations.push({ contour: ci, segment: segment.segmentIndex || ci, issue: "S-curve" });
+          violations.push({
+            contour: ci,
+            segment: segment.segmentIndex || ci,
+            issue: translateText("S-curve"),
+          });
           continue;
         }
         if (!apex) continue;
@@ -264,9 +266,13 @@ export default class TriangleGuardianPanel extends Panel {
         const p2Out = !pointInTriangle(P2, P0, P3, apex);
         if (p1Out || p2Out) {
           const parts = [];
-          if (p1Out) parts.push("handle A");
-          if (p2Out) parts.push("handle B");
-          violations.push({ contour: ci, segment: segment.segmentIndex || ci, issue: parts.join(", ") });
+          if (p1Out) parts.push(translateText("handle A"));
+          if (p2Out) parts.push(translateText("handle B"));
+          violations.push({
+            contour: ci,
+            segment: segment.segmentIndex || ci,
+            issue: parts.join(", "),
+          });
         }
       }
     }

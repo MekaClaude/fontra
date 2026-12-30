@@ -1,4 +1,5 @@
 import { getCodePointFromGlyphName, getSuggestedGlyphName } from "./glyph-data.js";
+import { translateText } from "./translate-text.js";
 
 export const glyphSetDataFormats = [
   {
@@ -20,7 +21,7 @@ export function parseGlyphSet(sourceData, dataFormat, dataOptions) {
     case "tsv/csv":
       return parseGlyphSetGlyphTable(sourceLines, dataOptions);
     default:
-      throw new Error(`unknown data format: ${dataFormat}`);
+      throw new Error(translateText("unknown data format: %0", dataFormat));
   }
 }
 
@@ -54,10 +55,11 @@ function parseGlyphSetGlyphTable(sourceLines, dataOptions) {
     // code point column OR the glyph name column
     if (isNaN(glyphNameColumnIndex) && isNaN(codePointColumnIndex)) {
       throw new Error(
-        `invalid glyph name column and/or code point column:
-        “${dataOptions.glyphNameColumn}” / “${dataOptions.codePointColumn}”.
-
-        Without a table header, these values must be zero-based indices.`
+        translateText(
+          "invalid glyph name column and/or code point column:\n        “%0” / “%1”.\n\n        Without a table header, these values must be zero-based indices.",
+          dataOptions.glyphNameColumn,
+          dataOptions.codePointColumn
+        )
       );
     }
   }
@@ -73,14 +75,18 @@ function parseGlyphSetGlyphTable(sourceLines, dataOptions) {
       if (isNaN(glyphNameColumnIndex) && dataOptions.glyphNameColumn) {
         glyphNameColumnIndex = tableHeader.indexOf(dataOptions.glyphNameColumn);
         if (glyphNameColumnIndex < 0) {
-          throw new Error(`invalid glyphNameColumn: ${dataOptions.glyphNameColumn}`);
+          throw new Error(
+            translateText("invalid glyphNameColumn: %0", dataOptions.glyphNameColumn)
+          );
         }
       }
 
       if (isNaN(codePointColumnIndex) && dataOptions.codePointColumn) {
         codePointColumnIndex = tableHeader.indexOf(dataOptions.codePointColumn);
         if (codePointColumnIndex < 0) {
-          throw new Error(`invalid codePointColumn: ${dataOptions.codePointColumn}`);
+          throw new Error(
+            translateText("invalid codePointColumn: %0", dataOptions.codePointColumn)
+          );
         }
       }
       continue;

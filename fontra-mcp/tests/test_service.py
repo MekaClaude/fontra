@@ -1,5 +1,6 @@
 """Tests for the fontra-mcp service layer (reads, gated writes, workflow)."""
 
+import os
 import pathlib
 import shutil
 
@@ -630,22 +631,22 @@ async def test_add_source_validates_axis_location(writeService):
 async def test_set_kerning(writeService):
     result = await writeService.setKerning(
         "MutatorSans.fontra",
-        {"T / o": -30},
+        {"T / Q": -30},
         sourceIdentifier="light-condensed",
         dryRun=False,
     )
     assert result["written"] is True
     kerning = await writeService.getKerning("MutatorSans.fontra", maxPairs=5000)
     table = next(iter(kerning["sources"].values()))
-    assert "T / o" in table["values"]
+    assert "T / Q" in table["values"]
     index = table["sourceIdentifiers"].index("light-condensed")
-    assert table["values"]["T / o"][index] == -30
+    assert table["values"]["T / Q"][index] == -30
 
 
 async def test_set_kerning_accepts_pair_objects(writeService):
     result = await writeService.setKerning(
         "MutatorSans.fontra",
-        [{"left": "T", "right": "o", "value": -42}],
+        [{"left": "T", "right": "Q", "value": -42}],
         sourceIdentifier="light-condensed",
         dryRun=False,
     )
@@ -653,7 +654,7 @@ async def test_set_kerning_accepts_pair_objects(writeService):
     kerning = await writeService.getKerning("MutatorSans.fontra", maxPairs=5000)
     table = next(iter(kerning["sources"].values()))
     index = table["sourceIdentifiers"].index("light-condensed")
-    assert table["values"]["T / o"][index] == -42
+    assert table["values"]["T / Q"][index] == -42
 
 
 # ----------------------------------------------------------------------
@@ -775,7 +776,7 @@ async def test_part_library_flags_orphans(service, writeService):
     await writeService.componentFromSelection(
         "MutatorSans.fontra", "acute", [0], layerName="light-condensed", dryRun=False
     )
-    await writeService.deleteGlyph("MutatorSans.fontra", "acute", dryRun=False)
+    await writeService.deleteGlyph("MutatorSans.fontra", "acute", dryRun=False, force=True)
     lib = await writeService.partLibrary("MutatorSans.fontra")
     part = next(p for p in lib["parts"] if p["name"] == "_part.acute")
     assert part["usedBy"] == []
@@ -823,7 +824,7 @@ async def test_part_health_reports_mixed_path_and_components(writeService):
 
 
 async def test_part_health_reports_missing_component(writeService):
-    await writeService.deleteGlyph("MutatorSans.fontra", "acute", dryRun=False)
+    await writeService.deleteGlyph("MutatorSans.fontra", "acute", dryRun=False, force=True)
     health = await writeService.partHealth("MutatorSans.fontra")
     assert health["ok"] is False
     assert any(
@@ -836,7 +837,7 @@ async def test_part_health_reports_orphan_part(writeService):
     await writeService.componentFromSelection(
         "MutatorSans.fontra", "acute", [0], layerName="light-condensed", dryRun=False
     )
-    await writeService.deleteGlyph("MutatorSans.fontra", "acute", dryRun=False)
+    await writeService.deleteGlyph("MutatorSans.fontra", "acute", dryRun=False, force=True)
     health = await writeService.partHealth("MutatorSans.fontra")
     assert any(
         i["check"] == "orphan-part" and i["glyph"] == "_part.acute"
@@ -1102,7 +1103,7 @@ def test_multi_root_resolution(tmp_path):
     rootA.mkdir()
     rootB.mkdir()
     shutil.copytree(FONT_PATH, rootB / "MutatorSans.fontra")
-    service = FontService(root=f"{rootA};{rootB}")
+    service = FontService(root=f"{rootA}{os.pathsep}{rootB}")
     import asyncio
 
     result = asyncio.run(service.openFont("MutatorSans.fontra"))
@@ -1117,7 +1118,7 @@ def test_resolve_dir_tries_every_root(tmp_path):
     rootB = tmp_path / "b"
     rootA.mkdir()
     (rootB / "sub").mkdir(parents=True)
-    service = FontService(root=f"{rootA};{rootB}")
+    service = FontService(root=f"{rootA}{os.pathsep}{rootB}")
     resolved = service._resolveDir("sub")
     assert resolved == (rootB / "sub").resolve()
 

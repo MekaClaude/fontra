@@ -49,7 +49,7 @@ export class BaseInfoPanel extends MultiPanelBasePanel {
     const info = this.undoStack.getTopUndoRedoRecord(isRedo)?.info;
     return (
       (isRedo ? translate("action.redo") : translate("action.undo")) +
-      (info ? " " + info.label : "")
+      (info ? " " + translate(info.label) : "")
     );
   }
 

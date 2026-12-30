@@ -21,6 +21,7 @@ import { checkExercise, createLab, difference } from "./lab.js";
 import { createStage, createWord } from "./stage.js";
 import { AXIS_NAMES, LETTERS } from "./stroke.js";
 import { STYLE } from "./style.js";
+import { translate } from "./texts.js";
 
 export const PANEL_ID = "variable-components";
 const SCAN_LIMIT = 1000;
@@ -87,7 +88,7 @@ export class VariableComponentsPanel extends HTMLElement {
 
   _save() {
     if (!saveProgress(this.storage, this.progress)) {
-      this._say("Your progress could not be saved in this browser.");
+      this._say(translate("Your progress could not be saved in this browser."));
     }
   }
 
@@ -135,11 +136,11 @@ export class VariableComponentsPanel extends HTMLElement {
   actionLabel(action) {
     const [kind, argument] = action.split(":");
     return {
-      text: "Show in the editor",
-      fontinfo: "Open the font axes",
-      workshop: `Open ${argument} in the workshop`,
-      add: "Put the practice stroke in my font",
-      myfont: "Check my font",
+      text: translate("Show in the editor"),
+      fontinfo: translate("Open the font axes"),
+      workshop: translate("Open %0 in the workshop", argument),
+      add: translate("Put the practice stroke in my font"),
+      myfont: translate("Check my font"),
     }[kind];
   }
 
@@ -174,7 +175,7 @@ export class VariableComponentsPanel extends HTMLElement {
   _openPanel(tagName, panelId, pluginName, go) {
     const panel = document.querySelector(tagName);
     if (!panel) {
-      this._say(`Turn on the ${pluginName} plug-in to open this.`);
+      this._say(translate("Turn on the %0 plug-in to open this.", pluginName));
       return;
     }
     go(panel);
@@ -192,7 +193,9 @@ export class VariableComponentsPanel extends HTMLElement {
     const { fontController } = this.editorController;
     if (fontController.readOnly) {
       this._say(
-        "This font cannot be changed here. Save it as a .fontra or .ufo font first."
+        translate(
+          "This font cannot be changed here. Save it as a .fontra or .ufo font first."
+        )
       );
       return;
     }
@@ -201,21 +204,32 @@ export class VariableComponentsPanel extends HTMLElement {
     try {
       const { added, existing, records } = await addPractice(fontController, letter);
       const name = letter ? letterName(letter.name) : STROKE_NAME;
-      const show = btn("Show in the editor", () => this._showText(`/${name}`));
+      const show = btn(translate("Show in the editor"), () =>
+        this._showText(`/${name}`)
+      );
       if (!added.includes(name)) {
-        this._say(`Your font already has ${name}, so I left it as it is.`, show);
+        this._say(
+          translate("Your font already has %0, so I left it as it is.", name),
+          show
+        );
         return;
       }
       this._say(
-        `Added ${added.join(" and ")}. ${
-          existing.length ? `It uses the ${existing.join(", ")} you already had. ` : ""
-        }Your own glyphs were not changed.`,
+        translate(
+          "Added %0. %1Your own glyphs were not changed.",
+          added.join(translate(" and ")),
+          existing.length
+            ? translate("It uses the %0 you already had. ", existing.join(", "))
+            : ""
+        ),
         show,
-        btn("Undo", () => this._undoAdd(records))
+        btn(translate("Undo"), () => this._undoAdd(records))
       );
     } catch (error) {
       console.error("Variable Components: could not add the glyphs.", error);
-      this._say(`The practice glyphs could not be added. ${error.message || error}`);
+      this._say(
+        translate("The practice glyphs could not be added. %0", error.message || error)
+      );
     } finally {
       this._busy = false;
     }
@@ -232,12 +246,15 @@ export class VariableComponentsPanel extends HTMLElement {
       const { kept } = await removePractice(fontController, records);
       this._say(
         kept.length
-          ? `I kept ${kept.join(" and ")}, because you have changed or used it since.`
-          : "Taken out again. Your font is as it was."
+          ? translate(
+              "I kept %0, because you have changed or used it since.",
+              kept.join(translate(" and "))
+            )
+          : translate("Taken out again. Your font is as it was.")
       );
     } catch (error) {
       console.error("Variable Components: could not undo.", error);
-      this._say(`That could not be undone here. ${error.message || error}`);
+      this._say(translate("That could not be undone here. %0", error.message || error));
     }
   }
 
@@ -261,9 +278,9 @@ export class VariableComponentsPanel extends HTMLElement {
       el(
         "div",
         { class: "tabs" },
-        tab("course", "Course"),
-        tab("workshop", "Workshop"),
-        tab("myfont", "My font")
+        tab("course", translate("Course")),
+        tab("workshop", translate("Workshop")),
+        tab("myfont", translate("My font"))
       ),
       this.noticeBox,
       ...body.filter(Boolean)
@@ -275,7 +292,7 @@ export class VariableComponentsPanel extends HTMLElement {
     return el(
       "p",
       { class: "problem" },
-      "The drawings to adjust need a newer version of the app."
+      translate("The drawings to adjust need a newer version of the app.")
     );
   }
 
@@ -283,11 +300,13 @@ export class VariableComponentsPanel extends HTMLElement {
     const done = countDone(this.progress);
     const next = nextLesson(this.progress);
     return [
-      el("h2", {}, "Variable Components"),
+      el("h2", {}, translate("Variable Components")),
       el(
         "p",
         { class: "soft" },
-        "Draw one stroke that you can adjust, and build a whole word from it."
+        translate(
+          "Draw one stroke that you can adjust, and build a whole word from it."
+        )
       ),
       this.lab ? createWord({ el, core: this.core, lab: this.lab }) : null,
       el(
@@ -295,17 +314,27 @@ export class VariableComponentsPanel extends HTMLElement {
         { class: "bar" },
         el("i", { style: `width:${(done / LESSONS.length) * 100}%` })
       ),
-      el("p", { class: "soft" }, `${done} of ${LESSONS.length} lessons done`),
+      el(
+        "p",
+        { class: "soft" },
+        translate("%0 of %1 lessons done", done, LESSONS.length)
+      ),
       next
         ? btn(
-            `${done || this.progress.last ? "Continue" : "Start"}: ${next.title}`,
+            translate(
+              "%0: %1",
+              done || this.progress.last ? translate("Continue") : translate("Start"),
+              next.title
+            ),
             () => this.open("lesson", next.id),
             { class: "primary" }
           )
         : el(
             "p",
             {},
-            "You have done every lesson. Now find one movement in your own letters that deserves a part."
+            translate(
+              "You have done every lesson. Now find one movement in your own letters that deserves a part."
+            )
           ),
       ...UNITS.flatMap((unit) => [
         el("h3", {}, unit.title),
@@ -327,13 +356,16 @@ export class VariableComponentsPanel extends HTMLElement {
           )
         ),
       ]),
-      el("h3", {}, "Where this comes from"),
+      el("h3", {}, translate("Where this comes from")),
       el(
         "p",
         { class: "item" },
-        "The technique is shown in the video ",
+        translate("The technique is shown in the video "),
         link(VIDEO.title, VIDEO.url),
-        ` by ${VIDEO.by}. The lessons, drawings and exercises here were made for this course.`
+        translate(
+          " by %0. The lessons, drawings and exercises here were made for this course.",
+          VIDEO.by
+        )
       ),
       ...FURTHER_READING.map((item) =>
         el(
@@ -343,23 +375,23 @@ export class VariableComponentsPanel extends HTMLElement {
           el("div", {}, item.why)
         )
       ),
-      el("h3", {}, "Go on from here"),
+      el("h3", {}, translate("Go on from here")),
       el(
         "div",
         { class: "row" },
-        btn("Find the key parts of my font", () =>
+        btn(translate("Find the key parts of my font"), () =>
           this._openPanel(
             "sketch-to-release-panel",
             "sketch-to-release",
-            "Sketch to Release",
+            translate("Sketch to Release"),
             (panel) => panel.open?.("parts")
           )
         ),
-        btn("Read about letter families", () =>
+        btn(translate("Read about letter families"), () =>
           this._openPanel(
             "type-design-course-panel",
             "type-design-course",
-            "Type Design School",
+            translate("Type Design School"),
             (panel) =>
               panel._setView?.({
                 kind: "lesson",
@@ -383,14 +415,14 @@ export class VariableComponentsPanel extends HTMLElement {
         "p",
         { class: "soft" },
         link(
-          `Watch this step in the video, from ${clock(lesson.at)}`,
+          translate("Watch this step in the video, from %0", clock(lesson.at)),
           videoAt(lesson.at)
         )
       ),
-      el("h3", {}, "Try it"),
+      el("h3", {}, translate("Try it")),
       el("p", { class: "soft" }, lesson.note),
       this._renderScene(lesson.scene),
-      el("h3", {}, "Do it in your font"),
+      el("h3", {}, translate("Do it in your font")),
       el(
         "ol",
         {},
@@ -410,15 +442,17 @@ export class VariableComponentsPanel extends HTMLElement {
         )
       ),
       lesson.exercise ? this._renderExercise(lesson) : this._renderQuiz(lesson),
-      el("h3", {}, "Common mistakes"),
+      el("h3", {}, translate("Common mistakes")),
       el("ul", {}, ...lesson.mistakes.map((text) => el("li", {}, text))),
       el(
         "div",
         { class: "row", style: "margin-top:1.6em" },
-        previous ? btn("← Previous", () => this.open("lesson", previous.id)) : null,
-        btn("All lessons", () => this.open("course")),
+        previous
+          ? btn(translate("← Previous"), () => this.open("lesson", previous.id))
+          : null,
+        btn(translate("All lessons"), () => this.open("course")),
         next
-          ? btn("Next lesson →", () => this.open("lesson", next.id), {
+          ? btn(translate("Next lesson →"), () => this.open("lesson", next.id), {
               class: "primary",
             })
           : null
@@ -445,7 +479,7 @@ export class VariableComponentsPanel extends HTMLElement {
         ? el(
             "div",
             { class: "row" },
-            btn("Reset", () => stage.setLetter(letter))
+            btn(translate("Reset"), () => stage.setLetter(letter))
           )
         : null
     );
@@ -484,31 +518,37 @@ export class VariableComponentsPanel extends HTMLElement {
       );
       if (passed) {
         this._markDone(lesson);
-        say(true, "Correct. This lesson is done.");
+        say(true, translate("Correct. This lesson is done."));
       } else if (missed) {
-        say(false, "The joins fit, but the letter lost its thick side.");
+        say(false, translate("The joins fit, but the letter lost its thick side."));
       } else {
         say(
           false,
           exercise.joins
-            ? `Not yet. At one join the ends are still ${Math.round(largest)} units apart.`
-            : `Not yet. The outline is still up to ${Math.round(largest)} units away.`
+            ? translate(
+                "Not yet. At one join the ends are still %0 units apart.",
+                Math.round(largest)
+              )
+            : translate(
+                "Not yet. The outline is still up to %0 units away.",
+                Math.round(largest)
+              )
         );
       }
     };
     return el(
       "div",
       { class: "exercise" },
-      el("h3", {}, "Exercise"),
+      el("h3", {}, translate("Exercise")),
       el("p", {}, exercise.task),
       stage.element,
       el(
         "div",
         { class: "row" },
-        btn("Check", check, { class: "primary" }),
-        btn("Hint", () => say(false, exercise.hint)),
-        btn("Show the solution", () => stage.setLetter(target)),
-        btn("Start again", () => stage.setLetter(start))
+        btn(translate("Check"), check, { class: "primary" }),
+        btn(translate("Hint"), () => say(false, exercise.hint)),
+        btn(translate("Show the solution"), () => stage.setLetter(target)),
+        btn(translate("Start again"), () => stage.setLetter(start))
       ),
       verdict
     );
@@ -528,7 +568,7 @@ export class VariableComponentsPanel extends HTMLElement {
     return el(
       "div",
       { class: "exercise" },
-      el("h3", {}, "Check yourself"),
+      el("h3", {}, translate("Check yourself")),
       el("p", {}, lesson.quiz.question),
       el("div", { class: "row" }, ...buttons),
       verdict
@@ -537,11 +577,13 @@ export class VariableComponentsPanel extends HTMLElement {
 
   _renderWorkshop() {
     const heading = [
-      el("h2", {}, "Workshop"),
+      el("h2", {}, translate("Workshop")),
       el(
         "p",
         { class: "soft" },
-        "Build the letters yourself. The strokes are in their places. You set their sliders. The grey shape is one good answer, not the only one."
+        translate(
+          "Build the letters yourself. The strokes are in their places. You set their sliders. The grey shape is one good answer, not the only one."
+        )
       ),
     ];
     if (!this.lab) return [...heading, this._noLab()];
@@ -555,8 +597,8 @@ export class VariableComponentsPanel extends HTMLElement {
       const distance = Math.round(difference(this.lab, letter, example));
       status.textContent =
         distance <= 6
-          ? "This matches the grey shape."
-          : `Up to ${distance} units away from the grey shape.`;
+          ? translate("This matches the grey shape.")
+          : translate("Up to %0 units away from the grey shape.", distance);
       word.replaceChildren(
         createWord({
           ...tools,
@@ -590,7 +632,10 @@ export class VariableComponentsPanel extends HTMLElement {
               this.workshop = key;
               this.render();
             },
-            { ariaPressed: String(key === name), ariaLabel: `Letter ${key}` }
+            {
+              ariaPressed: String(key === name),
+              ariaLabel: translate("Letter %0", key),
+            }
           )
         )
       ),
@@ -599,19 +644,28 @@ export class VariableComponentsPanel extends HTMLElement {
       el(
         "div",
         { class: "row" },
-        btn("Show the example", () => stage.setLetter(example)),
-        btn("Start again", () => stage.setLetter(workshopLetter(name))),
-        btn("Put this letter in my font", () =>
+        btn(translate("Show the example"), () => stage.setLetter(example)),
+        btn(translate("Start again"), () => stage.setLetter(workshopLetter(name))),
+        btn(translate("Put this letter in my font"), () =>
           this.addToFont({ name, letter: stage.getLetter() })
         )
       ),
       el(
         "p",
         { class: "soft" },
-        `This adds two new glyphs, ${STROKE_NAME} and ${letterName(name)}. Your own ${name} stays as it is.`
+        translate(
+          "This adds two new glyphs, %0 and %1. Your own %2 stays as it is.",
+          STROKE_NAME,
+          letterName(name),
+          name
+        )
       ),
-      el("h3", {}, "Your word so far"),
-      el("p", { class: "soft" }, "Letters you have not touched show the example."),
+      el("h3", {}, translate("Your word so far")),
+      el(
+        "p",
+        { class: "soft" },
+        translate("Letters you have not touched show the example.")
+      ),
       word,
     ];
   }
@@ -619,17 +673,21 @@ export class VariableComponentsPanel extends HTMLElement {
   // --- my font ---------------------------------------------------------------
 
   _renderMyFont() {
-    this.glyphBox = el("div", {}, el("p", { class: "soft" }, "Reading the glyph…"));
+    this.glyphBox = el(
+      "div",
+      {},
+      el("p", { class: "soft" }, translate("Reading the glyph…"))
+    );
     this.scanBox = el("div", {});
     this._refreshMyFont();
     return [
-      el("h2", {}, "Parts in my font"),
+      el("h2", {}, translate("Parts in my font")),
       this.glyphBox,
       el(
         "div",
         { class: "row" },
-        btn("Look again", () => this._refreshMyFont()),
-        btn("Find all adjustable parts", () => this._scan())
+        btn(translate("Look again"), () => this._refreshMyFont()),
+        btn(translate("Find all adjustable parts"), () => this._scan())
       ),
       this.scanBox,
     ];
@@ -658,7 +716,7 @@ export class VariableComponentsPanel extends HTMLElement {
         ? remarks.map(({ level, text }) =>
             el("p", { class: `problem ${level === "look" ? "look" : ""}` }, text)
           )
-        : [el("p", { class: "problem fine" }, "No problems found.")])
+        : [el("p", { class: "problem fine" }, translate("No problems found."))])
     );
   }
 
@@ -672,7 +730,11 @@ export class VariableComponentsPanel extends HTMLElement {
       const glyph = name ? (await fontController.getGlyph(name))?.glyph : null;
       if (!glyph) {
         box.replaceChildren(
-          el("p", {}, "Select a glyph in the editor, then press “Look again”.")
+          el(
+            "p",
+            {},
+            translate("Select a glyph in the editor, then press “Look again”.")
+          )
         );
         return;
       }
@@ -681,10 +743,15 @@ export class VariableComponentsPanel extends HTMLElement {
       if (box !== this.glyphBox) return;
       const adjustable = Object.entries(parts).filter(([, part]) => isPart(part));
       const about = isPart(glyph)
-        ? `An adjustable part with ${glyph.axes.map((axis) => axis.name).join(", ")}.`
+        ? translate(
+            "An adjustable part with %0.",
+            glyph.axes.map((axis) => axis.name).join(", ")
+          )
         : adjustable.length
-          ? `Built with ${adjustable.map(([part]) => part).join(", ")}.`
-          : "This glyph has no axes of its own and uses no adjustable parts.";
+          ? translate("Built with %0.", adjustable.map(([part]) => part).join(", "))
+          : translate(
+              "This glyph has no axes of its own and uses no adjustable parts."
+            );
       const remarks = [
         ...(isPart(glyph) ? checkPart(glyph) : []),
         ...checkLetter(glyph, parts, fontAxes),
@@ -695,7 +762,11 @@ export class VariableComponentsPanel extends HTMLElement {
       box.replaceChildren(
         this._renderRemarks(name, remarks, about),
         ...adjustable.map(([part, partGlyph]) =>
-          this._renderRemarks(part, checkPart(partGlyph), "Part of this glyph")
+          this._renderRemarks(
+            part,
+            checkPart(partGlyph),
+            translate("Part of this glyph")
+          )
         )
       );
     } catch (error) {
@@ -704,7 +775,7 @@ export class VariableComponentsPanel extends HTMLElement {
         el(
           "p",
           { class: "problem" },
-          `The glyph could not be read. ${error.message || error}`
+          translate("The glyph could not be read. %0", error.message || error)
         )
       );
     }
@@ -722,7 +793,11 @@ export class VariableComponentsPanel extends HTMLElement {
       const found = [];
       for (let i = 0; i < names.length; i += SCAN_BATCH) {
         box.replaceChildren(
-          el("p", { class: "soft" }, `Reading glyph ${i + 1} of ${names.length}…`)
+          el(
+            "p",
+            { class: "soft" },
+            translate("Reading glyph %0 of %1…", i + 1, names.length)
+          )
         );
         const glyphs = await Promise.all(
           names.slice(i, i + SCAN_BATCH).map((name) => fontController.getGlyph(name))
@@ -735,32 +810,40 @@ export class VariableComponentsPanel extends HTMLElement {
       );
       if (stale()) return;
       box.replaceChildren(
-        el("h3", {}, `Adjustable parts: ${found.length}`),
+        el("h3", {}, translate("Adjustable parts: %0", found.length)),
         found.length
           ? ""
           : el(
               "p",
               {},
-              "None yet. The lesson “Draw it thin and simple” starts your first one."
+              translate(
+                "None yet. The lesson “Draw it thin and simple” starts your first one."
+              )
             ),
         ...found.map((glyph, index) =>
           this._renderRemarks(
             glyph.name,
             checkPart(glyph),
             users[index].length
-              ? `Used by ${users[index].slice(0, 12).join(", ")}${
+              ? translate(
+                  "Used by %0%1",
+                  users[index].slice(0, 12).join(", "),
                   users[index].length > 12
-                    ? ` and ${users[index].length - 12} more`
+                    ? translate(" and %0 more", users[index].length - 12)
                     : ""
-                }`
-              : "Not used by any glyph yet"
+                )
+              : translate("Not used by any glyph yet")
           )
         ),
         all.length > names.length
           ? el(
               "p",
               { class: "soft" },
-              `This looked at the first ${names.length} of ${all.length} glyphs.`
+              translate(
+                "This looked at the first %0 of %1 glyphs.",
+                names.length,
+                all.length
+              )
             )
           : ""
       );
@@ -771,7 +854,7 @@ export class VariableComponentsPanel extends HTMLElement {
         el(
           "p",
           { class: "problem" },
-          `The font could not be read. ${error.message || error}`
+          translate("The font could not be read. %0", error.message || error)
         )
       );
     }

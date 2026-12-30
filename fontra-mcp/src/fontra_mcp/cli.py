@@ -134,6 +134,41 @@ async def _run(args: argparse.Namespace) -> int:
                     _printJson(result, args.compact)
                 else:
                     print(_formatGlyphNotes(result, args.format))
+            elif args.subcommand == "draw":
+                png, info = await service.drawGlyphs(
+                    args.font,
+                    text=args.text,
+                    glyphs=args.glyphs.split(",") if args.glyphs else None,
+                    masters=args.masters.split(",") if args.masters else None,
+                    points=args.points,
+                    size=args.size,
+                )
+                with open(args.output, "wb") as file:
+                    file.write(png)
+                _printJson({**info, "output": args.output}, args.compact)
+            elif args.subcommand == "spacing":
+                _printJson(
+                    await service.getSpacing(args.font, args.glyphs.split(",")),
+                    args.compact,
+                )
+            elif args.subcommand == "check":
+                _printJson(await service.checkGlyphs(args.font), args.compact)
+            elif args.subcommand == "changes":
+                _printJson(
+                    await service.listChanges(args.font, maxChanges=args.max_changes),
+                    args.compact,
+                )
+            elif args.subcommand == "undo":
+                _printJson(
+                    await service.undoChanges(
+                        args.font,
+                        steps=args.steps,
+                        changeId=args.change_id,
+                        dryRun=not args.write,
+                        overwrite=args.overwrite,
+                    ),
+                    args.compact,
+                )
             elif args.subcommand == "export-varc":
                 glyphs = (
                     [g.strip() for g in args.glyphs.split(",") if g.strip()]
@@ -186,7 +221,7 @@ async def _run(args: argparse.Namespace) -> int:
             elif args.subcommand == "delete":
                 _printJson(
                     await service.deleteGlyph(
-                        args.font, args.glyph, dryRun=not args.write
+                        args.font, args.glyph, force=args.force, dryRun=not args.write
                     ),
                     args.compact,
                 )
@@ -413,6 +448,29 @@ def buildParser() -> argparse.ArgumentParser:
     p.add_argument("--glyphs", default=None, help="Comma-separated glyph names (default: all composites)")
     p.add_argument("--write", action="store_true", help="Actually write (default is dry-run)")
 
+    p = fsub.add_parser("draw", help="Draw text or glyphs in all masters as a PNG")
+    _addFontArgs(p)
+    p.add_argument("--text", default=None)
+    p.add_argument("--glyphs", default=None, help="Comma-separated glyph names")
+    p.add_argument("--masters", default=None, help="Comma-separated ids or names")
+    p.add_argument("--points", action="store_true", help="Show the outline points")
+    p.add_argument("--size", type=float, default=None, help="Pixels per em")
+    p.add_argument("--output", required=True, help="PNG file to write")
+    p = fsub.add_parser("spacing", help="Left side, right side and advance per master")
+    _addFontArgs(p)
+    p.add_argument("glyphs", help="Comma-separated glyph names")
+    p = fsub.add_parser("check", help="Technical problems of all glyphs")
+    _addFontArgs(p)
+    p = fsub.add_parser("changes", help="Changes made by the MCP server and this CLI")
+    _addFontArgs(p)
+    p.add_argument("--max-changes", type=int, default=20)
+    p = fsub.add_parser("undo", help="Undo the last change(s)")
+    _addFontArgs(p)
+    p.add_argument("--steps", type=int, default=1)
+    p.add_argument("--change-id", type=int, default=None)
+    p.add_argument("--overwrite", action="store_true", help="Also undo what was edited since")
+    p.add_argument("--write", action="store_true", help="Actually undo (default is dry-run)")
+
     pGlyph = sub.add_parser("glyph", help="Glyph queries")
     gsub = pGlyph.add_subparsers(dest="subcommand", required=True)
     for name in ("get", "full"):
@@ -465,6 +523,7 @@ def buildParser() -> argparse.ArgumentParser:
     p = gsub.add_parser("delete", help="Delete a glyph from the font")
     _addFontArgs(p)
     p.add_argument("glyph")
+    p.add_argument("--force", action="store_true", help="Also if other glyphs use it")
     p.add_argument("--write", action="store_true", help="Actually delete (default is dry-run)")
 
     p = gsub.add_parser("copy", help="Copy a glyph to a new name")

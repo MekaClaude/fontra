@@ -21,10 +21,13 @@ import {
   schedulePersist,
   simplifyPoints,
 } from "./sketch-store.js";
+import { translate } from "./texts.js";
 
 const BADGE_TEXT = {
-  pen: "Sketch mode — draw on the canvas · E: eraser · Ctrl+Z: undo · Esc: exit",
-  eraser: "Eraser — drag over strokes · E: pen · Ctrl+Z: undo · Esc: exit",
+  pen: translate(
+    "Sketch mode — draw on the canvas · E: eraser · Ctrl+Z: undo · Esc: exit"
+  ),
+  eraser: translate("Eraser — drag over strokes · E: pen · Ctrl+Z: undo · Esc: exit"),
 };
 
 // Radius of the eraser, in screen pixels.
@@ -88,18 +91,10 @@ export class SketchOverlay {
     this._glyph = null;
     this.onModeChange = null;
 
-    this.element.addEventListener("pointerdown", (event) =>
-      this._onPointerDown(event)
-    );
-    this.element.addEventListener("pointermove", (event) =>
-      this._onPointerMove(event)
-    );
-    this.element.addEventListener("pointerup", (event) =>
-      this._endStroke(event)
-    );
-    this.element.addEventListener("pointercancel", (event) =>
-      this._endStroke(event)
-    );
+    this.element.addEventListener("pointerdown", (event) => this._onPointerDown(event));
+    this.element.addEventListener("pointermove", (event) => this._onPointerMove(event));
+    this.element.addEventListener("pointerup", (event) => this._endStroke(event));
+    this.element.addEventListener("pointercancel", (event) => this._endStroke(event));
     // The pointer capture can be lost without a pointerup reaching the
     // element (the element is removed, the capture is transferred). Without
     // this, `_drawing` would stay true and every later pointer move would
@@ -107,11 +102,9 @@ export class SketchOverlay {
     this.element.addEventListener("lostpointercapture", (event) =>
       this._endStroke(event)
     );
-    this.element.addEventListener(
-      "wheel",
-      (event) => this._onWheel(event),
-      { passive: false }
-    );
+    this.element.addEventListener("wheel", (event) => this._onWheel(event), {
+      passive: false,
+    });
     this.element.addEventListener("contextmenu", (event) => {
       if (this._active) {
         event.preventDefault();

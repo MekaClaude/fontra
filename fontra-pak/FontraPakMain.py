@@ -13,6 +13,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import traceback
 import webbrowser
 from contextlib import aclosing
@@ -80,12 +81,14 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
+import updater
 from appearance import (
     loadAppearance,
     makePalette,
     makeStyleSheet,
     styleNativeTitleBar,
 )
+from translations import LANGUAGE_KEY, getLanguage, setLanguage, translate
 
 # Only the server process, and exporting and creating fonts, need most of Fontra. To
 # save memory, this process imports those modules when it needs them.
@@ -124,7 +127,7 @@ exportFileTypesMapping = {
 
 exportExtensionMapping = {v: k for k, v in exportFileTypesMapping.items()}
 
-openFontFilter = f"Fonts ({' '.join(f'*{ext}' for ext in sorted(fileExtensions))})"
+openFontPatterns = " ".join(f"*{ext}" for ext in sorted(fileExtensions))
 
 changelogURL = "https://fontra.xyz/changelog.html"
 docsURL = "https://docs.fontra.xyz"
@@ -178,6 +181,22 @@ def shouldOpenFontsInBrowser():
     return applicationSettings.value("openFontsInBrowser", False, type=bool)
 
 
+fontsStayText = "Your fonts stay on your computer\nand are never uploaded anywhere."
+fontsStayExceptText = (
+    "Your fonts stay on your computer, except\nwhat you let AI agents look at."
+)
+
+usePreviousExportLabel = "Use the previous export (slower)"
+
+
+def shouldUsePreviousExport():
+    return applicationSettings.value("usePreviousExport", False, type=bool)
+
+
+def shouldCheckForUpdates():
+    return applicationSettings.value("checkForUpdates", True, type=bool)
+
+
 def openFontURL(url):
     if fontWindowManager is None or shouldOpenFontsInBrowser():
         openURL(url)
@@ -214,6 +233,16 @@ def isFontPath(path):
     return path.suffix.lower() in fileExtensions and path.exists()
 
 
+def findFontInFolder(path):
+    """A variable font that was exported as UFO is a folder with UFOs and a Designspace
+    file that connects them. Return the latter."""
+    path = pathlib.Path(path)
+    if isFontPath(path) or not path.is_dir():
+        return path
+    designspacePaths = list(path.glob("*.designspace"))
+    return designspacePaths[0] if len(designspacePaths) == 1 else path
+
+
 def isFontFolder(info):
     return info.isDir() and isFontPath(info.filePath())
 
@@ -227,7 +256,14 @@ class FontFolderIconProvider(QFileIconProvider):
         return super().icon(info)
 
     def type(self, info):
-        return "Font Folder" if isFontFolder(info) else super().type(info)
+        if isFontFolder(info):
+            return translate("Font Folder")
+        # Qt has no translations for these
+        name = super().type(info)
+        if name == "File Folder":
+            return translate("File Folder")
+        extension = name.removesuffix(" File")
+        return name if extension == name else translate("%0 File", extension)
 
 
 class OpenFontDialog(QFileDialog):
@@ -235,7 +271,12 @@ class OpenFontDialog(QFileDialog):
     fontFolderIconProvider = FontFolderIconProvider()
 
     def __init__(self, parent, folder):
-        super().__init__(parent, "Open Font...", folder, openFontFilter)
+        super().__init__(
+            parent,
+            translate("Open Font..."),
+            folder,
+            f"{translate('Fonts')} ({openFontPatterns})",
+        )
         if sys.platform != "darwin":
             # The native dialog on macOS can select files and folders. On other
             # platforms, it can select either files or folders, but not both.
@@ -298,7 +339,9 @@ class CheckBox(QCheckBox):
         ).adjusted(0.5, 0.5, -0.5, -0.5)
         isActive = self.underMouse() or self.hasFocus()
         painter.setPen(palette.color(roles.Highlight if isActive else roles.Dark))
-        painter.setBrush(palette.color(roles.Highlight if self.isChecked() else roles.Base))
+        painter.setBrush(
+            palette.color(roles.Highlight if self.isChecked() else roles.Base)
+        )
         painter.drawRoundedRect(box, 3, 3)
         if self.isChecked():
             pen = QPen(palette.color(roles.HighlightedText), box.width() / 8)
@@ -376,49 +419,68 @@ class FontraMainWidget(QMainWindow):
         self.parentWatchWrite = parentWatchWrite
         self.openProjects = set()
         self.preferencesWindow = None
+        self.aiAgentsDialog = None
         self.tabs = None
         self.nativeFrame = None
 
-        # The latest release of Fontra Pak would replace this app with one that
-        # doesn't have its own windows, nor the changes of this fork.
+        # Without our own windows, this is the same as the original Fontra Pak: look for
+        # its releases. The releases of this fork are for the app with tabs.
         self.canCheckForUpdate = (
             fontWindowManager is None
             and sys.platform in {"darwin", "win32", "linux"}
             and not runningAsFlatpak()
         )
+        self.canUpdate = fontWindowManager is not None and updater.canUpdate()
+        self.update_ = None
+        self.updateDialog = None
+        self.updateToInstall = None
+        self.runningExports = 0
 
         menuBar = self.menuBar()
 
-        fileMenu = menuBar.addMenu("&File")
-        fileMenu.addAction("New Font...", QKeySequence.StandardKey.New, self.newFont)
-        fileMenu.addAction("Open Font...", QKeySequence.StandardKey.Open, self.openFont)
-        self.recentMenu = fileMenu.addMenu("Open Recent")
+        fileMenu = menuBar.addMenu(translate("&File"))
+        fileMenu.addAction(
+            translate("New Font..."), QKeySequence.StandardKey.New, self.newFont
+        )
+        fileMenu.addAction(
+            translate("Open Font..."), QKeySequence.StandardKey.Open, self.openFont
+        )
+        self.recentMenu = fileMenu.addMenu(translate("Open Recent"))
         self.recentMenu.setToolTipsVisible(True)
         self.recentMenu.aboutToShow.connect(self.updateRecentFilesMenu)
         fileMenu.addSeparator()
         closeAction = fileMenu.addAction(
-            "Close",
+            translate("Close"),
             QKeySequence.StandardKey.Close,
             self.closeCurrent,
         )
         fileMenu.addSeparator()
         fileMenu.addAction(
-            "Preferences...", QKeySequence.StandardKey.Preferences, self.preferences
+            translate("Preferences..."),
+            QKeySequence.StandardKey.Preferences,
+            self.preferences,
         ).setMenuRole(QAction.MenuRole.PreferencesRole)
+        if fontWindowManager is not None and sys.platform == "darwin":
+            # Elsewhere, there is a Settings menu
+            fileMenu.addAction(translate("AI Agents..."), self.showAIAgents)
         fileMenu.addSeparator()
         fileMenu.addAction(
-            "Quit", QKeySequence.StandardKey.Quit, self.quit
+            translate("Quit"), QKeySequence.StandardKey.Quit, self.quit
         ).setMenuRole(QAction.MenuRole.QuitRole)
 
-        helpMenu = menuBar.addMenu("&Help")
-        helpMenu.addAction("Documentation", lambda: openURL(docsURL))
-        helpMenu.addAction("Changelog", lambda: openURL(changelogURL))
+        helpMenu = menuBar.addMenu(translate("&Help"))
+        helpMenu.addAction(translate("Documentation"), lambda: openURL(docsURL))
+        helpMenu.addAction(translate("Changelog"), lambda: openURL(changelogURL))
         helpMenu.addSeparator()
         if self.canCheckForUpdate:
             self.downloadAction = helpMenu.addAction(
-                "Download latest Fontra Pak", self.goToLatestDownload
+                translate("Download latest Fontra Pak"), self.goToLatestDownload
             )
-        helpMenu.addAction("About Fontra Pak", self.aboutFontra).setMenuRole(
+        if self.canUpdate:
+            self.updateAction = helpMenu.addAction(
+                translate("Check for Updates..."), self.checkForUpdateNow
+            )
+        helpMenu.addAction(translate("About Fontra Pak"), self.aboutFontra).setMenuRole(
             QAction.MenuRole.AboutRole
         )
 
@@ -437,12 +499,12 @@ class FontraMainWidget(QMainWindow):
         layout.setContentsMargins(24, 24, 24, 24)
         layout.setSpacing(12)
 
-        buttonNew = QPushButton("&New Font...")
+        buttonNew = QPushButton(translate("&New Font..."))
         buttonNew.setObjectName("primaryButton")
         buttonNew.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
         buttonNew.clicked.connect(self.newFont)
 
-        buttonOpen = QPushButton("&Open Font...")
+        buttonOpen = QPushButton(translate("&Open Font..."))
         buttonOpen.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
         buttonOpen.clicked.connect(self.openFont)
 
@@ -452,7 +514,9 @@ class FontraMainWidget(QMainWindow):
         buttonsLayout.addStretch()
 
         if self.canCheckForUpdate:
-            self.downloadButton = QPushButton("‼️ A new version is available ‼️")
+            self.downloadButton = QPushButton(
+                translate("‼️ A new version is available ‼️")
+            )
             self.downloadButton.setSizePolicy(
                 QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed
             )
@@ -465,6 +529,16 @@ class FontraMainWidget(QMainWindow):
                 self._setCheckingForUpdate(True)
                 self.checkForUpdate(1500)
 
+        self.updateButton = QPushButton()
+        self.updateButton.setSizePolicy(
+            QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed
+        )
+        self.updateButton.clicked.connect(self.showUpdate)
+        self.updateButton.hide()
+        buttonsLayout.addWidget(self.updateButton)
+        if self.canUpdate and "test-startup" not in sys.argv:
+            QTimer.singleShot(3000, self.checkForUpdateRegularly)
+
         layout.addLayout(buttonsLayout)
 
         self.dropAreaFrame = DropAreaFrame()
@@ -472,22 +546,31 @@ class FontraMainWidget(QMainWindow):
         dropAreaLayout = QVBoxLayout(self.dropAreaFrame)
         dropAreaLayout.setAlignment(Qt.AlignmentFlag.AlignCenter)
         dropAreaTexts = [
-            "Drop font files here",
-            "or double-click to browse",
-            "Your fonts stay on your computer\nand are never uploaded anywhere.",
-            "<b>Read and write:</b> .ufo, .designspace, .fontra, .rcjk<br>"
-            "<b>Partial read and write:</b> .glyphs, .glyphspackage<br>"
-            "<b>Read only:</b> .ttf, .otf, .woff, .woff2, .ttx",
+            translate("Drop font files here"),
+            translate("or double-click to browse"),
+            translate(fontsStayText),
+            translate(
+                "<b>Read and write:</b> .ufo, .designspace, .fontra, .rcjk<br>"
+                "<b>Partial read and write:</b> .glyphs, .glyphspackage<br>"
+                "<b>Read only:</b> .ttf, .otf, .woff, .woff2, .ttx"
+            ),
         ]
-        dropAreaTextsObjectNames = ["dropAreaTitle", "dropAreaSubtitle", None, None]
+        dropAreaTextsObjectNames = [
+            "dropAreaTitle",
+            "dropAreaSubtitle",
+            "dropAreaPrivacy",
+            None,
+        ]
         for text, name in zip(dropAreaTexts, dropAreaTextsObjectNames):
             dropAreaText = QLabel(text)
             dropAreaText.setObjectName(name)
             dropAreaLayout.addWidget(dropAreaText)
 
+        self.updatePrivacyText()
+
         layout.addWidget(self.dropAreaFrame, 1)
 
-        readOnlyCheckBox = CheckBox("Open fonts in read-only mode")
+        readOnlyCheckBox = CheckBox(translate("Open fonts in read-only mode"))
         readOnlyCheckBox.setChecked(
             applicationSettings.value("openFontsInReadOnlyMode", False, type=bool)
         )
@@ -502,8 +585,10 @@ class FontraMainWidget(QMainWindow):
         self.sampleTextBox.setTabChangesFocus(True)
         self.sampleTextBox.setFixedHeight(50)
         self.sampleTextBox.setPlaceholderText(
-            "Enter some text to launch into the editor view,\n"
-            + "or leave empty to launch into the font overview"
+            translate(
+                "Enter some text to launch into the editor view,\n"
+                "or leave empty to launch into the font overview"
+            )
         )
 
         self.sampleTextBox.textChanged.connect(
@@ -511,7 +596,7 @@ class FontraMainWidget(QMainWindow):
                 "editorSampleText", self.sampleTextBox.toPlainText()
             )
         )
-        sampleTextLabel = QLabel("Sample text")
+        sampleTextLabel = QLabel(translate("Sample text"))
         sampleTextLabel.setObjectName("sectionTitle")
         layout.addWidget(sampleTextLabel)
         layout.addWidget(self.sampleTextBox)
@@ -542,9 +627,7 @@ class FontraMainWidget(QMainWindow):
         self.recentList.setObjectName("recentList")
         self.recentList.setMaximumWidth(420)
         self.recentList.setMouseTracking(True)
-        self.recentList.setVerticalScrollMode(
-            QListWidget.ScrollMode.ScrollPerPixel
-        )
+        self.recentList.setVerticalScrollMode(QListWidget.ScrollMode.ScrollPerPixel)
         self.recentList.setHorizontalScrollBarPolicy(
             Qt.ScrollBarPolicy.ScrollBarAlwaysOff
         )
@@ -554,7 +637,7 @@ class FontraMainWidget(QMainWindow):
         recentLayout = QVBoxLayout()
         recentLayout.setContentsMargins(0, 24, 24, 24)
         recentLayout.setSpacing(10)
-        recentLabel = QLabel("Recent fonts")
+        recentLabel = QLabel(translate("Recent fonts"))
         recentLabel.setObjectName("sectionTitle")
         recentLayout.addWidget(recentLabel)
         recentLayout.addWidget(self.recentList)
@@ -569,17 +652,19 @@ class FontraMainWidget(QMainWindow):
 
         # The same commands are always available in the "+" menu
         self.openMenu = QMenu(self)
-        self.openMenu.addAction("New Font...", self.newFont)
-        self.openMenu.addAction("Open Font...", self.openFont)
+        self.openMenu.addAction(translate("New Font..."), self.newFont)
+        self.openMenu.addAction(translate("Open Font..."), self.openFont)
         self.openMenu.addMenu(self.recentMenu)
         self.openMenu.addSeparator()
-        self.openMenu.addAction("Preferences...", self.preferences)
+        self.openMenu.addAction(translate("Preferences..."), self.preferences)
+        self.openMenu.addAction(translate("AI Agents..."), self.showAIAgents)
         self.tabs.titleBar.openButton.menu = self.openMenu
 
         # The home screen has our own menus, and so do pages that have no menus
         settingsMenu = QMenu(self)
-        settingsMenu.addAction("Appearance...", self.showAppearanceSettings)
-        settingsMenu.addAction("Preferences...", self.preferences)
+        settingsMenu.addAction(translate("Appearance..."), self.showAppearanceSettings)
+        settingsMenu.addAction(translate("Preferences..."), self.preferences)
+        settingsMenu.addAction(translate("AI Agents..."), self.showAIAgents)
         if sys.platform != "darwin":
             self.menuBar().hide()
             self.tabs.setHomeMenus(
@@ -603,6 +688,7 @@ class FontraMainWidget(QMainWindow):
         fontWindowManager.tabs = self.tabs
         fontWindowManager.openLocalFile = lambda path: self.openFiles([path])
         fontWindowManager.showFontInFolder = self.showFontInFolder
+        fontWindowManager.fontOpened = self.fontOpened
         fontWindowManager.commands = {
             "home": self.goHome,
             "new": self.newFont,
@@ -667,6 +753,15 @@ class FontraMainWidget(QMainWindow):
         if path is not None:
             showInFolder(path)
 
+    def fontOpened(self, url):
+        """A page opened a font. Pages can do that by themselves, for example with a
+        copy of a font, so that it did not go through openFile().
+        """
+        path = getPathFromURL(url)
+        recentFiles = applicationSettings.value("recentFiles", [], type=list)
+        if path is not None and str(path) not in recentFiles:
+            addRecentFile(path)
+
     def currentTabChanged(self, index):
         view = self.tabs.currentView
         if view is None:
@@ -721,14 +816,17 @@ class FontraMainWidget(QMainWindow):
             if self.isMinimized():
                 self.showMainWindow()
             response = showMessageDialog(
-                "There are still open fonts, are you sure you want to quit?",
-                "Quitting Fontra Pak will cause open browser tabs to stop working.",
+                translate("There are still open fonts, are you sure you want to quit?"),
+                translate(
+                    "Quitting Fontra Pak will cause open browser tabs to stop working."
+                ),
                 buttons=QMessageBox.StandardButton.Close
                 | QMessageBox.StandardButton.Cancel,
                 defaultButton=QMessageBox.StandardButton.Cancel,
                 parent=self,
             )
             if response == QMessageBox.StandardButton.Cancel:
+                self.cancelInstall()
                 event.ignore()
                 return
 
@@ -772,8 +870,8 @@ class FontraMainWidget(QMainWindow):
     def newFont(self):
         fontPath, fileType = QFileDialog.getSaveFileName(
             self,
-            "New Font...",
-            os.path.join(self.activeFolder, "Untitled"),
+            translate("New Font..."),
+            os.path.join(self.activeFolder, translate("Untitled")),
             ";;".join(fileTypesMappingForNewFont),
         )
 
@@ -791,7 +889,9 @@ class FontraMainWidget(QMainWindow):
         try:
             asyncio.run(createNewFontAndPopulate(fontPath))
         except Exception as e:
-            showMessageDialog("The new font could not be saved", repr(e), parent=self)
+            showMessageDialog(
+                translate("The new font could not be saved"), repr(e), parent=self
+            )
             return
 
         if os.path.exists(fontPath):
@@ -813,13 +913,14 @@ class FontraMainWidget(QMainWindow):
         return fontPaths
 
     def _filterFontPaths(self, paths):
+        paths = [findFontInFolder(p) for p in paths]
         fontPaths = [pathlib.Path(p) for p in paths if isFontPath(p)]
         notFonts = [f"“{pathlib.Path(p).name}”" for p in paths if not isFontPath(p)]
         if notFonts:
             self.showMainWindow()
             showMessageDialog(
-                "Cannot open " + ", ".join(notFonts),
-                "Not a font, or not a supported font format",
+                translate("Cannot open %0", ", ".join(notFonts)),
+                translate("Not a font, or not a supported font format"),
                 parent=self,
             )
         return fontPaths
@@ -830,7 +931,7 @@ class FontraMainWidget(QMainWindow):
         recentFiles = [path for path in recentFiles if isFontPath(path)]
 
         if not recentFiles:
-            self.recentMenu.addAction("No recent files").setEnabled(False)
+            self.recentMenu.addAction(translate("No recent files")).setEnabled(False)
             return
 
         for path in recentFiles:
@@ -840,7 +941,9 @@ class FontraMainWidget(QMainWindow):
             ).setToolTip(path)
 
         self.recentMenu.addSeparator()
-        self.recentMenu.addAction("Clear recent files", self.clearRecentFiles)
+        self.recentMenu.addAction(
+            translate("Clear recent files"), self.clearRecentFiles
+        )
 
     def clearRecentFiles(self):
         applicationSettings.remove("recentFiles")
@@ -893,7 +996,7 @@ class FontraMainWidget(QMainWindow):
 
         destPath, fileType = QFileDialog.getSaveFileName(
             self,
-            "Export font...",
+            translate("Export font..."),
             os.path.join(self.activeFolder, sourcePath.stem),
             exportExtensionMapping["." + fileExtension],
         )
@@ -910,8 +1013,8 @@ class FontraMainWidget(QMainWindow):
 
         if sourcePath == destPath:
             showMessageDialog(
-                "Cannot export font",
-                "The destination file cannot be the same as the source file",
+                translate("Cannot export font"),
+                translate("The destination file cannot be the same as the source file"),
                 parent=self,
             )
             return
@@ -924,6 +1027,7 @@ class FontraMainWidget(QMainWindow):
         # The export process writes to this folder first, so an export that fails or
         # is cancelled doesn't leave an incomplete file behind
         workFolder = destPath.parent / f".fontra-export-{secrets.token_hex(4)}"
+        usePreviousExport = shouldUsePreviousExport()
 
         exportProcess = multiprocessing.Process(
             target=exportFontToPath,
@@ -935,6 +1039,7 @@ class FontraMainWidget(QMainWindow):
                 self.parentWatchWrite,
                 workFolder,
                 resultFilePath,
+                usePreviousExport,
             ),
         )
 
@@ -943,15 +1048,21 @@ class FontraMainWidget(QMainWindow):
             os.kill(exportProcess.pid, signal.SIGINT)
 
         progressDialog = QProgressDialog(
-            f"Exporting “{os.path.basename(destPath)}”", "Cancel", 0, 0, self
+            translate("Exporting “%0”", os.path.basename(destPath)),
+            translate("Cancel"),
+            0,
+            0,
+            self,
         )
         progressDialog.canceled.connect(cancelExport)
-        progressDialog.setWindowTitle(f"Export as {fileExtension}")
+        progressDialog.setWindowTitle(translate("Export as %0", fileExtension))
         progressDialog.show()
 
         exportProcess.start()
+        self.runningExports += 1
 
         def exportFinished():
+            self.runningExports -= 1
             try:
                 # A cancelled export process can't clean up after itself
                 if workFolder.exists():
@@ -969,10 +1080,18 @@ class FontraMainWidget(QMainWindow):
                         logData = logFile.read()
                         logLines = logData.splitlines()
                         infoText = (
-                            logLines[-1] if logLines else "The reason is not clear."
+                            logLines[-1]
+                            if logLines
+                            else translate("The reason is not clear.")
                         )
+                        if not usePreviousExport:
+                            infoText += "\n\n" + translate(
+                                "If this font could be exported before, turn on “%0” "
+                                "in the preferences and try again.",
+                                translate(usePreviousExportLabel),
+                            )
                         showMessageDialog(
-                            "The font could not be exported",
+                            translate("The font could not be exported"),
                             infoText,
                             detailedText=logData,
                             parent=self,
@@ -981,12 +1100,17 @@ class FontraMainWidget(QMainWindow):
                     with open(resultFilePath, encoding="utf-8") as resultFile:
                         result = json.load(resultFile)
                     if result["notes"]:
-                        showMessageDialog(
-                            f"The font was exported as “{result['name']}”",
-                            "\n\n".join(result["notes"]),
+                        response = showMessageDialog(
+                            translate("The font was exported as “%0”", result["name"]),
+                            "\n\n".join(translate(*note) for note in result["notes"]),
                             icon=QMessageBox.Icon.Information,
+                            buttons=QMessageBox.StandardButton.Ok
+                            | QMessageBox.StandardButton.Open,
+                            defaultButton=QMessageBox.StandardButton.Ok,
                             parent=self,
                         )
+                        if response == QMessageBox.StandardButton.Open:
+                            self.openFiles([destPath.with_name(result["name"])])
             finally:
                 pathlib.Path(logFilePath).unlink(True)
                 pathlib.Path(resultFilePath).unlink(True)
@@ -1038,14 +1162,189 @@ class FontraMainWidget(QMainWindow):
     def _setCheckingForUpdate(self, checking):
         self.downloadAction.setEnabled(not checking)
         self.downloadAction.setText(
-            "Checking for latest release…" if checking else "Download latest Fontra Pak"
+            translate("Checking for latest release…")
+            if checking
+            else translate("Download latest Fontra Pak")
         )
         self.downloadButton.setEnabled(not checking)
+
+    # Updates of the app with tabs, see updater.py
+
+    def checkForUpdateRegularly(self):
+        # In a bit more than a day (3_600_000 ms = 1 hour)
+        QTimer.singleShot(
+            int(uniform(24, 28) * 3_600_000), self.checkForUpdateRegularly
+        )
+        if shouldCheckForUpdates():
+            self.startUpdateCheck(False)
+
+    def checkForUpdateNow(self):
+        self.startUpdateCheck(True)
+
+    def startUpdateCheck(self, isRequested):
+        def check():
+            update = error = None
+            try:
+                update = updater.checkForUpdate(fontraVersion)
+            except Exception as e:
+                print("Failed to check for updates:", repr(e))
+                error = e
+            callInMainThread(self.updateCheckFinished, isRequested, update, error)
+
+        self.updateAction.setEnabled(False)
+        threading.Thread(target=check, daemon=True).start()
+
+    def updateCheckFinished(self, isRequested, update, error):
+        self.updateAction.setEnabled(True)
+        if error is None:
+            self.update_ = update
+            self.updateButton.setVisible(update is not None)
+            if update is not None:
+                self.updateButton.setText(
+                    translate("Update to version %0", update.version)
+                )
+        # A regular check doesn't interrupt the user: it only shows the button
+        if not isRequested:
+            return
+        if error is not None:
+            showMessageDialog(
+                translate("Could not look for a new version"),
+                translate("Are you connected to the internet?")
+                + f"\n\n{translate(str(error))}",
+                parent=self,
+            )
+        elif update is not None:
+            self.showUpdate()
+        else:
+            showMessageDialog(
+                translate("You have the latest version"),
+                translate("Version: %0", fontraVersion),
+                icon=QMessageBox.Icon.Information,
+                parent=self,
+            )
+
+    def showAIAgents(self):
+        from aiagents import AIAgentsDialog
+
+        if self.aiAgentsDialog is None:
+            self.aiAgentsDialog = AIAgentsDialog(
+                getLanguage(),
+                fontraVersion,
+                openURL,
+                showInFolder,
+                CheckBox,
+                firstFolder=self.activeFolder,
+                iconPath=resourcePath("icon/FontraIcon.ico"),
+                parent=self,
+            )
+            self.aiAgentsDialog.finished.connect(self.aiAgentsDialogClosed)
+            styleNativeTitleBar(self.aiAgentsDialog, fontWindowManager.appearance)
+        self.aiAgentsDialog.show()
+        self.aiAgentsDialog.raise_()
+        self.aiAgentsDialog.activateWindow()
+
+    def aiAgentsDialogClosed(self):
+        self.aiAgentsDialog = None
+        self.updatePrivacyText()
+
+    def updatePrivacyText(self):
+        if fontWindowManager is None:
+            return
+        from aiagents import loadAccess
+
+        access = loadAccess()
+        self.dropAreaFrame.findChild(QLabel, "dropAreaPrivacy").setText(
+            translate(
+                fontsStayExceptText
+                if access.isAllowed and access.folders
+                else fontsStayText
+            )
+        )
+
+    def showUpdate(self):
+        from updatedialog import UpdateDialog
+
+        if self.updateDialog is None:
+            self.updateDialog = UpdateDialog(
+                self.update_, fontraVersion, openURL, self.installUpdate, self
+            )
+            self.updateDialog.finished.connect(self.updateDialogClosed)
+            styleNativeTitleBar(self.updateDialog, fontWindowManager.appearance)
+        self.updateDialog.show()
+        self.updateDialog.raise_()
+        self.updateDialog.activateWindow()
+
+    def updateDialogClosed(self):
+        self.updateDialog = None
+
+    def installUpdate(self, prepared):
+        if prepared.command is None:
+            # We can't replace this copy: the user has to do it
+            openURL(prepared.path.as_uri())
+            return
+
+        if self.runningExports:
+            showMessageDialog(
+                translate("A font is still being exported"),
+                translate("Please install the update when that is finished."),
+                parent=self,
+            )
+            updater.deleteLeftovers([prepared.folder, *prepared.leftovers])
+            return
+
+        paths = [getPathFromURL(view.requestedURL) for view in fontWindowManager.views]
+        paths = list(dict.fromkeys(str(path) for path in paths if path is not None))
+        applicationSettings.setValue(
+            "startedUpdate",
+            json.dumps(
+                {
+                    "version": prepared.version,
+                    "folder": str(prepared.folder),
+                    "leftovers": prepared.leftovers,
+                    "openFonts": paths,
+                }
+            ),
+        )
+        applicationSettings.sync()
+        # main() launches the installer when everything is closed
+        self.updateToInstall = prepared
+        self.close()
+
+    def cancelInstall(self):
+        if self.updateToInstall is not None:
+            prepared, self.updateToInstall = self.updateToInstall, None
+            applicationSettings.remove("startedUpdate")
+            updater.deleteLeftovers([prepared.folder, *prepared.leftovers])
+
+    def finishUpdate(self):
+        """If the previous run started an update: open the fonts again, and tell the
+        user if it failed"""
+        startedUpdate = applicationSettings.value("startedUpdate", "")
+        if not startedUpdate:
+            return
+        applicationSettings.remove("startedUpdate")
+        startedUpdate = json.loads(startedUpdate)
+        version, folder = startedUpdate["version"], startedUpdate["folder"]
+        log = updater.readLog(folder)
+        updater.deleteLeftovers([folder, *startedUpdate["leftovers"]])
+        self.openFiles([p for p in startedUpdate["openFonts"] if isFontPath(p)])
+        if updater.isNewer(version, fontraVersion):
+            showMessageDialog(
+                translate("Version %0 could not be installed", version),
+                translate(
+                    "You still have version %0. You can try again, or install it "
+                    'yourself: <a href="%1">download the new version</a>.',
+                    fontraVersion,
+                    updater.releasesPageURL,
+                ),
+                detailedText=log or None,
+                parent=self,
+            )
 
     def aboutFontra(self):
         showMessageDialog(
             "Fontra",
-            f"Version: {fontraVersion}",
+            translate("Version: %0", fontraVersion),
             icon=QMessageBox.Icon.Information,
             buttons=QMessageBox.StandardButton.Ok,
             defaultButton=QMessageBox.StandardButton.Ok,
@@ -1057,16 +1356,16 @@ class PreferencesWindow(QWidget):
     def __init__(self):
         super().__init__()
 
-        self.setWindowTitle("Fontra Pak Preferences")
+        self.setWindowTitle(translate("Fontra Pak Preferences"))
         self.setMinimumWidth(450)
 
         self.initialPluginsFolder = applicationSettings.value("plugins-dir", "")
 
-        askPluginsFolderButton = QPushButton("&Choose...")
+        askPluginsFolderButton = QPushButton(translate("&Choose..."))
         askPluginsFolderButton.clicked.connect(self.askPluginsFolder)
 
         self.pluginsFolderEdit = QLineEdit()
-        self.pluginsFolderEdit.setPlaceholderText("No folder selected")
+        self.pluginsFolderEdit.setPlaceholderText(translate("No folder selected"))
         self.pluginsFolderEdit.setClearButtonEnabled(True)
         self.pluginsFolderEdit.setText(self.initialPluginsFolder)
         self.pluginsFolderEdit.textChanged.connect(self.onPluginsFolderEdited)
@@ -1086,11 +1385,40 @@ class PreferencesWindow(QWidget):
         formLayout.setFormAlignment(Qt.AlignmentFlag.AlignLeft)
         formLayout.setLabelAlignment(Qt.AlignmentFlag.AlignLeft)
         formLayout.setVerticalSpacing(0)
-        formLayout.addRow("Plugins folder:", pluginsFolderLayout)
+        formLayout.addRow(translate("Plugins folder:"), pluginsFolderLayout)
         formLayout.addRow("", self.restartNote)
 
+        previousExportCheckBox = CheckBox(translate(usePreviousExportLabel))
+        previousExportCheckBox.setToolTip(
+            translate(
+                "Exports the way Fontra Pak did before exporting became faster. "
+                "Turn this on if an exported font is not right."
+            )
+        )
+        previousExportCheckBox.setChecked(shouldUsePreviousExport())
+        previousExportCheckBox.toggled.connect(
+            lambda s: applicationSettings.setValue("usePreviousExport", s)
+        )
+        formLayout.addRow("", previousExportCheckBox)
+
+        if fontWindowManager is not None and updater.canUpdate():
+            updatesCheckBox = CheckBox(translate("Look for new versions automatically"))
+            updatesCheckBox.setToolTip(
+                translate(
+                    "Once a day, Fontra Pak asks GitHub whether there is a new version. "
+                    "It is only installed if you choose to."
+                )
+            )
+            updatesCheckBox.setChecked(shouldCheckForUpdates())
+            updatesCheckBox.toggled.connect(
+                lambda s: applicationSettings.setValue("checkForUpdates", s)
+            )
+            formLayout.addRow("", updatesCheckBox)
+
         if fontWindowManager is not None:
-            openInBrowserCheckBox = CheckBox("Open fonts in the default web browser")
+            openInBrowserCheckBox = CheckBox(
+                translate("Open fonts in the default web browser")
+            )
             openInBrowserCheckBox.setChecked(shouldOpenFontsInBrowser())
             openInBrowserCheckBox.toggled.connect(
                 lambda s: applicationSettings.setValue("openFontsInBrowser", s)
@@ -1099,7 +1427,7 @@ class PreferencesWindow(QWidget):
 
             if sys.platform == "win32":
                 titleBarCheckBox = CheckBox(
-                    "Use the title bar of Windows (after a restart)"
+                    translate("Use the title bar of Windows (after a restart)")
                 )
                 titleBarCheckBox.setChecked(
                     applicationSettings.value("useWindowsTitleBar", False, type=bool)
@@ -1122,7 +1450,7 @@ class PreferencesWindow(QWidget):
     def askPluginsFolder(self):
         previousPath = applicationSettings.value("plugins-dir", "")
         result = QFileDialog.getExistingDirectory(
-            self, "Choose a plugin folder...", previousPath
+            self, translate("Choose a plugin folder..."), previousPath
         )
         if result:
             self.pluginsFolderEdit.setText(result)
@@ -1131,7 +1459,7 @@ class PreferencesWindow(QWidget):
         path = self.pluginsFolderEdit.text().strip(" \"'")
         applicationSettings.setValue("plugins-dir", path)
         self.restartNote.setText(
-            "Restart Fontra Pak for changes to take effect."
+            translate("Restart Fontra Pak for changes to take effect.")
             if path != self.initialPluginsFolder
             else " "
         )
@@ -1184,6 +1512,7 @@ def exportFontToPath(
     parentWatchWrite,
     workFolder,
     resultFilePath,
+    usePreviousExport=False,
 ):
     # Close the inherited write end so EOF isn't blocked if the launcher exits.
     parentWatchWrite.close()
@@ -1191,8 +1520,16 @@ def exportFontToPath(
     sys.stdout = sys.stderr = logFile
 
     try:
+        if usePreviousExport:
+            from fontra.backends.designspace import DesignspaceBackend
+
+            # This process only does this export, so this affects nothing else
+            DesignspaceBackend.canBatchGlyphWrites = False
+
         resultPath, notes = asyncio.run(
-            exportFontToPathAsync(sourcePath, destPath, fileExtension, workFolder)
+            exportFontToPathAsync(
+                sourcePath, destPath, fileExtension, workFolder, usePreviousExport
+            )
         )
         with open(resultFilePath, "w", encoding="utf-8") as resultFile:
             json.dump({"name": resultPath.name, "notes": notes}, resultFile)
@@ -1200,7 +1537,9 @@ def exportFontToPath(
         logFile.flush()
 
 
-async def exportFontToPathAsync(sourcePath, destPath, fileExtension, workFolder=None):
+async def exportFontToPathAsync(
+    sourcePath, destPath, fileExtension, workFolder=None, usePreviousExport=False
+):
     # Return the path that was written, which can be a different one than `destPath`,
     # and a list of things the user should know about the result
     from fontra.backends import getFileSystemBackend
@@ -1212,7 +1551,9 @@ async def exportFontToPathAsync(sourcePath, destPath, fileExtension, workFolder=
     if fileExtension == "woff2":
         with tempfile.TemporaryDirectory() as tmpDir:
             tmpTtfPath = pathlib.Path(tmpDir) / (destPath.stem + ".ttf")
-            _, notes = await exportFontToPathAsync(sourcePath, tmpTtfPath, "ttf")
+            _, notes = await exportFontToPathAsync(
+                sourcePath, tmpTtfPath, "ttf", usePreviousExport=usePreviousExport
+            )
             from fontTools.ttLib.woff2 import compress as woff2Compress
 
             with safeDestination(destPath, workFolder) as tmpPath:
@@ -1238,11 +1579,21 @@ async def exportFontToPathAsync(sourcePath, destPath, fileExtension, workFolder=
             else []
         )
 
+        # The last filter and the output both read all glyphs. Keep them in memory, so
+        # they are computed once.
+        keepGlyphs = [] if usePreviousExport else [dict(filter="memory-cache")]
+
         config = dict(
-            steps=dropDiscreteAxes
+            # Lines with a stroke weight become shapes first, while the weight of each
+            # source is still there. This has to stay before `keepGlyphs`.
+            steps=[dict(filter="convert-strokes-to-shapes")]
+            + dropDiscreteAxes
             + [
                 dict(filter="decompose-composites", onlyVariableComposites=True),
                 dict(filter="propagate-anchors"),
+            ]
+            + keepGlyphs
+            + [
                 dict(filter="drop-unreachable-glyphs"),
                 dict(
                     output="compile-fontmake",
@@ -1265,8 +1616,14 @@ async def exportFontToPathAsync(sourcePath, destPath, fileExtension, workFolder=
 
         notes = (
             [
-                "Only the default was exported for these axes, as a font file can't "
-                f"have axes with separate steps: {', '.join(discreteAxisNames)}."
+                # A text with its argument, for translate()
+                (
+                    translate(
+                        "Only the default was exported for these axes, as a font file "
+                        "can't have axes with separate steps: %0."
+                    ),
+                    ", ".join(discreteAxisNames),
+                )
             ]
             if discreteAxisNames
             else []
@@ -1292,12 +1649,16 @@ def findFreeTCPPort(startPort=8000, host="localhost"):
         port += 1
 
 
-def openFile(path, port):
-    path = pathlib.Path(path).resolve()
-
+def addRecentFile(path):
     recentFiles = applicationSettings.value("recentFiles", [], type=list)
     recentFiles = [p for p in recentFiles if p != str(path)]
     applicationSettings.setValue("recentFiles", [str(path), *recentFiles][:10])
+
+
+def openFile(path, port):
+    path = pathlib.Path(path).resolve()
+
+    addRecentFile(path)
 
     assert path.is_absolute()
     assert path.drive or path.root == "/"
@@ -1504,6 +1865,16 @@ def logException(*exceptionInfo):
     logging.error("Unexpected error", exc_info=exceptionInfo)
 
 
+def waitForFonts(serverProcess, fontsAreSaved, timeout=180):
+    """Wait until the server has written all edits. The timeout is only for a server
+    that hangs: it is far longer than saving the largest fonts takes."""
+    endTime = time.monotonic() + timeout
+    while serverProcess.is_alive() and time.monotonic() < endTime:
+        if fontsAreSaved.wait(0.1):
+            return True
+    return fontsAreSaved.is_set()
+
+
 def main():
     global fontWindowManager
 
@@ -1525,6 +1896,7 @@ def main():
 
     queue = multiprocessing.Queue()
     parentWatchRead, parentWatchWrite = multiprocessing.Pipe(duplex=False)
+    fontsAreSaved = multiprocessing.Event()
     host = "localhost"
     FontWindowManager = importFontWindowManager()
     if FontWindowManager is None or shouldOpenFontsInBrowser():
@@ -1541,6 +1913,7 @@ def main():
             [typ for (_name, typ) in exportFileTypes],
             parentWatchRead,
             parentWatchWrite,
+            fontsAreSaved,
         ),
     )
     serverProcess.start()
@@ -1550,11 +1923,15 @@ def main():
 
     app = FontraApplication(sys.argv)
     app.setWindowIcon(QIcon(str(resourcePath("icon/FontraIcon.ico"))))
+    setLanguage(applicationSettings.value(LANGUAGE_KEY, "en"))
 
     def cleanup():
         parentWatchWrite.close()
         queue.put(None)
         thread.join()
+        # The last edits can still be waiting, while a version of a large font is saved.
+        # Never end the server before they are written.
+        waitForFonts(serverProcess, fontsAreSaved)
         # Give the server a moment to shutdown gracefully before forcing termination.
         serverProcess.join(timeout=5)
         if serverProcess.is_alive():
@@ -1565,6 +1942,8 @@ def main():
                 else:
                     p.terminate()
             serverProcess.join()
+        if mainWindow.updateToInstall is not None:
+            updater.launchInstaller(mainWindow.updateToInstall)
 
     app.aboutToQuit.connect(cleanup)
 
@@ -1616,6 +1995,9 @@ def main():
     initialPaths = getPathsFromArguments(app.arguments()[1:])
     if initialPaths:
         QTimer.singleShot(0, lambda: mainWindow.openFiles(initialPaths))
+
+    if mainWindow.canUpdate:
+        QTimer.singleShot(0, mainWindow.finishUpdate)
 
     if "test-startup" in sys.argv:
 

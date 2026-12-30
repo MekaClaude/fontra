@@ -12,7 +12,7 @@
 //
 // An entry can have a mini tutorial: see feature-tutorials.js.
 
-export const FEATURE_GUIDE_VERSION = "2026-12-26";
+export const FEATURE_GUIDE_VERSION = "2026-12-30";
 
 export const FEATURE_GUIDE = [
   // ------------------------------------------------------------------
@@ -218,6 +218,32 @@ export const FEATURE_GUIDE = [
   // Editor UI
   // ------------------------------------------------------------------
   {
+    id: "image-crop",
+    title: "Images: crop scans and sketches",
+    category: "Editor UI",
+    status: "new",
+    since: "2026-12-30",
+    summary:
+      "Keep scans, photos and sketches in the font, crop letters from them with a shape, and place the crops in glyphs to draw over.",
+    howToUse: [
+      "Choose Font › Images, and add an image, drop one on the page, or paste one.",
+      "Straighten it: drag with the Straighten tool (L) along a line that should be level. Adjust brightness and contrast, or make it black and white.",
+      "Draw a crop around a letter with the rectangle (R), the ellipse (O) or the pen (P).",
+      "Type the letter and press Enter. The crop becomes the background image of that glyph, at the height of the letter.",
+      "Change the crop or the image at any time, and click “Update in glyphs”. The letter stays where you put it.",
+      "To paste a crop yourself, copy it here, and paste it in a glyph.",
+    ],
+    intention:
+      "Preparing drawings used to need another application. The original is never changed: a crop is only a shape on top of it.",
+    usefulFor: [
+      "Reviving a typeface from an old specimen, with all letters at the same scale.",
+      "Drawing over your own sketches on paper.",
+      "Cropping an image that is in a glyph already: right-click it and choose “Crop Image…”.",
+    ],
+    where: ["Font › Images", "Type Design → right-click menu → Crop Image…"],
+    related: ["sketch-layer", "sketch-to-release"],
+  },
+  {
     id: "studio",
     title: "Studio: Workspaces and Tabs",
     category: "Editor UI",
@@ -356,6 +382,32 @@ export const FEATURE_GUIDE = [
     ],
     where: ["Left sidebar → gear tab"],
     related: ["toolbar-position", "sidebar-rail"],
+  },
+  {
+    id: "font-versions",
+    title: "Versions and Duplicate",
+    category: "Editor UI",
+    status: "new",
+    since: "2026-12-30",
+    summary:
+      "Save versions of a font, see which glyphs changed, and go back with the whole font or with single glyphs.",
+    howToUse: [
+      "Choose File → “Save version…” (Ctrl+S, or Cmd+S on a Mac) and give it a name.",
+      "Choose File → “Version history…” and click a version: the glyphs that changed since then are shown with both outlines.",
+      "Click “Restore whole font”, or select some of the glyphs to restore only those. What you had before is saved in the list first.",
+      "Choose “Open as a copy…” to compare a version with the font, or File → “Duplicate font…” for a copy of the font as it is now.",
+    ],
+    intention: "Try something bold without fear, and without folders full of “final-2” copies.",
+    usefulFor: [
+      "Trying other serifs or proportions, and keeping only the glyphs that got better.",
+      "Finding out what you changed since last week.",
+      "Starting a new family from an existing font.",
+    ],
+    where: [
+      "File menu, in Type Design, the font overview and font info",
+      "The versions are in the folder “Versions”, next to the font: keep it with the font when you move it",
+    ],
+    related: ["font-map"],
   },
   {
     id: "text-entry-panel",
@@ -573,7 +625,8 @@ export const FEATURE_GUIDE = [
       "Use the up and down arrow keys for small steps. Hold Shift for steps of 10.",
       "Choose the ends and corners in the Stroke Weight panel.",
       "Move the points of the line as usual. The weight follows.",
-      "Press Enter to turn the line into a shape. Do this before you export the font.",
+      "Export the font whenever you like. The exported font gets shapes, and your own font keeps the lines.",
+      "Press Enter if you want to turn the line into a shape yourself, for example to edit its outline.",
     ],
     intention:
       "Think about the skeleton of a letter first, and about its thickness second.",
@@ -1078,6 +1131,36 @@ export const FEATURE_GUIDE = [
     ],
     where: ["Panel → Variable Components", "Plugin: variable-components"],
     related: ["variable-components", "component-from-selection", "opentype-course"],
+  },
+  {
+    id: "type-revival",
+    title: "Type Revival",
+    category: "Learning & help",
+    status: "new",
+    since: "2026-12-30",
+    summary:
+      "A course about bringing an old typeface back, from finding a source to releasing the font, in English and French. Its light table puts the letters of a scanned page behind your own.",
+    howToUse: [
+      "Open the Type Revival panel.",
+      "On Course, click the first lesson. Each ends with a question or an exercise.",
+      "On Light table, choose one of the two old alphabets, or click “Open a scan…” and measure your own page.",
+      "Choose letters and click “Place … letters behind my glyphs”. They get the right size and stand on the baseline.",
+      "On Revival file, note where the letters come from. The checks below it show what is still missing.",
+    ],
+    intention:
+      "Most of the work in a revival happens before the first point: choosing a source, measuring it and deciding what must survive.",
+    usefulFor: [
+      "Drawing a font after an old book or specimen.",
+      "Putting a whole scanned alphabet behind your glyphs at one scale.",
+      "Learning to see what belongs to the type and what to the printing.",
+    ],
+    where: ["Learn tab → Type Revival", "Plugin: type-revival"],
+    related: [
+      "image-crop",
+      "type-design-school",
+      "opentype-course",
+      "variable-components-course",
+    ],
   },
 
   // ------------------------------------------------------------------

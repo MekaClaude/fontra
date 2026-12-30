@@ -371,3 +371,99 @@ async def test_getKerning(testFontHandler):
 
 def firstLayerItem(glyph):
     return next(iter(glyph.layers.items()))
+
+
+def _slowRead(monkeypatch, backend, methodName):
+    # Reads the data, then waits until the test lets it return
+    started, go = asyncio.Event(), asyncio.Event()
+    method = getattr(backend, methodName)
+    isFirst = True
+
+    async def slowRead(*args):
+        nonlocal isFirst
+        result = await method(*args)
+        if isFirst:
+            isFirst = False
+            started.set()
+            await go.wait()
+        return result
+
+    monkeypatch.setattr(backend, methodName, slowRead)
+    return started, go
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "methodName, path, getItem",
+    [
+        ("getGlyph", ["glyphs", "A", "customData"], lambda h: h.getGlyph("A")),
+        ("getCustomData", ["customData"], lambda h: h.getData("customData")),
+    ],
+)
+async def test_fontHandler_editDuringSlowRead(
+    testFontHandler, monkeypatch, methodName, path, getItem
+):
+    handler = testFontHandler
+    connection = MockRemoteObjectConnection()
+    connection.clientUUID = "test"
+
+    async def edit(key):
+        change = {"p": path, "f": "=", "a": [key, 1]}
+        await handler.editFinal(change, {}, "test", False, connection=connection)
+
+    async with aclosing(handler):
+        await handler.startTasks()
+        await handler.getData("glyphMap")
+        started, go = _slowRead(monkeypatch, handler.backend, methodName)
+        reading = asyncio.create_task(getItem(handler))
+        await started.wait()
+        await edit("first")
+        go.set()
+        await reading
+        await edit("second")
+        await handler.finishWriting()
+        data = await getItem(handler)
+        customData = data if methodName == "getCustomData" else data.customData
+        assert customData.get("first") == 1
+        assert customData.get("second") == 1
+
+    backend = DesignspaceBackend.fromPath(handler.backend.dsDoc.path)
+    if methodName == "getGlyph":
+        customData = (await backend.getGlyph("A")).customData
+    else:
+        customData = await backend.getCustomData()
+    assert customData.get("first") == 1
+    assert customData.get("second") == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("change", ["reload", "delete"])
+async def test_fontHandler_changeDuringSlowRead(testFontHandler, monkeypatch, change):
+    handler = testFontHandler
+    connection = MockRemoteObjectConnection()
+    connection.clientUUID = "test"
+    async with aclosing(handler):
+        await handler.startTasks()
+        started, go = _slowRead(monkeypatch, handler.backend, "getGlyph")
+        reading = asyncio.create_task(handler.getGlyph("A"))
+        await started.wait()
+        if change == "reload":
+            glyph = await handler.backend.getGlyph("A")
+            glyph.customData["new"] = 1
+            await handler.backend.putGlyph("A", glyph, [65])
+            await handler.processExternalChanges({"glyphs": {"A": None}})
+        else:
+            await handler.editFinal(
+                {"p": ["glyphs"], "f": "d", "a": ["A"]},
+                {},
+                "test",
+                False,
+                connection=connection,
+            )
+            await handler.finishWriting()
+        go.set()
+        glyph = await reading
+        if change == "reload":
+            assert glyph.customData.get("new") == 1
+        else:
+            assert glyph is None

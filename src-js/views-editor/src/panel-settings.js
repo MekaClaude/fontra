@@ -35,7 +35,7 @@ export default class SettingsPanel extends Panel {
 
     const t = (key, fallback) => {
       const res = translate(key);
-      return res === key ? fallback : res;
+      return res === key ? translate(fallback) : res;
     };
 
     // ── Section: Appearance ─────────────────────────────────────────────
@@ -83,9 +83,7 @@ export default class SettingsPanel extends Panel {
 
     // ── Section: Editor Appearance (Visualization Layers) ───────────────
     this._container.appendChild(
-      this._makeHeader(
-        t("action-topics.glyph-editor-appearance", "Editor Appearance")
-      )
+      this._makeHeader(t("action-topics.glyph-editor-appearance", "Editor Appearance"))
     );
     const layerDefs = this.editorController.visualizationLayers.definitions.filter(
       (layer) => layer.userSwitchable
@@ -95,7 +93,9 @@ export default class SettingsPanel extends Panel {
         this._makeCheckbox(
           `setting-layer-${layerDef.identifier}`,
           t(layerDef.name, layerDef.name),
-          !!this.editorController.visualizationLayersSettings.model[layerDef.identifier],
+          !!this.editorController.visualizationLayersSettings.model[
+            layerDef.identifier
+          ],
           (checked) => {
             this.editorController.visualizationLayersSettings.model[
               layerDef.identifier
@@ -164,8 +164,7 @@ export default class SettingsPanel extends Panel {
   _makeHeader(title) {
     return html.div(
       {
-        style:
-          "font-weight: 600; margin-top: 1.4em; margin-bottom: 0.5em;",
+        style: "font-weight: 600; margin-top: 1.4em; margin-bottom: 0.5em;",
       },
       [title]
     );

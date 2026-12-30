@@ -1,3 +1,4 @@
+import { translate } from "./texts.js";
 // sheet.js — a printable A4 sheet with the font's own guide lines.
 //
 // Sketching between the real lines means a scan drops into the editor at the
@@ -13,7 +14,7 @@ const escapeXML = (text) =>
 
 const LINES = [
   ["ascender", "ascender", false],
-  ["capHeight", "cap height", false],
+  ["capHeight", translate("cap height"), false],
   ["xHeight", "x-height", true],
   ["baseline", "baseline", true],
   ["descender", "descender", false],
@@ -67,7 +68,7 @@ export function sketchSheetSVG({
     }
   }
 
-  const heading = [title, `Letters: ${[...word].join(" ")}`]
+  const heading = [title, translate("Letters: %0", [...word].join(" "))]
     .filter(Boolean)
     .join("  ·  ");
   return (

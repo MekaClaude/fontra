@@ -69,6 +69,7 @@ import {
   eventIsCausedByWritingURLFragment,
   fetchJSON,
   filterObject,
+  getCharFromCodePoint,
   hyphenatedToCamelCase,
   hyphenatedToLabel,
   isActiveElementTypeable,
@@ -119,6 +120,16 @@ import { PowerRulerTool } from "./edit-tools-power-ruler.js";
 import { ShapeBuilderTool } from "./edit-tools-shape-builder.js";
 import { ShapeTool } from "./edit-tools-shape.js";
 import { TriangleGuardianTool } from "./edit-tools-triangle-guardian.js";
+import {
+  canStoreSourceImages,
+  CROP_CLIPBOARD_TYPE,
+  findLinkedCrop,
+  importBackgroundImage,
+  linkBackgroundImage,
+  makePastedCrop,
+  openImagesPage,
+  rememberCropUse,
+} from "./image-crop-glyphs.js";
 import { registerBrushVisualizationLayers } from "./brush-tool-base.js";
 import {
   SceneController,
@@ -127,7 +138,9 @@ import {
 } from "./scene-controller.js";
 import { MiniTutorialCard } from "./mini-tutorial-card.js";
 import { MIN_SIDEBAR_WIDTH, Sidebar } from "./sidebar.js";
+import { getToolTitle, makeToolIcon } from "./studio-builder.js";
 import { isStudioEnabled, setStudioEnabled, Studio } from "./studio.js";
+import { ToolFlyout } from "./tool-flyout.js";
 import {
   getSelectionTransformationMenuItems,
   registerSelectionTransformationActions,
@@ -177,6 +190,9 @@ const MIN_CANVAS_SPACE = 200;
 const PASTE_BEHAVIOR_REPLACE = "replace";
 const PASTE_BEHAVIOR_ADD = "add";
 
+// The tool that was in use when the page was left, see restoreToolAfterReload()
+const SELECTED_TOOL_KEY = "fontra-selected-tool";
+
 // How long a single plugin may take to load. A plugin that hangs (an
 // unreachable CDN, a server that never answers) must not hold up the other
 // plugins, nor the deferred restore of the sidebar tabs.
@@ -212,7 +228,7 @@ const importTimeStamp = Date.now(); /* for cache busting */
 
 export class EditorController extends ViewController {
   static titlePattern(displayName) {
-    return `Type Design — ${displayName}`;
+    return translate("Type Design — %0", displayName);
   }
 
   constructor(font, projectIdentifier) {
@@ -746,6 +762,13 @@ export class EditorController extends ViewController {
       );
 
       registerAction(
+        "action.glyph.crop-background-image",
+        { topic },
+        () => this.cropBackgroundImage(),
+        () => this.canCropBackgroundImage()
+      );
+
+      registerAction(
         "action.glyph.add-extremes",
         { topic },
         () => this.doAddExtremes(),
@@ -1201,7 +1224,10 @@ export class EditorController extends ViewController {
 
     // Delay a tiny amount to account for a delay in the sidebars being set up,
     // which affects the available viewBox
-    setTimeout(() => this.setupFromWindowLocation(), 20);
+    setTimeout(async () => {
+      await this.setupFromWindowLocation();
+      this.restoreToolAfterReload();
+    }, 20);
   }
 
   getSubscriptionPatterns() {
@@ -1231,10 +1257,10 @@ export class EditorController extends ViewController {
     );
     const charMsg = positionedGlyph.character
       ? translate(
-        "dialog.create-new-glyph.body.2",
-        positionedGlyph.character,
-        uniString
-      )
+          "dialog.create-new-glyph.body.2",
+          positionedGlyph.character,
+          uniString
+        )
       : "";
     const result = await dialog(
       translate("dialog.create-new-glyph.title", positionedGlyph.glyphName),
@@ -1324,6 +1350,11 @@ export class EditorController extends ViewController {
   initTools() {
     this.tools = {};
     this.topLevelTools = {};
+    this.toolFlyout = new ToolFlyout({
+      getTools: (group) => this.getToolsForFlyout(group),
+      selectTool: (identifier) => this.setSelectedTool(identifier, true),
+      focusCanvas: () => this.canvasController.canvas.focus(),
+    });
     const editToolClasses = [
       PointerTools,
       PenTool,
@@ -1450,26 +1481,30 @@ export class EditorController extends ViewController {
     const showAll = !!applicationSettingsController.model.showAllTools;
     this._toolbarShowAllTools = showAll;
     editToolsElement.classList.toggle("tools-item--show-all", showAll);
-    if (showAll) {
-      // Reveal every subtool on the same line; CSS flattens the wrappers.
-      // Inline visibility styles from collapsed mode must be cleared.
-      for (const wrapper of editToolsElement.querySelectorAll(".multi-tool")) {
-        for (const child of wrapper.children) {
-          child.style.visibility = "visible";
-        }
+    // Collapsed, a group shows its first tool, and the others open next to it. The
+    // name of a group would be in the way there.
+    this.toolFlyout.close();
+    for (const button of editToolsElement.querySelectorAll(".subtool-button")) {
+      button.title = showAll ? button.ariaLabel : "";
+    }
+    for (const group of editToolsElement.querySelectorAll(".multi-tool")) {
+      group.tabIndex = showAll ? -1 : 0;
+      // All in view, the tools have a fixed order. Collapsed, the one in use is first.
+      const { subTools } = this.topLevelTools[group.dataset.tool];
+      const getIndex = (button) =>
+        subTools.indexOf(this.tools[button.dataset.tool].constructor);
+      const buttons = [...group.children];
+      if (showAll) {
+        group.append(...buttons.sort((a, b) => getIndex(a) - getIndex(b)));
+      } else {
+        const selected = buttons.find(
+          (button) => button.dataset.tool === this.selectedToolIdentifier
+        );
+        group.prepend(...(selected ? [selected] : []));
       }
-      // Refresh selection highlighting for flat mode
-      if (this.selectedToolIdentifier) {
-        this._refreshToolbarSelection();
-      }
-    } else {
-      // Restore dropdown behavior
-      for (const wrapper of editToolsElement.querySelectorAll(".multi-tool")) {
-        collapseSubTools(wrapper);
-      }
-      if (this.selectedToolIdentifier) {
-        this._refreshToolbarSelection();
-      }
+    }
+    if (this.selectedToolIdentifier) {
+      this._refreshToolbarSelection();
     }
     if (this.studio?.isStarted) {
       this.setHiddenTools(this.studio.layout.hiddenTools);
@@ -1493,10 +1528,27 @@ export class EditorController extends ViewController {
         if (!showAll && shown.length && shown[0] !== children[0]) {
           // The first one stands for the group
           button.prepend(shown[0]);
-          collapseSubTools(button);
         }
       }
     }
+  }
+
+  // The tools that share a button, in an order that doesn't depend on what is selected
+  getToolsForFlyout(group) {
+    if (this.isToolbarShowAllTools) {
+      return []; // they are all in view
+    }
+    const { subTools } = this.topLevelTools[group.dataset.tool];
+    return [...group.children]
+      .filter((button) => !button.classList.contains("tool-hidden"))
+      .map((button) => this.tools[button.dataset.tool])
+      .sort((a, b) => subTools.indexOf(a.constructor) - subTools.indexOf(b.constructor))
+      .map((tool) => ({
+        identifier: tool.identifier,
+        title: getToolTitle(tool),
+        icon: makeToolIcon(tool),
+        isSelected: tool.identifier === this.selectedToolIdentifier,
+      }));
   }
 
   get isToolbarShowAllTools() {
@@ -1551,126 +1603,53 @@ export class EditorController extends ViewController {
       }
 
       wrapperID = `edit-tools-multi-wrapper-${tool.identifier}`;
-      const editToolsElement = document.querySelector("#edit-tools");
-      editToolsElement.appendChild(
-        html.div({
-          "id": wrapperID,
-          "data-tool": tool.identifier,
-          "class": "tool-button multi-tool",
-        })
-      );
+      const groupElement = html.div({
+        "id": wrapperID,
+        "data-tool": tool.identifier,
+        "class": "tool-button multi-tool",
+        "role": "button",
+        "tabIndex": this.isToolbarShowAllTools ? -1 : 0,
+        "ariaLabel": getToolTitle(tool),
+      });
+      this.toolFlyout.addGroup(groupElement);
+      groupElement.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          event.stopPropagation();
+          this.setSelectedTool(tool.identifier);
+          this.canvasController.canvas.focus();
+        }
+      });
+      document.querySelector("#edit-tools").appendChild(groupElement);
     } else {
       toolDefs.push(tool);
     }
 
     const editToolsElement = document.querySelector("#" + wrapperID);
 
-    for (const [index, tool] of enumerate(toolDefs)) {
+    for (const tool of toolDefs) {
+      const icon = makeToolIcon(tool);
+      icon.classList.add("tool-icon");
       const toolButton = html.div(
         {
           "class":
             wrapperID === "edit-tools" ? "tool-button selected" : "subtool-button",
           "data-tool": tool.identifier,
-          "title": tool.name ?? translate("editor." + tool.identifier),
+          "title": getToolTitle(tool),
+          "ariaLabel": getToolTitle(tool),
         },
-        [
-          (() => {
-            const iconOpts = { class: "tool-icon" };
-            if (tool.iconPath) {
-              iconOpts.src = tool.iconPath;
-            }
-            const iconElement = html.createDomElement("inline-svg", iconOpts);
-            if (tool.inlineSVG) {
-              iconElement.innerHTML = tool.inlineSVG;
-            }
-            return iconElement;
-          })(),
-        ]
+        [icon]
       );
 
-      if (wrapperID === "edit-tools") {
-        toolButton.onclick = () => {
-          this.setSelectedTool(tool.identifier);
-          this.canvasController.canvas.focus();
-        };
-        toolButton.oncontextmenu = (event) => event.preventDefault();
-      } else {
-        const globalListener = {
-          handleEvent: (event) => {
-            if (event.type != "keydown" || event.key == "Escape") {
-              collapseSubtoolsAndCleanUp(editToolsElement);
-            }
-          },
-        };
-
-        const collapseSubtoolsAndCleanUp = (editToolsElement) => {
-          window.removeEventListener("mousedown", globalListener);
-          window.removeEventListener("keydown", globalListener);
-          collapseSubTools(editToolsElement);
-        };
-
-        const showSubTools = (event, withTimeOut) => {
-          // In "Show All Tools" mode the dropdown is disabled: all subtools
-          // are already visible on the same line.
-          if (applicationSettingsController.model.showAllTools) {
-            return;
-          }
-          clearTimeout(this._multiToolMouseDownTimer);
-          this._multiToolMouseDownTimer = (withTimeOut ? setTimeout : noTimeout)(() => {
-            // Show sub tools
-            for (const child of editToolsElement.children) {
-              child.style.visibility = "visible";
-            }
-            window.addEventListener("mousedown", globalListener);
-            window.addEventListener("keydown", globalListener);
-          }, 500);
-          if (!withTimeOut || toolButton !== editToolsElement.children[0]) {
-            // ensure the multi-tool mousedown timer only affects the first child
-            event.preventDefault();
-            event.stopImmediatePropagation();
-          }
-        };
-
-        toolButton.oncontextmenu = (event) => showSubTools(event, false);
-        toolButton.onmousedown = (event) => showSubTools(event, true);
-
-        toolButton.onmouseup = () => {
-          event.stopImmediatePropagation();
-          event.preventDefault();
-          clearTimeout(this._multiToolMouseDownTimer);
-
-          this.setSelectedTool(tool.identifier);
-          this.canvasController.canvas.focus();
-
-          if (applicationSettingsController.model.showAllTools) {
-            // Fixed order in flat mode: never reorder or collapse
-            return;
-          }
-
-          if (toolButton === editToolsElement.children[0]) {
-            // do nothing. Still the same tool
-            return;
-          }
-
-          editToolsElement.prepend(toolButton);
-          collapseSubtoolsAndCleanUp(editToolsElement);
-        };
-      }
+      toolButton.onclick = () => {
+        this.setSelectedTool(tool.identifier);
+        this.canvasController.canvas.focus();
+      };
       editToolsElement.appendChild(toolButton);
     }
-    // If "Show All Tools" was already enabled (e.g. restored from
-    // localStorage), make newly added subtools visible right away and
-    // ensure the parent carries the flat-mode class.
-    if (applicationSettingsController.model.showAllTools) {
-      const rootEditTools = document.querySelector("#edit-tools");
-      if (rootEditTools) {
-        rootEditTools.classList.add("tools-item--show-all");
-      }
-      if (wrapperID !== "edit-tools") {
-        for (const child of editToolsElement.children) {
-          child.style.visibility = "visible";
-        }
-      }
+
+    if (this.isToolbarShowAllTools) {
+      this._updateToolbarShowAllTools();
     }
   }
 
@@ -1898,6 +1877,23 @@ export class EditorController extends ViewController {
     };
   }
 
+  // Reloading the page keeps the text, the location and the selection, as these are in
+  // the URL. Do the same for the tool.
+  restoreToolAfterReload() {
+    const identifier = sessionStorage.getItem(SELECTED_TOOL_KEY);
+    const [navigation] = performance.getEntriesByType("navigation");
+    if (
+      navigation?.type === "reload" &&
+      this.tools[identifier] &&
+      this.selectedToolIdentifier === "pointer-tool" // nobody chose another one yet
+    ) {
+      this.setSelectedTool(identifier, true);
+    }
+    window.addEventListener("pagehide", () =>
+      sessionStorage.setItem(SELECTED_TOOL_KEY, this.selectedToolIdentifier)
+    );
+  }
+
   setSelectedTool(toolIdentifier, isSubtool = false) {
     let selectedToolIdentifier = toolIdentifier;
     const showAll = !!applicationSettingsController.model.showAllTools;
@@ -1916,7 +1912,6 @@ export class EditorController extends ViewController {
               shouldSelect = true;
               if (isSubtool && !showAll) {
                 editToolItem.prepend(childToolElement);
-                collapseSubTools(editToolItem);
               }
             }
           }
@@ -2038,13 +2033,15 @@ export class EditorController extends ViewController {
         `${instance.components[componentIndex].name} (#${componentIndex})`
     );
     const result = await dialog(
-      `Would you like to add the selected component${
-        compoStrings.length != 1 ? "s" : ""
-      } to the text string?`,
+      compoStrings.length == 1
+        ? translate("Would you like to add the selected component to the text string?")
+        : translate(
+            "Would you like to add the selected components to the text string?"
+          ),
       compoStrings.join("\n"),
       [
-        { title: "Cancel", isCancelButton: true },
-        { title: "Add", isDefaultButton: true },
+        { title: translate("Cancel"), isCancelButton: true },
+        { title: translate("Add"), isDefaultButton: true },
       ]
     );
     if (!result) {
@@ -2202,6 +2199,9 @@ export class EditorController extends ViewController {
     });
 
     this.glyphEditContextMenuItems.push({ actionIdentifier: "action.lock-guideline" });
+    this.glyphEditContextMenuItems.push({
+      actionIdentifier: "action.glyph.crop-background-image",
+    });
 
     this.glyphEditContextMenuItems.push(...this.sceneController.getContextMenuItems());
 
@@ -2285,7 +2285,7 @@ export class EditorController extends ViewController {
     const info = this.sceneController.getUndoRedoInfo(isRedo);
     return (
       (isRedo ? translate("action.redo") : translate("action.undo")) +
-      (info ? " " + info.label : "")
+      (info ? " " + translate(info.label) : "")
     );
   }
 
@@ -2320,7 +2320,7 @@ export class EditorController extends ViewController {
       await this.doCopy();
       this.fontController.deleteGlyph(
         this.sceneSettings.selectedGlyphName,
-        `cut glyph "${this.sceneSettings.selectedGlyphName}"`
+        translate('cut glyph "%0"', this.sceneSettings.selectedGlyphName)
       );
       return;
     }
@@ -2403,13 +2403,13 @@ export class EditorController extends ViewController {
     const glifString = staticGlyphToGLIF(glyphName, layerGlyphs[0].glyph, codePoints);
     const jsonObject = varGlyph
       ? {
-        type: "fontra-variable-glyph",
-        data: {
-          variableGlyph: varGlyph,
-          codePoints: codePoints,
-          sourceLocations: this.fontController.getSourceLocations(),
-        },
-      }
+          type: "fontra-variable-glyph",
+          data: {
+            variableGlyph: varGlyph,
+            codePoints: codePoints,
+            sourceLocations: this.fontController.getSourceLocations(),
+          },
+        }
       : { type: "fontra-layer-glyphs", data: { layerGlyphs, glyphName, codePoints } };
 
     const buildJSONString = async () => {
@@ -2549,11 +2549,11 @@ export class EditorController extends ViewController {
       return doCut
         ? {}
         : {
-          instance: editInstance,
-          flattenedPath: wantFlattenedPath
-            ? glyphController.flattenedPath
-            : undefined,
-        };
+            instance: editInstance,
+            flattenedPath: wantFlattenedPath
+              ? glyphController.flattenedPath
+              : undefined,
+          };
     }
 
     const {
@@ -2644,8 +2644,17 @@ export class EditorController extends ViewController {
       return;
     }
 
-    let { pasteVarGlyph, pasteLayerGlyphs, sourceLocations, backgroundImageData } =
-      await this._unpackClipboard();
+    let {
+      pasteVarGlyph,
+      pasteLayerGlyphs,
+      sourceLocations,
+      backgroundImageData,
+      imageCrop,
+    } = await this._unpackClipboard();
+    if (imageCrop) {
+      await this._pasteImageCrop(imageCrop);
+      return;
+    }
     if (!pasteVarGlyph && !pasteLayerGlyphs?.length) {
       await this._pasteClipboardImage();
       return;
@@ -2725,7 +2734,7 @@ export class EditorController extends ViewController {
           positionedGlyph.character?.codePointAt(0),
           pasteVarGlyph,
           null,
-          `paste new glyph "${glyphName}"`
+          translate('paste new glyph "%0"', glyphName)
         );
       } else {
         await this._pasteReplaceGlyph(pasteVarGlyph);
@@ -2787,6 +2796,9 @@ export class EditorController extends ViewController {
     if (jsonString) {
       try {
         const clipboardObject = JSON.parse(jsonString);
+        if (clipboardObject.type === CROP_CLIPBOARD_TYPE) {
+          return { imageCrop: clipboardObject.data };
+        }
         if (clipboardObject.type === "fontra-layer-glyphs") {
           pasteLayerGlyphs = clipboardObject.data.layerGlyphs?.map((layer) => {
             return {
@@ -2833,10 +2845,130 @@ export class EditorController extends ViewController {
     await this._placeBackgroundImage(await readFileOrBlobAsDataURL(imageBlob));
   }
 
-  async _placeBackgroundImage(dataURL) {
+  _showBackgroundImages() {
     // Ensure background images are visible and not locked
     this.visualizationLayersSettings.model["fontra.background-image"] = true;
     this.sceneSettings.backgroundImagesAreLocked = false;
+  }
+
+  // A crop that was copied on the Images page. It gets the size of the letter, and
+  // replaces nothing but the background image, also if the glyph isn't being edited.
+  async _pasteImageCrop(imageCrop) {
+    if (!this.fontController.backendInfo.features["background-image"]) {
+      return;
+    }
+    const { isEditing } = this.sceneSettings.selectedGlyph;
+    const positionedGlyph = this.sceneModel.getSelectedPositionedGlyph();
+    const { glyphName, character, isUndefined } = positionedGlyph;
+    if (isEditing && !positionedGlyph.glyph.canEdit) {
+      this.sceneController._dispatchEvent("glyphEditLocationNotAtSource");
+      return;
+    }
+    this._showBackgroundImages();
+
+    const identifier = crypto.randomUUID();
+    await this.fontController.putBackgroundImageData(identifier, imageCrop.dataURL);
+    const makeBackgroundImage = (glyph, layerName) =>
+      makePastedCrop(this.fontController, imageCrop, {
+        identifier,
+        character:
+          character ||
+          getCharFromCodePoint(this.fontController.glyphMap[glyphName]?.[0]),
+        sourceIdentifier: glyph.sources.find((source) => source.layerName === layerName)
+          ?.locationBase,
+        xAdvance: glyph.layers[layerName].glyph.xAdvance ?? 0,
+      });
+
+    if (isUndefined) {
+      const glyph = this.fontController.makeVariableGlyphFromSingleStaticGlyph(
+        glyphName,
+        StaticGlyph.fromObject({ xAdvance: this.fontController.unitsPerEm / 2 })
+      );
+      const { layerName } = glyph.sources[0];
+      glyph.layers[layerName].glyph.backgroundImage = makeBackgroundImage(
+        glyph,
+        layerName
+      );
+      await this.fontController.newGlyph(
+        glyphName,
+        character?.codePointAt(0),
+        glyph,
+        null,
+        `paste new glyph "${glyphName}"`
+      );
+    } else {
+      await this.sceneController.editGlyphAndRecordChanges(
+        (glyph) => {
+          const layerNames = isEditing
+            ? Object.keys(
+                this.sceneController.getEditingLayerFromGlyphLayers(glyph.layers)
+              )
+            : [positionedGlyph.glyph.layerName ?? glyph.sources[0].layerName];
+          for (const layerName of layerNames) {
+            glyph.layers[layerName].glyph.backgroundImage = makeBackgroundImage(
+              glyph,
+              layerName
+            );
+          }
+          if (isEditing) {
+            this.sceneController.selection = new Set(["backgroundImage/0"]);
+          }
+          return translate("action.paste");
+        },
+        undefined,
+        isEditing
+      );
+    }
+    await rememberCropUse(this.fontController, imageCrop.link, glyphName);
+    this.canvasController.requestUpdate();
+  }
+
+  _getSelectedBackgroundImage() {
+    return this.sceneModel.getSelectedPositionedGlyph()?.glyph?.instance
+      ?.backgroundImage;
+  }
+
+  canCropBackgroundImage() {
+    return (
+      canStoreSourceImages(this.fontController) &&
+      this.canEditGlyph() &&
+      !!this._getSelectedBackgroundImage()
+    );
+  }
+
+  // Go to the Images page, with the crop that this image was made from. An image that
+  // didn't come from there gets a crop of all of it.
+  async cropBackgroundImage() {
+    const backgroundImage = this._getSelectedBackgroundImage();
+    let selection = findLinkedCrop(this.fontController, backgroundImage);
+    if (!selection) {
+      const imported = await loaderSpinner(
+        importBackgroundImage(
+          this.fontController,
+          this.sceneSettings.selectedGlyphName,
+          backgroundImage.identifier
+        )
+      );
+      if (!imported) {
+        return;
+      }
+      const { identifier } = backgroundImage;
+      await this.sceneController.editGlyphAndRecordChanges((glyph) => {
+        for (const layer of Object.values(glyph.layers)) {
+          const image = layer.glyph.backgroundImage;
+          if (image?.identifier === identifier) {
+            layer.glyph.backgroundImage = linkBackgroundImage(image, imported.link);
+          }
+        }
+        return translate("action.glyph.crop-background-image");
+      });
+      selection = imported.selection;
+    }
+    openImagesPage(this.projectIdentifier, selection);
+  }
+
+  async _placeBackgroundImage(dataURL) {
+    this._showBackgroundImages();
 
     const imageIdentifiers = [];
 
@@ -2851,7 +2983,7 @@ export class EditorController extends ViewController {
         imageIdentifiers.push(imageIdentifier);
       }
       this.sceneController.selection = new Set(["backgroundImage/0"]);
-      return "place background image"; // TODO: translate
+      return translate("place background image"); // TODO: translate
     });
 
     for (const imageIdentifier of imageIdentifiers) {
@@ -2950,7 +3082,7 @@ export class EditorController extends ViewController {
           const pasteGlyph =
             pasteLayerGlyphsByLayerName[layerName] ||
             pasteLayerGlyphsByLocationString[
-            locationStringsBySourceLayerName[layerName]
+              locationStringsBySourceLayerName[layerName]
             ] ||
             defaultPasteGlyph;
           layerGlyph.path.appendPath(pasteGlyph.path);
@@ -3350,8 +3482,8 @@ export class EditorController extends ViewController {
 
     const disable =
       nameController.model.anchorName ||
-        nameController.model.anchorX ||
-        nameController.model.anchorY
+      nameController.model.anchorX ||
+      nameController.model.anchorY
         ? false
         : true;
     const { contentElement, warningElement } =
@@ -3605,9 +3737,9 @@ export class EditorController extends ViewController {
 
     const disable =
       nameController.model.guidelineName ||
-        nameController.model.guidelineX ||
-        nameController.model.guidelineY ||
-        nameController.model.guidelineAngle
+      nameController.model.guidelineX ||
+      nameController.model.guidelineY ||
+      nameController.model.guidelineAngle
         ? false
         : true;
     const { contentElement, warningElement } =
@@ -3957,7 +4089,7 @@ export class EditorController extends ViewController {
 
     if (!usedBy.length) {
       await message(
-        `Glyph '${glyphName}' is not used as a component by any glyph.`,
+        translate("Glyph '%0' is not used as a component by any glyph.", glyphName),
         null
       );
       return;
@@ -4033,7 +4165,7 @@ export class EditorController extends ViewController {
         this.sceneSettings.characterLines = characterLines;
         if (truncate) {
           await message(
-            `The number of added glyphs was truncated to ${MAX_NUM_GLYPHS}`,
+            translate("The number of added glyphs was truncated to %0", MAX_NUM_GLYPHS),
             null
           );
         }
@@ -4300,7 +4432,10 @@ export class EditorController extends ViewController {
       viewInfo = loadURLFragment(url.hash);
       if (!viewInfo) {
         viewInfo = {};
-        message("The URL is malformed", "The UI settings could not be restored."); // TODO: translation
+        message(
+          translate("The URL is malformed"),
+          translate("The UI settings could not be restored.")
+        ); // TODO: translation
       }
     } else {
       // Legacy URL format
@@ -4767,8 +4902,8 @@ export class EditorController extends ViewController {
 
     if (items.length != 1) {
       await dialog(
-        "Can't drop files",
-        "Please drop a single .png, .jpg or .jpeg file",
+        translate("Can't drop files"),
+        translate("Please drop a single .png, .jpg or .jpeg file"),
         [{ title: translate("dialog.okay"), resultValue: "ok", isDefaultButton: true }]
       );
       return;
@@ -4866,30 +5001,6 @@ function chunks(array, n) {
     chunked.push(array.slice(i, i + n));
   }
   return chunked;
-}
-
-function collapseSubTools(editToolsElement) {
-  // In "Show All Tools" mode the dropdown is disabled: keep everything
-  // visible on the same line instead of collapsing.
-  const rootEditTools = editToolsElement?.closest?.("#edit-tools");
-  if (
-    rootEditTools?.classList.contains("tools-item--show-all") ||
-    applicationSettingsController.model.showAllTools
-  ) {
-    for (const child of editToolsElement.children) {
-      child.style.visibility = "visible";
-    }
-    return;
-  }
-  // Hide sub tools
-  for (const [index, child] of enumerate(editToolsElement.children)) {
-    child.style.visibility = index ? "hidden" : "visible";
-  }
-}
-
-function noTimeout(func, dummy) {
-  func();
-  return null; // dummy timer value
 }
 
 const sharedStyleSheet = new CSSStyleSheet();

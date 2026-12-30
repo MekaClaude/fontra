@@ -248,7 +248,7 @@ const saved = Object.values(layers).map((layer) => layer.glyph.path?.contours.le
 report(
   "saved to disk",
   saved.includes(drawn.contours) && drawn.contours === 3,
-  saved.join(", ")
+  `drawn ${drawn.contours}, saved ${saved.join(", ")}`
 );
 
 console.log(

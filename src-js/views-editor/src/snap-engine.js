@@ -3,6 +3,7 @@
 // every pointer move is a binary search per axis.
 
 import { VarPackedPath } from "@fontra/core/var-path.js";
+import { translateText } from "@fontra/core/translate-text.js";
 
 // When two targets are about equally close, the lower rank wins: a point that
 // can sit on the baseline should, even if another point is a hair closer.
@@ -27,7 +28,7 @@ const METRIC_LABELS = {
 };
 
 export function getMetricLabel(name) {
-  return METRIC_LABELS[name] || name;
+  return translateText(METRIC_LABELS[name] || name);
 }
 
 /** The horizontal line metrics as [{ name, label, value, zone }]. */
@@ -41,7 +42,12 @@ export function getMetricLines(lineMetrics) {
       zone: Number.isFinite(metric.zone) ? metric.zone : 0,
     }));
   if (!lines.some(({ name }) => name === "baseline")) {
-    lines.push({ name: "baseline", label: "baseline", value: 0, zone: 0 });
+    lines.push({
+      name: "baseline",
+      label: getMetricLabel("baseline"),
+      value: 0,
+      zone: 0,
+    });
   }
   return lines;
 }
@@ -134,19 +140,19 @@ export function buildSnapTargets({
   const y = new SnapAxis();
 
   if (anchorPoint) {
-    x.add(anchorPoint.x, "straight", "vertical handle", anchorPoint.y);
-    y.add(anchorPoint.y, "straight", "horizontal handle", anchorPoint.x);
+    x.add(anchorPoint.x, "straight", translateText("vertical handle"), anchorPoint.y);
+    y.add(anchorPoint.y, "straight", translateText("horizontal handle"), anchorPoint.x);
   }
 
   if (metrics && !isHandle) {
     for (const { label, value, zone } of getMetricLines(lineMetrics)) {
       y.add(value, "metric", label);
       if (zone && allowOvershoot) {
-        y.add(value + zone, "overshoot", `${label} overshoot`);
+        y.add(value + zone, "overshoot", translateText("%0 overshoot", label));
       }
     }
-    x.add(0, "side", "left side");
-    x.add(xAdvance, "side", "right side");
+    x.add(0, "side", translateText("left side"));
+    x.add(xAdvance, "side", translateText("right side"));
   }
 
   if (points) {
@@ -164,7 +170,9 @@ export function buildSnapTargets({
         const pointX = source.coordinates[i * 2];
         const pointY = source.coordinates[i * 2 + 1];
         const kind = isOffCurve ? "handle" : "point";
-        const label = isOffCurve ? "in line with handle" : "in line with point";
+        const label = isOffCurve
+          ? translateText("in line with handle")
+          : translateText("in line with point");
         x.add(pointX, kind, label, pointY);
         y.add(pointY, kind, label, pointX);
       }
@@ -185,10 +193,10 @@ export function buildSnapTargets({
 
   for (const lines of extraLines) {
     for (const value of lines?.x || []) {
-      x.add(value, "grid", lines.label || "grid");
+      x.add(value, "grid", lines.label || translateText("grid"));
     }
     for (const value of lines?.y || []) {
-      y.add(value, "grid", lines.label || "grid");
+      y.add(value, "grid", lines.label || translateText("grid"));
     }
   }
 

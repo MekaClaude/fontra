@@ -9,9 +9,11 @@
 // feature on, "fontinfo:…" opens a Font Info page, "myfont" and "reference"
 // open that page of the course.
 
+import { translateDocument } from "../texts.js";
+
 const FEATURE_CODE = "fontinfo:opentype-feature-code-panel";
 
-export const UNITS = [
+export const UNITS = translateDocument([
   {
     id: "basics",
     title: "How features work",
@@ -1505,4 +1507,4 @@ feature case {
       },
     ],
   },
-];
+]);

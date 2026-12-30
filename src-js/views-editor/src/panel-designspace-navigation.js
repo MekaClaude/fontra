@@ -435,7 +435,11 @@ export default class DesignspaceNavigationPanel extends Panel {
     this.sourceLayersList.appendStyle(LIST_CONTAINER_STYLE);
     this.sourceLayersList.showHeader = true;
     this.sourceLayersList.columnDescriptions = [
-      { title: "layer name", key: "shortName", width: "clamp(8em, 100cqw - 5em, 24em)" },
+      {
+        title: translate("layer name"),
+        key: "shortName",
+        width: "clamp(8em, 100cqw - 5em, 24em)",
+      },
       {
         title: makeClickableIconHeader("/tabler-icons/eye.svg", (event) => {
           const addLayers = !this.sourceLayersList.items.some((item) => item.visible);
@@ -582,9 +586,9 @@ export default class DesignspaceNavigationPanel extends Panel {
             const newValue =
               item === selectedItem ||
               (!selectedItem ||
-                item?.interpolationStatus?.error ||
-                selectedItem?.interpolationStatus?.error ||
-                item?.interpolationStatus?.discreteLocationKey !== discreteLocationKey
+              item?.interpolationStatus?.error ||
+              selectedItem?.interpolationStatus?.error ||
+              item?.interpolationStatus?.discreteLocationKey !== discreteLocationKey
                 ? false
                 : !item[key]);
             return { newValue, selectItem: !selectedItem };
@@ -705,11 +709,11 @@ export default class DesignspaceNavigationPanel extends Panel {
     const onOff = selectedItem?.interpolationStatus?.error
       ? false
       : selectedItem &&
-      !items.every(
-        (item) =>
-          item.editing ||
-          item.interpolationStatus?.discreteLocationKey !== discreteLocationKey
-      );
+        !items.every(
+          (item) =>
+            item.editing ||
+            item.interpolationStatus?.discreteLocationKey !== discreteLocationKey
+        );
 
     const editingLayers = {};
     for (const item of items) {
@@ -1586,7 +1590,7 @@ export default class DesignspaceNavigationPanel extends Panel {
     }
 
     const fontSourceMenuItems = [
-      { value: "", label: "None" },
+      { value: "", label: translate("None") },
       ...this.fontController.getSortedSourceIdentifiers().map((sourceIdentifier) => ({
         value: sourceIdentifier,
         label: this.fontController.sources[sourceIdentifier]?.name,
@@ -1702,7 +1706,7 @@ export default class DesignspaceNavigationPanel extends Panel {
       },
       [
         ...labeledPopupSelect(
-          "Location Base:",
+          translate("Location Base:"),
           nameController,
           "locationBase",
           fontSourceMenuItems
@@ -1764,7 +1768,7 @@ export default class DesignspaceNavigationPanel extends Panel {
       return;
     }
 
-    const dialog = await dialogSetup("Add layer for source", null, [
+    const dialog = await dialogSetup(translate("Add layer for source"), null, [
       { title: translate("dialog.cancel"), isCancelButton: true },
       { title: translate("dialog.okay"), isDefaultButton: true, result: "ok" },
     ]);
@@ -1831,14 +1835,14 @@ export default class DesignspaceNavigationPanel extends Panel {
         inputController.model.copyCurrentLayer && currentLayerGlyph
           ? currentLayerGlyph
           : {
-            xAdvance: glyph.layers[selectedSourceItem.layerName].glyph.xAdvance,
-          }
+              xAdvance: glyph.layers[selectedSourceItem.layerName].glyph.xAdvance,
+            }
       ),
     });
 
     await this.sceneController.editGlyphAndRecordChanges((glyph) => {
       glyph.layers[newLayerName] = newLayer;
-      return "add source layer";
+      return translate("add source layer");
     });
 
     this.sceneSettings.editLayerName = newLayerName;
@@ -1857,7 +1861,7 @@ export default class DesignspaceNavigationPanel extends Panel {
 
     await this.sceneController.editGlyphAndRecordChanges((glyph) => {
       delete glyph.layers[layerName];
-      return "remove source layer";
+      return translate("remove source layer");
     });
 
     this.selectMainSourceLayer();
@@ -1998,9 +2002,9 @@ export default class DesignspaceNavigationPanel extends Panel {
       const nestedGlyphs =
         error.glyphs?.length > 1
           ? error.glyphs
-            .slice(1)
-            .map((gn) => "→\u00A0" + gn)
-            .join(" ") + ": "
+              .slice(1)
+              .map((gn) => "→\u00A0" + gn)
+              .join(" ") + ": "
           : "";
       const msg = `${nestedGlyphs}${error.message}`;
       infoElement.appendChild(
@@ -2081,18 +2085,18 @@ function interpolationErrorCell(item, colDesc) {
   const value = item[colDesc.key];
   return value?.error
     ? html.createDomElement("inline-svg", {
-      src: value.isModelError
-        ? "/tabler-icons/alert-circle.svg"
-        : "/tabler-icons/bug.svg",
-      style: "width: 1.2em; height: 1.2em; color: var(--fontra-light-red-color);",
-      onclick: (event) => {
-        event.stopImmediatePropagation();
-        message(
-          translate("sources.warning.interpolation-incompatibility"),
-          escapeHTMLCharacters(value.error)
-        );
-      },
-    })
+        src: value.isModelError
+          ? "/tabler-icons/alert-circle.svg"
+          : "/tabler-icons/bug.svg",
+        style: "width: 1.2em; height: 1.2em; color: var(--fontra-light-red-color);",
+        onclick: (event) => {
+          event.stopImmediatePropagation();
+          message(
+            translate("sources.warning.interpolation-incompatibility"),
+            escapeHTMLCharacters(value.error)
+          );
+        },
+      })
     : "";
 }
 

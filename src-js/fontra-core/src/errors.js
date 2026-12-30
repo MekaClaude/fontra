@@ -11,3 +11,12 @@ export class VariationError extends Error {
     this.name = this.constructor.name;
   }
 }
+
+export class VersionError extends Error {
+  constructor(message, key, args = []) {
+    super(message);
+    this.name = "VersionError";
+    this.key = key;
+    this.arguments = args;
+  }
+}

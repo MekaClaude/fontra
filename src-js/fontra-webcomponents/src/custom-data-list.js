@@ -95,12 +95,12 @@ export class CustomDataList extends SimpleElement {
     labelList.columnDescriptions = [
       {
         key: "key",
-        title: "Key", // TODO: translation
+        title: translate("Key"), // TODO: translation
         width: "17.5em",
       },
       {
         key: "value",
-        title: "Value", // TODO: translation
+        title: translate("Value"), // TODO: translation
         width: "10em",
         editable: true,
       },
@@ -198,7 +198,7 @@ export class CustomDataList extends SimpleElement {
       }
 
       if (customDataKey == undefined) {
-        setWarning("⚠️ Key is empty, please enter."); // TODO: translation
+        setWarning(translate("⚠️ Key is empty, please enter.")); // TODO: translation
         return;
       }
 
@@ -211,7 +211,7 @@ export class CustomDataList extends SimpleElement {
       // At that point, we know we have a valid key -> add key info if exists.
       const customDataInfo =
         customDataInfos[this.customDataKeys.indexOf(customDataKey)];
-      infoElement.innerText = customDataInfo?.info || "";
+      infoElement.innerText = translate(customDataInfo?.info || "");
       if (customDataInfo?.infoLinks) {
         infoElement.appendChild(html.br());
         for (const linkName in customDataInfo?.infoLinks) {
@@ -224,7 +224,7 @@ export class CustomDataList extends SimpleElement {
                 style:
                   "font-style: italic; color: var(--foreground-color); text-decoration: underline;",
               },
-              [linkName]
+              [translate(linkName)]
             )
           );
         }
@@ -239,7 +239,7 @@ export class CustomDataList extends SimpleElement {
       const result = formatter.fromString(customDataValue);
       if (customDataKey != undefined && result.value == undefined) {
         const msg = result.error ? ` "${result.error}"` : "";
-        setWarning(`⚠️ Invalid value${msg}`); // TODO: translation
+        setWarning(translate("⚠️ Invalid value%0", msg)); // TODO: translation
         return;
       }
 
@@ -249,9 +249,9 @@ export class CustomDataList extends SimpleElement {
 
     const nameController = new ObservableController({
       customDataKey: undefined,
-      suggestedCustomDataKey: "Please enter a key",
+      suggestedCustomDataKey: translate("Please enter a key"),
       customDataValue: undefined,
-      suggestedCustomDataValue: "Please enter a value",
+      suggestedCustomDataValue: translate("Please enter a value"),
     });
 
     nameController.addKeyListener("customDataKey", (event) => {

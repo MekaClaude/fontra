@@ -13,6 +13,7 @@
 // about Fontra and can be unit-tested in plain Node.
 
 import { openGlyph, visitGlyphs } from "../_shared/scene.js";
+import { translate } from "./texts.js";
 
 // ---------------------------------------------------------------------------
 // Small helpers
@@ -191,7 +192,13 @@ export async function buildQuery(editor) {
     null;
 
   if (!glyphName) {
-    return { ok: false, reason: "No glyph is open.", contours: [], glyphName: null, source: "none" };
+    return {
+      ok: false,
+      reason: translate("No glyph is open."),
+      contours: [],
+      glyphName: null,
+      source: "none",
+    };
   }
 
   const parsed = parseSelection(selection);
@@ -200,7 +207,7 @@ export async function buildQuery(editor) {
   if (!controller) {
     return {
       ok: false,
-      reason: `Could not load the glyph "${glyphName}".`,
+      reason: translate('Could not load the glyph "%0".', glyphName),
       contours: [],
       glyphName,
       source: "none",
@@ -226,7 +233,7 @@ export async function buildQuery(editor) {
     if (!contours.length) {
       return {
         ok: false,
-        reason: "The selected component has no outline.",
+        reason: translate("The selected component has no outline."),
         contours: [],
         glyphName,
         source: "component",
@@ -245,9 +252,9 @@ export async function buildQuery(editor) {
   if (!parsed.point.length) {
     return {
       ok: false,
-      reason:
-        "Select a shape first: a component, or the points of a contour. " +
-        "(Font → select, or drag over the outline.)",
+      reason: translate(
+        "Select a shape first: a component, or the points of a contour. (Font → select, or drag over the outline.)"
+      ),
       contours: [],
       glyphName,
       source: "none",
@@ -275,7 +282,7 @@ export async function buildQuery(editor) {
   if (!shapes.length) {
     return {
       ok: false,
-      reason: "The selection does not touch any contour of this glyph.",
+      reason: translate("The selection does not touch any contour of this glyph."),
       contours: [],
       glyphName,
       source: "none",

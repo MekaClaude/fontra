@@ -20,6 +20,7 @@ export const applicationSettingsController = new ObservableController({
   arrowKeyNudgeValue: 1,
   arrowKeyNudgeValueShift: 10,
   arrowKeyNudgeValueShiftControl: 100,
+  automaticVersions: true, // save versions of a font while working on it
   plugins: [],
   physicalUnitScale: 1.0, // This scaling value calibrates the "Size" field of "Text layout options"
   pinEditingGlyphSide: "center", // left, center, right

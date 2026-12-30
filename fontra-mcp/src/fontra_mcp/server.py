@@ -18,23 +18,49 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import pathlib
 import sys
+from collections.abc import Callable
+from typing import TextIO
 
-from mcp.server.fastmcp import FastMCP
+import anyio
+from mcp.server.fastmcp import FastMCP, Image
+from mcp.server.stdio import stdio_server
+from mcp.types import ToolAnnotations
 
+from .access import Access, loadAccess
+from .base import FontServiceError
 from .service import FontService
 from .workflow import DEFAULT_START_GLYPHS, WorkflowPlanner
 
 INSTRUCTIONS = """
 You are connected to a Fontra font project through the Fontra MCP server.
 
-Tools are read-only unless the server was started with
-FONTRA_MCP_ALLOW_WRITES=1, in which case the write tools (set_glyph,
-add_component, set_anchors, copy_glyph, decompose_glyph,
-interpolate_glyph, add_source, set_kerning, component_from_selection,
-align_component) are also available. Every write tool defaults to
-dry_run=True: call it with dry_run=True first to preview the payload,
+Tools are read-only unless the person allows writing: in Fontra Pak under
+the menu item AI Agents, or with FONTRA_MCP_ALLOW_WRITES=1 for a server that
+they start themselves. Then the write tools (set_glyph, add_component,
+set_anchors, copy_glyph, decompose_glyph, interpolate_glyph, add_source,
+set_kerning, component_from_selection, align_component) are also
+available. Every write tool defaults to dry_run=True: call it with dry_run=True first to preview the payload,
 then dry_run=False to write.
+
+Look at what you draw
+- draw_glyphs returns a picture. After each change, draw the glyph in all
+  masters next to letters the font already has, look for faults (parts that
+  stick out, clogged counters, uneven weight or accents, tight or loose
+  spacing), and correct them. Use points=True to see where the points are.
+  Never report a shape as good without having looked at it.
+- "problems" in a result means something is wrong. Solve it before going on.
+
+Accents, spacing and kerning (all masters in one call)
+- build_glyph — a letter with its accents, e.g. base "E", marks ["acute"].
+- get_spacing / set_spacing — the sides of glyphs, accents included.
+- set_kerning — also adds glyphs to groups; the value null removes a pair.
+
+Working together
+- The person can have the font open in the app. What they change there is
+  kept: if a write is refused because the glyph changed, read it again.
+- list_changes / undo_changes — every write can be undone.
 
 Part Foundry (component-first design)
 - A *part* is a non-exporting glyph named `_part.*`, `_corner.*` or
@@ -88,16 +114,26 @@ def buildServer(service: FontService) -> FastMCP:
     mcp = FastMCP("fontra", instructions=INSTRUCTIONS)
     planner = WorkflowPlanner()
 
+    # AI clients use these hints to decide when to ask the person. A write can
+    # be undone, a deletion too, but they may want to hear about that first.
+    readTool = mcp.tool(annotations=ToolAnnotations(readOnlyHint=True))
+    writeTool = mcp.tool(
+        annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False)
+    )
+    destroyTool = mcp.tool(
+        annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True)
+    )
+
     # ------------------------------------------------------------------
     # Fonts
     # ------------------------------------------------------------------
 
-    @mcp.tool()
+    @readTool
     def list_fonts(subdir: str | None = None) -> dict:
         """List font projects (UFO / .designspace / .fontra / TTF / OTF / ...) under the MCP root."""
         return service.listFonts(subdir=subdir)
 
-    @mcp.tool()
+    @readTool
     async def open_font(font: str) -> dict:
         """Open a font and return a summary (family, unitsPerEm, glyph count, axes).
 
@@ -105,37 +141,37 @@ def buildServer(service: FontService) -> FastMCP:
         """
         return await service.openFont(font)
 
-    @mcp.tool()
+    @readTool
     async def list_glyphs(font: str, max_glyphs: int = 500) -> dict:
         """List glyph names + Unicode codepoints (bounded)."""
         return await service.listGlyphs(font, maxGlyphs=max_glyphs)
 
-    @mcp.tool()
+    @readTool
     async def get_font_info(font: str) -> dict:
         """Font-level metadata (family, version, designer, ...)."""
         return await service.getFontInfo(font)
 
-    @mcp.tool()
+    @readTool
     async def get_axes(font: str) -> dict:
         """Variable font axes (name, min, default, max) and cross-axis mappings."""
         return await service.getAxes(font)
 
-    @mcp.tool()
+    @readTool
     async def get_units_per_em(font: str) -> dict:
         """Units per em for the font."""
         return await service.getUnitsPerEm(font)
 
-    @mcp.tool()
+    @readTool
     async def get_glyph_infos(font: str) -> dict:
         """Raw glyph infos dictionary exposed by the backend."""
         return await service.getGlyphInfos(font)
 
-    @mcp.tool()
+    @readTool
     async def get_sources(font: str) -> dict:
         """Font-level sources (masters) with their axis locations."""
         return await service.getSources(font)
 
-    @mcp.tool()
+    @readTool
     async def get_glyph_notes(font: str, max_notes: int = 500) -> dict:
         """Review notes stored on the font's glyphs, in glyph name order.
 
@@ -148,12 +184,12 @@ def buildServer(service: FontService) -> FastMCP:
     # Glyphs
     # ------------------------------------------------------------------
 
-    @mcp.tool()
+    @readTool
     async def get_glyph(font: str, glyph_name: str) -> dict:
-        """Compact glyph summary: bounds, xAdvance, components, anchors, per-layer contour/point counts."""
+        """Compact glyph summary: bounds, sides, xAdvance, components, anchors, per-layer contour/point counts."""
         return await service.getGlyph(font, glyph_name)
 
-    @mcp.tool()
+    @readTool
     async def get_glyph_full(font: str, glyph_name: str, packed: bool = False) -> dict:
         """Full structured glyph: every contour coordinate, point type, component transform, anchor.
 
@@ -163,17 +199,17 @@ def buildServer(service: FontService) -> FastMCP:
         """
         return await service.getGlyphFull(font, glyph_name, packed=packed)
 
-    @mcp.tool()
+    @readTool
     async def find_glyphs_using(font: str, glyph_name: str) -> dict:
         """Find glyphs that use the given glyph as a component (if the backend supports it)."""
         return await service.findGlyphsUsing(font, glyph_name)
 
-    @mcp.tool()
+    @readTool
     async def get_component_graph(font: str) -> dict:
         """Which glyph uses which component — the map of a component-based font."""
         return await service.getComponentGraph(font)
 
-    @mcp.tool()
+    @readTool
     async def part_library(font: str) -> dict:
         """List the font's part glyphs (`_part.*`, `_corner.*`, `_smart.*`).
 
@@ -182,7 +218,7 @@ def buildServer(service: FontService) -> FastMCP:
         """
         return await service.partLibrary(font)
 
-    @mcp.tool()
+    @readTool
     async def part_health(font: str, max_issues: int = 200) -> dict:
         """Read-only health report for the component/part graph.
 
@@ -194,7 +230,7 @@ def buildServer(service: FontService) -> FastMCP:
         """
         return await service.partHealth(font, maxIssues=max_issues)
 
-    @mcp.tool()
+    @readTool
     async def plan_recipe(font: str, glyph_name: str) -> dict:
         """Suggest-only component plan for one glyph (read-only, never writes).
 
@@ -207,10 +243,138 @@ def buildServer(service: FontService) -> FastMCP:
         return await service.planRecipe(font, glyph_name)
 
     # ------------------------------------------------------------------
+    # Look, space, build, check
+    # ------------------------------------------------------------------
+
+    @readTool
+    async def draw_glyphs(
+        font: str,
+        text: str | None = None,
+        glyphs: list[str] | None = None,
+        masters: list[str] | None = None,
+        location: dict | None = None,
+        points: bool = False,
+        kerning: bool = True,
+        size: float | None = None,
+    ) -> list:
+        """Look at glyphs: returns a picture of them, set as text, one row per master.
+
+        Pass either `text` ("HAMBURG") or `glyphs` (["H", "A", "AE"]). Without
+        `masters` all masters are drawn; `location` ({"weight": 500}) draws one
+        place in between instead. `points=True` draws the outline points with
+        their coordinates, best for one or two glyphs in one master. `kerning`
+        applies the font's kerning. `size` is the number of pixels per em. Blue
+        dotted lines are the font's line metrics, small blue ticks the glyph
+        widths; red boxes are glyphs that do not exist, orange lines are open
+        contours.
+        """
+        png, info = await service.drawGlyphs(
+            font,
+            text=text,
+            glyphs=glyphs,
+            masters=masters,
+            location=location,
+            points=points,
+            kerning=kerning,
+            size=size,
+        )
+        return [Image(data=png, format="png"), json.dumps(info, ensure_ascii=False)]
+
+    @readTool
+    async def get_spacing(
+        font: str, glyphs: list[str], masters: list[str] | None = None
+    ) -> dict:
+        """Left side, right side and advance width of many glyphs, per master.
+
+        Measured on what is drawn, components included.
+        """
+        return await service.getSpacing(font, glyphs, masters=masters)
+
+    @writeTool
+    async def set_spacing(
+        font: str,
+        spacing: dict[str, dict],
+        update_composites: bool = True,
+        dry_run: bool = True,
+    ) -> dict:
+        """Set the sides of glyphs in one or more masters (gated write).
+
+        `spacing` is `{"E": {"bold": {"left": 30, "right": 25}}}` with a master's
+        layer, id or name, or `{"E": {"left": 30}}` for all masters. A side that
+        is not given stays. For a glyph without a drawing pass `{"advance": 250}`.
+        Accented letters built on a glyph follow it, unless
+        `update_composites=False`.
+        """
+        return await service.setSpacing(
+            font, spacing, updateComposites=update_composites, dryRun=dry_run
+        )
+
+    @writeTool
+    async def build_glyph(
+        font: str,
+        glyph_name: str,
+        base: str,
+        marks: list[str | dict],
+        codepoints: list[int] | None = None,
+        overwrite: bool = False,
+        dry_run: bool = True,
+    ) -> dict:
+        """Build an accented letter from components, in all masters (gated write).
+
+        E.g. glyph_name "Eacute", base "E", marks ["acute"], codepoints [201, 233].
+        A mark is placed by its anchor pair (`top` / `_top`) if there is one,
+        otherwise centered on the base at its own height. A mark can also be
+        `{"name": "acute", "x": 10, "y": {"bold": 20}}` to move it from there, for
+        all masters or per master. The result reports the gap in each master.
+        """
+        return await service.buildGlyph(
+            font,
+            glyph_name,
+            base,
+            marks,
+            codepoints=codepoints,
+            overwrite=overwrite,
+            dryRun=dry_run,
+        )
+
+    @readTool
+    async def check_glyphs(font: str, glyphs: list[str] | None = None) -> dict:
+        """Technical problems of some or all glyphs: masters that don't interpolate,
+        missing components, overlaps that become holes, open contours, no width."""
+        return await service.checkGlyphs(font, glyphs)
+
+    # ------------------------------------------------------------------
+    # The way back
+    # ------------------------------------------------------------------
+
+    @readTool
+    async def list_changes(font: str, max_changes: int = 20) -> dict:
+        """The changes made to the font through this server, newest first."""
+        return await service.listChanges(font, maxChanges=max_changes)
+
+    @writeTool
+    async def undo_changes(
+        font: str,
+        steps: int = 1,
+        change_id: int | None = None,
+        dry_run: bool = True,
+        overwrite: bool = False,
+    ) -> dict:
+        """Undo the last changes, or the one with `change_id` (gated write).
+
+        Works after a restart too. If the person changed the same thing since,
+        nothing is undone, unless `overwrite=True`: ask them first. To redo, undo
+        the undo by its id.
+        """
+        return await service.undoChanges(
+            font, steps=steps, changeId=change_id, dryRun=dry_run, overwrite=overwrite
+        )
+
+    # ------------------------------------------------------------------
     # Writes (only usable when the server runs with FONTRA_MCP_ALLOW_WRITES=1)
     # ------------------------------------------------------------------
 
-    @mcp.tool()
+    @writeTool
     async def set_glyph(
         font: str,
         glyph_name: str,
@@ -245,7 +409,7 @@ def buildServer(service: FontService) -> FastMCP:
             mode=mode,
         )
 
-    @mcp.tool()
+    @writeTool
     async def set_glyph_layer(
         font: str,
         glyph_name: str,
@@ -267,20 +431,24 @@ def buildServer(service: FontService) -> FastMCP:
             font, glyph_name, layer_name, glyph_data, dryRun=dry_run, mode=mode
         )
 
-    @mcp.tool()
+    @destroyTool
     async def delete_glyph(
         font: str,
         glyph_name: str,
         dry_run: bool = True,
+        force: bool = False,
     ) -> dict:
         """Delete a glyph from the font (gated write).
 
-        Use it to clean up a scratch glyph. With `dry_run=True` (default)
+        Use it to clean up a scratch glyph. A glyph that others use as a
+        component is only deleted with `force=True`. With `dry_run=True` (default)
         nothing is removed.
         """
-        return await service.deleteGlyph(font, glyph_name, dryRun=dry_run)
+        return await service.deleteGlyph(
+            font, glyph_name, dryRun=dry_run, force=force
+        )
 
-    @mcp.tool()
+    @writeTool
     async def copy_glyph(
         font: str,
         source_name: str,
@@ -297,7 +465,7 @@ def buildServer(service: FontService) -> FastMCP:
             font, source_name, new_name, codepoints=codepoints, dryRun=dry_run
         )
 
-    @mcp.tool()
+    @writeTool
     async def component_from_selection(
         font: str,
         glyph_name: str,
@@ -331,7 +499,7 @@ def buildServer(service: FontService) -> FastMCP:
             dryRun=dry_run,
         )
 
-    @mcp.tool()
+    @writeTool
     async def add_component(
         font: str,
         glyph_name: str,
@@ -348,7 +516,8 @@ def buildServer(service: FontService) -> FastMCP:
         The component glyph must exist in the font. `transformation` is a
         DecomposedTransform object, e.g. `{"translateX": 100, "scaleX": 0.8}`;
         omitted fields default to identity. `location` selects a master of
-        a variable component glyph.
+        a variable component glyph. Without `layer_name` the component is added to
+        all masters; a new glyph gets the masters and widths of the component.
         """
         return await service.addComponent(
             font,
@@ -362,7 +531,7 @@ def buildServer(service: FontService) -> FastMCP:
             dryRun=dry_run,
         )
 
-    @mcp.tool()
+    @writeTool
     async def remove_component(
         font: str,
         glyph_name: str,
@@ -370,12 +539,12 @@ def buildServer(service: FontService) -> FastMCP:
         layer_name: str | None = None,
         dry_run: bool = True,
     ) -> dict:
-        """Remove every component named `component_name` from a glyph layer."""
+        """Remove every component named `component_name`, from all masters or one layer."""
         return await service.removeComponent(
             font, glyph_name, component_name, layerName=layer_name, dryRun=dry_run
         )
 
-    @mcp.tool()
+    @writeTool
     async def align_component(
         font: str,
         glyph_name: str,
@@ -403,7 +572,7 @@ def buildServer(service: FontService) -> FastMCP:
             dryRun=dry_run,
         )
 
-    @mcp.tool()
+    @writeTool
     async def set_anchors(
         font: str,
         glyph_name: str,
@@ -426,7 +595,7 @@ def buildServer(service: FontService) -> FastMCP:
             dryRun=dry_run,
         )
 
-    @mcp.tool()
+    @writeTool
     async def decompose_glyph(
         font: str,
         glyph_name: str,
@@ -442,7 +611,7 @@ def buildServer(service: FontService) -> FastMCP:
             font, glyph_name, layerName=layer_name, dryRun=dry_run
         )
 
-    @mcp.tool()
+    @writeTool
     async def interpolate_glyph(
         font: str,
         glyph_name: str,
@@ -469,7 +638,7 @@ def buildServer(service: FontService) -> FastMCP:
             dryRun=dry_run,
         )
 
-    @mcp.tool()
+    @writeTool
     async def add_source(
         font: str,
         glyph_name: str,
@@ -495,23 +664,34 @@ def buildServer(service: FontService) -> FastMCP:
             dryRun=dry_run,
         )
 
-    @mcp.tool()
+    @writeTool
     async def set_kerning(
         font: str,
-        pairs: dict | list,
+        pairs: dict | list | None = None,
         source_identifier: str | None = None,
         dry_run: bool = True,
+        add_to_groups_side1: dict[str, list[str]] | None = None,
+        add_to_groups_side2: dict[str, list[str]] | None = None,
     ) -> dict:
         """Set kerning pairs (gated write).
 
         `pairs` is either `{"A / V": -75}` or a list of
-        `{"left": "A", "right": "V", "value": -75}`. Existing pairs are kept.
+        `{"left": "A", "right": "V", "value": -75}`. Existing pairs are kept; the
+        value null removes one. `source_identifier` is the master (id or name).
+        A group is written as "@A". `add_to_groups_side1` puts glyphs in the group
+        of the left glyph of a pair, `{"A": ["Agrave"]}`, `..._side2` of the right
+        one, so accented letters are kerned like their base.
         """
         return await service.setKerning(
-            font, pairs, sourceIdentifier=source_identifier, dryRun=dry_run
+            font,
+            pairs,
+            sourceIdentifier=source_identifier,
+            dryRun=dry_run,
+            addToGroupsSide1=add_to_groups_side1,
+            addToGroupsSide2=add_to_groups_side2,
         )
 
-    @mcp.tool()
+    @writeTool
     async def export_varc(
         font: str,
         destination: str,
@@ -531,7 +711,7 @@ def buildServer(service: FontService) -> FastMCP:
             font, destination, glyphs=glyphs, dryRun=dry_run
         )
 
-    @mcp.tool()
+    @readTool
     async def get_kerning(font: str, max_pairs: int = 200) -> dict:
         """Kerning pairs for the font (bounded output)."""
         return await service.getKerning(font, maxPairs=max_pairs)
@@ -540,102 +720,109 @@ def buildServer(service: FontService) -> FastMCP:
     # Analysis (fork modules: glyph_analysis + design_guide)
     # ------------------------------------------------------------------
 
-    @mcp.tool()
+    @readTool
     async def analyze_glyph(
-        font: str, glyph_name: str, metric_lines: dict | None = None
+        font: str,
+        glyph_name: str,
+        metric_lines: dict | None = None,
+        layer_name: str | None = None,
     ) -> dict:
         """Geometric analysis: detected stems, curve segments, overshoot vs metric lines.
 
         `metric_lines` maps line names to y values, e.g. {"baseline": 0, "x-height": 700}.
+        `layer_name` is the master, by default the default one. `measured` has the
+        real thickness of strokes and counters, components included.
         """
-        return await service.analyzeGlyph(font, glyph_name, metricLines=metric_lines)
+        return await service.analyzeGlyph(
+            font, glyph_name, metricLines=metric_lines, layerName=layer_name
+        )
 
-    @mcp.tool()
+    @readTool
     def get_glyph_tips(glyph_name: str) -> dict:
         """Design tips for one glyph from the fontra-coach knowledge base."""
         return service.getGlyphTips(glyph_name)
 
-    @mcp.tool()
+    @readTool
     def get_design_phase(glyph_name: str) -> dict:
         """Which phase of the design process this glyph belongs to."""
         return service.getDesignPhase(glyph_name)
 
-    @mcp.tool()
+    @readTool
     def get_design_phases() -> dict:
         """All design phases in the type-design workflow."""
         return service.getDesignPhases()
 
-    @mcp.tool()
+    @readTool
     def get_pro_advice(glyph_name: str) -> dict:
         """Pro tips for this glyph."""
         return service.getProAdvice(glyph_name)
 
-    @mcp.tool()
+    @readTool
     def get_optical_corrections(glyph_name: str) -> dict:
         """Known optical corrections for this glyph class (overshoot, joins, ...)."""
         return service.getOpticalCorrections(glyph_name)
 
-    @mcp.tool()
+    @readTool
     def get_common_mistakes(glyph_name: str) -> dict:
         """Common mistakes when designing this glyph."""
         return service.getCommonMistakes(glyph_name)
 
-    @mcp.tool()
+    @readTool
     def get_spacing_principles() -> dict:
         """Fontra-coach spacing fundamentals and reference strings."""
         return service.getSpacingPrinciples()
 
-    @mcp.tool()
+    @readTool
     def get_term_definition(term: str) -> dict:
         """Type-design terminology definition (e.g. 'overshoot', 'counter', 'terminal')."""
         return service.getTermDefinition(term)
 
-    @mcp.tool()
+    @readTool
     def get_all_terms() -> dict:
         """Every type-design term in the knowledge base."""
         return service.getAllTerms()
 
-    @mcp.tool()
+    @readTool
     def get_component_catalog() -> dict:
         """Catalog of recommended building-block components per glyph."""
         return service.getComponentCatalog()
 
-    @mcp.tool()
+    @readTool
     def get_all_components() -> dict:
         """Every component in the knowledge base, with its description."""
         return service.getAllComponents()
 
-    @mcp.tool()
+    @readTool
     def get_components(glyph_name: str) -> dict:
         """The reusable components one glyph is built from."""
         return service.getComponents(glyph_name)
 
-    @mcp.tool()
+    @readTool
     def get_suggestions(glyph_name: str) -> dict:
         """Design suggestions for one glyph."""
         return service.getSuggestions(glyph_name)
 
-    @mcp.tool()
+    @readTool
     def get_info_cards(glyph_name: str) -> dict:
         """Knowledge-base info cards for one glyph."""
         return service.getInfoCards(glyph_name)
 
-    @mcp.tool()
+    @readTool
     def get_cards(glyph_name: str) -> dict:
         """Design cards for one glyph."""
         return service.getCards(glyph_name)
 
-    @mcp.tool()
+    @readTool
     def get_acceleration_tips(glyph_name: str) -> dict:
         """Speed-up tips for one glyph (how to avoid rework)."""
         return service.getAccelerationTips(glyph_name)
 
-    @mcp.tool()
+    @readTool
     def get_card_layout() -> dict:
         """Layout of the knowledge-base cards."""
         return service.getCardLayout()
 
-    @mcp.tool()
+    @readTool
     def get_related_glyphs(glyph_name: str) -> dict:
         """Glyphs to compare with when designing this one."""
         return service.getRelatedGlyphs(glyph_name)
@@ -644,7 +831,7 @@ def buildServer(service: FontService) -> FastMCP:
     # Workflow planning (component workflow)
     # ------------------------------------------------------------------
 
-    @mcp.tool()
+    @readTool
     def plan_workflow(glyphs: str | None = None) -> dict:
         """Plan an efficient, component-based build order for a set of starting glyphs.
 
@@ -661,7 +848,7 @@ def buildServer(service: FontService) -> FastMCP:
         )
         return planner.plan(names)
 
-    @mcp.tool()
+    @readTool
     def get_glyph_dna(glyph_name: str) -> dict:
         """The DNA of one glyph: role, components, what it is built from, what it unlocks."""
         return planner.glyphDNA(glyph_name)
@@ -719,7 +906,9 @@ def buildServer(service: FontService) -> FastMCP:
             "5. If the server allows writes: write the glyph with set_glyph\n"
             "   (dry_run=True first), and use add_component + set_anchors when the\n"
             "   glyph should re-use an existing part.\n"
-            "6. End with a checklist the designer can verify in Fontra."
+            "6. Look at it with draw_glyphs, next to related letters and in all masters,\n"
+            "   and correct what you see.\n"
+            "7. End with a checklist the designer can verify in Fontra."
         )
 
     @mcp.prompt()
@@ -751,8 +940,8 @@ def buildServer(service: FontService) -> FastMCP:
             "3. For every following glyph: copy_glyph from the closest relative,\n"
             "   add_component to place the re-used parts, adjust with set_glyph_layer,\n"
             "   and set_anchors for the new junctions.\n"
-            "4. After each glyph: analyze_glyph for stem width and overshoot, and\n"
-            "   compare against the foundation glyphs.\n"
+            "4. After each glyph: draw_glyphs in all masters and correct what you see;\n"
+            "   analyze_glyph for stem width and overshoot, and compare against the foundation glyphs.\n"
             "5. Use find_glyphs_using / get_component_graph to prove the components\n"
             "   are shared, not redrawn.\n"
             "6. Report the plan status, the shared components, and what is still open."
@@ -768,15 +957,73 @@ def _parseArgs(argv: list[str] | None = None) -> argparse.Namespace:
         default=os.environ.get("FONTRA_MCP_ROOT") or os.getcwd(),
         help="Sandbox root for font files (default: %(default)s)",
     )
+    parser.add_argument(
+        "--fontra-pak",
+        action="store_true",
+        help="Use the folders and the permissions that were chosen in Fontra Pak",
+    )
     return parser.parse_args(argv)
+
+
+def _makeAccessOfFontraPak() -> Callable[[], Access]:
+    program = pathlib.Path(sys.executable)
+
+    def getSignature():
+        try:
+            stat = program.stat()
+        except OSError:
+            return None
+        return stat.st_ino, stat.st_mtime_ns, stat.st_size
+
+    startSignature = getSignature()
+
+    def access() -> Access:
+        # We load parts of ourselves when we need them, so an update mixes versions
+        if getSignature() != startSignature:
+            raise FontServiceError(
+                "Fontra Pak was updated or removed while you were connected. Ask the "
+                "person to quit and restart the app you run in, then try again."
+            )
+        return loadAccess()
+
+    return access
+
+
+def _takeStandardStreams() -> tuple[TextIO, TextIO]:
+    """Keep stdin and stdout for the conversation with the AI client.
+
+    A library that prints something, or another program that we start and that
+    waits for input, would disturb it. They get stderr, and an empty input.
+    """
+    sys.stdout.flush()
+    stdin = os.fdopen(os.dup(0), encoding="utf-8", errors="replace")
+    stdout = os.fdopen(os.dup(1), "w", encoding="utf-8", newline="\n")
+    empty = os.open(os.devnull, os.O_RDONLY)
+    os.dup2(empty, 0)
+    os.close(empty)
+    os.dup2(2, 1)
+    return stdin, stdout
+
+
+async def _serve(mcp: FastMCP, stdin: TextIO, stdout: TextIO) -> None:
+    streams = anyio.wrap_file(stdin), anyio.wrap_file(stdout)
+    async with stdio_server(*streams) as (reader, writer):
+        # What FastMCP.run_stdio_async() does, but with our streams
+        server = mcp._mcp_server
+        await server.run(reader, writer, server.create_initialization_options())
 
 
 def main(argv: list[str] | None = None) -> None:
     args = _parseArgs(argv)
-    service = FontService(root=args.root)
+    streams = _takeStandardStreams()
+    service = (
+        FontService(access=_makeAccessOfFontraPak())
+        if args.fontra_pak
+        else FontService(root=args.root)
+    )
     mcp = buildServer(service)
     try:
-        mcp.run(transport="stdio")
+        anyio.run(_serve, mcp, *streams)
     finally:
         # Best-effort cleanup of backend handles.
         try:

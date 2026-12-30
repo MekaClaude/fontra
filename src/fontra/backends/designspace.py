@@ -4,10 +4,12 @@ import asyncio
 import logging
 import os
 import pathlib
+import re
 import shutil
 import uuid
 from collections import defaultdict
 from collections.abc import Iterable, Iterator
+from contextlib import contextmanager
 from copy import deepcopy
 from dataclasses import asdict, dataclass, field, replace
 from datetime import datetime
@@ -68,6 +70,8 @@ from ..core.classes import (
     SubstitutionConditionSet,
     SubstitutionRule,
     VariableGlyph,
+    structure,
+    unstructure,
 )
 from ..core.glyphdependencies import GlyphDependencies
 from ..core.path import PackedPath, PackedPathPointPen, PointType
@@ -76,8 +80,20 @@ from ..core.security import validateImageIdentifier
 from ..core.workers import runInWorker
 from ..core.varutils import locationToTuple, makeDenseLocation, makeSparseLocation
 from .base import WritableBaseBackend
+from .extras import (
+    EXTRAS_LIB_KEY,
+    applyComponentExtras,
+    applyCustomDataByIndex,
+    collectComponentExtras,
+    collectCustomDataByIndex,
+    packExtras,
+    splitPlistSafe,
+    unpackExtras,
+    withoutEmpty,
+)
 from .filewatcher import Change
 from .includedfeaturefiles import extractIncludedFeatureFiles
+from .sourceimages import UFO_SOURCE_IMAGES_FOLDER_NAME, SourceImagesMixin
 from .ufo_utils import extractGlyphNameAndCodePoints
 from .watchable import WatchableBackend
 
@@ -97,6 +113,8 @@ LINE_METRICS_HOR_ZONES_KEY = "xyz.fontra.lineMetricsHorizontalLayout.zones"
 GLYPH_NOTE_LIB_KEY = "fontra.glyph.note"
 RF_GUIDELINE_LOCK_LIB_PREFIX = "com.typemytype.robofont.guideline.locked."
 CROSS_AXIS_MAPPING_INFO_LIB_KEY = "xyz.fontra.cross-axis-mapping-info"
+SOURCE_IDENTIFIER_LIB_KEY = "xyz.fontra.source-identifier"
+DEFAULT_SOURCE_IDENTIFIER = "default"  # the identifier of the source of a single UFO
 
 
 defaultUFOInfoAttrs = {
@@ -313,7 +331,7 @@ class DummyUFOGlyphSetReader:
         raise NotImplementedError()
 
 
-class DesignspaceBackend(WatchableBackend, WritableBaseBackend):
+class DesignspaceBackend(SourceImagesMixin, WatchableBackend, WritableBaseBackend):
     @classmethod
     def fromPath(cls, path: PathLike) -> WritableFontBackend:
         return cls(DesignSpaceDocument.fromfile(path))
@@ -328,8 +346,11 @@ class DesignspaceBackend(WatchableBackend, WritableBaseBackend):
         super().__init__()
         self._glyphDependenciesTask: asyncio.Task[GlyphDependencies] | None = None
         self._glyphDependencies: GlyphDependencies | None = None
+        self._pendingGlyphSets: dict[int, UFOGlyphSetWriter] | None = None
         self._backgroundTasksTask: asyncio.Task | None = None
         self._imageMapping = DoubleDict()
+        # image identifier -> UFO path -> image file name
+        self._imageLocations: dict[str, dict[str, str]] = defaultdict(dict)
         self._imageDataToWrite: dict[str, ImageData] = {}
         # Set this to true to set "public.truetype.overlap" in each writte .glif's lib:
         self.setOverlapSimpleFlag = False
@@ -338,6 +359,8 @@ class DesignspaceBackend(WatchableBackend, WritableBaseBackend):
         self._includedFeaturePaths: list[pathlib.Path] = []
         self._initialize(dsDoc)
         self._implicitDefaultLocationBase: str | None = None
+        # Descriptions of the written data that only Fontra can read back
+        self.nonStandardData: set[str] = set()
 
     @property
     def path(self) -> str:
@@ -363,6 +386,20 @@ class DesignspaceBackend(WatchableBackend, WritableBaseBackend):
     def resetGlyphDirections(self):
         self._ltrGlyphs = None
         self._rtlGlyphs = None
+
+    # Font data that has no place in the format, see extras.py
+
+    def _getFontExtras(self) -> dict[str, Any]:
+        return unpackExtras(self.dsDoc.lib.get(EXTRAS_LIB_KEY))
+
+    def _putFontExtras(self, extras: dict[str, Any]) -> None:
+        storeInDict(self.dsDoc.lib, EXTRAS_LIB_KEY, packExtras(extras))
+        self._writeDesignSpaceDocument()
+
+    def _updateFontExtras(self, name: str, value: dict[str, Any]) -> None:
+        extras = self._getFontExtras()
+        if extras.get(name, {}) != value:
+            self._putFontExtras(withoutEmpty(extras | {name: value}))
 
     def startOptionalBackgroundTasks(self) -> None:
         self._backgroundTasksTask = asyncio.create_task(self.glyphDependencies)
@@ -558,6 +595,15 @@ class DesignspaceBackend(WatchableBackend, WritableBaseBackend):
                         )
                     )
 
+    def _getNonSourceLayerName(self, ufoPath: str, ufoLayerName: str) -> str:
+        # The name that _addNonSourceLayers() will give this layer upon reading
+        for source in self.dsDoc.sources:
+            if os.path.normpath(source.path) == os.path.normpath(ufoPath):
+                return self._getFontraLayerNameFromUFOLayerName(
+                    source.name, ufoLayerName
+                )
+        return ufoLayerName
+
     def _getFontraLayerNameFromUFOLayerName(self, sourceIdentifier, ufoLayerName):
         fontraLayerName = f"{sourceIdentifier}^{ufoLayerName}"
         if "^" in ufoLayerName:
@@ -575,7 +621,31 @@ class DesignspaceBackend(WatchableBackend, WritableBaseBackend):
                 glifFileNames[fileName] = glyphName
         self.glifFileNames = glifFileNames
 
+    # Set this to False to write contents.plist after each glyph, as before
+    canBatchGlyphWrites = True
+
+    @contextmanager
+    def batchGlyphWrites(self):
+        """Write each layer's contents.plist once at the end, instead of once for
+        every glyph that is written while this context is active.
+        """
+        if self._pendingGlyphSets is not None or not self.canBatchGlyphWrites:
+            # If we are already batching, the outermost context writes
+            yield
+            return
+        self._pendingGlyphSets = {}
+        try:
+            yield
+        finally:
+            pending = self._pendingGlyphSets
+            self._pendingGlyphSets = None
+            for glyphSet in pending.values():
+                self.updateGlyphSetContents(glyphSet)
+
     def updateGlyphSetContents(self, glyphSet: UFOGlyphSetWriter):
+        if self._pendingGlyphSets is not None:
+            self._pendingGlyphSets[id(glyphSet)] = glyphSet
+            return
         glyphSet.writeContents()
         glifFileNames = self.glifFileNames
         for glyphName, fileName in glyphSet.contents.items():
@@ -637,6 +707,10 @@ class DesignspaceBackend(WatchableBackend, WritableBaseBackend):
 
         # global per glyph custom data, eg. glyph locking
         customData = defaultUFOGlyph.lib.get(GLYPH_CUSTOM_DATA_LIB_KEY, {})
+        glyphExtras = getUFOGlyphExtras(defaultUFOGlyph).get("glyph", {})
+        customData |= glyphExtras.get("customData", {})
+        for axis in axes:
+            axis.customData = glyphExtras.get("axes", {}).get(axis.name, {})
 
         if defaultUFOGlyph.note:
             customData[GLYPH_NOTE_LIB_KEY] = defaultUFOGlyph.note
@@ -666,7 +740,10 @@ class DesignspaceBackend(WatchableBackend, WritableBaseBackend):
                     ufoLayer.path, staticGlyph.backgroundImage.identifier
                 )
 
-            layers[ufoLayer.fontraLayerName] = Layer(glyph=staticGlyph)
+            layers[ufoLayer.fontraLayerName] = Layer(
+                glyph=staticGlyph,
+                customData=getUFOGlyphExtras(ufoGlyph).get("customData", {}),
+            )
 
         # When a glyph has axes with names that also exist as global axes, we need
         # to make sure our source locations use the *local* default values. We do
@@ -698,6 +775,17 @@ class DesignspaceBackend(WatchableBackend, WritableBaseBackend):
 
         for source in sources:
             source.name = sourceNameMapping.get(source.name, source.name)
+        numFontSources = len(sources) - len(localSources)
+        for index, source in enumerate(sources):
+            sourceExtras = (
+                glyphExtras.get("sources", {}).get(source.locationBase, {})
+                if index < numFontSources
+                else glyphExtras.get("localSources", {}).get(
+                    str(index - numFontSources), {}
+                )
+            )
+            source.name = sourceExtras.get("name", source.name)
+            source.inactive = sourceExtras.get("inactive", False)
             source.customData = sourcesCustomData.get(source.layerName, {})
 
         return VariableGlyph(
@@ -787,8 +875,10 @@ class DesignspaceBackend(WatchableBackend, WritableBaseBackend):
         # Prepare UFO source layers and local sources
         sourceNameMapping = {}
         layerNameMapping = {}
-        localSources = []
+        localSources: list[dict] = []
         sourcesCustomData = {}
+        sourcesExtras = {}
+        localSourcesExtras = {}
         for source in glyph.sources:
             sourceInfo = self._prepareUFOSourceLayer(
                 glyphName, source, localDefaultLocation, revLayerNameMapping
@@ -799,8 +889,24 @@ class DesignspaceBackend(WatchableBackend, WritableBaseBackend):
                 sourceNameMapping[sourceInfo.sourceName] = source.name
             if sourceInfo.layerName != source.layerName:
                 layerNameMapping[sourceInfo.layerName] = source.layerName
+            sourceExtras: dict[str, Any] = {}
+            if source.inactive:
+                sourceExtras["inactive"] = True
+                self.nonStandardData.add("the off switch of glyph sources")
             if sourceInfo.localSourceDict is not None:
+                if sourceExtras:
+                    localSourcesExtras[str(len(localSources))] = sourceExtras
                 localSources.append(sourceInfo.localSourceDict)
+            else:
+                if (
+                    source.name
+                    and source.name != sourceInfo.dsSource.name
+                    and localDefaultLocation.keys().isdisjoint(self.defaultLocation)
+                ):
+                    # Else the name is in the source name mapping
+                    sourceExtras["name"] = source.name
+                if sourceExtras:
+                    sourcesExtras[sourceInfo.dsSource.identifier] = sourceExtras
 
             sourcesCustomData[sourceInfo.layerName] = source.customData
 
@@ -811,50 +917,104 @@ class DesignspaceBackend(WatchableBackend, WritableBaseBackend):
         if localSources:
             localDS["sources"] = localSources
 
+        storedRevLayerNameMapping = revLayerNameMapping
         revLayerNameMapping = reverseSparseDict(layerNameMapping)
         assert len(revLayerNameMapping) == len(layerNameMapping)
 
         # Gather all UFO layers
-        usedLayers = set()
+        sourceLayerNames = {source.layerName for source in glyph.sources}
+        fontSourceLayerNames = {
+            dsSource.layer.fontraLayerName for dsSource in self.dsSources
+        }
+        # Sources must get the UFO layer that was prepared for them, so do them first
+        usedLayers: set[str] = set()
         layers: list[tuple[Layer, UFOLayer]] = []
-        for layerName, layer in glyph.layers.items():
-            layerName = revLayerNameMapping.get(layerName, layerName)
-            ufoLayer = self.ufoLayers.findItem(fontraLayerName=layerName)
-            ufoPath = self.defaultUFOLayer.path
+        for originalLayerName, layer in sorted(
+            glyph.layers.items(), key=lambda item: item[0] not in sourceLayerNames
+        ):
+            isSourceLayer = originalLayerName in sourceLayerNames
+            layerName = revLayerNameMapping.get(originalLayerName)
+            if layerName is None and not isSourceLayer:
+                layerName = storedRevLayerNameMapping.get(originalLayerName)
+            if layerName is None:
+                layerName = originalLayerName
+                mainLayerName, *rest = layerName.split("^", 1)
+                mainLayerName = revLayerNameMapping.get(mainLayerName, "^")
+                if rest and "^" not in mainLayerName:
+                    # A background layer, that belongs in the UFO of its main layer
+                    layerName = f"{mainLayerName}^{rest[0]}"
 
-            if ufoLayer is None and "^" in layerName:
-                ufoPath, layerName = self._findUFOForLayerName(
-                    layerName, self.defaultUFOLayer.path
+            ufoLayer = self.ufoLayers.findItem(fontraLayerName=layerName)
+
+            if ufoLayer is None:
+                ufoPath = self.defaultUFOLayer.path
+                if "^" in layerName:
+                    ufoPath, layerName = self._findUFOForLayerName(layerName, ufoPath)
+                ufoLayer = self.ufoLayers.findItem(path=ufoPath, name=layerName)
+            else:
+                ufoPath = ufoLayer.path
+                layerName = ufoLayer.name
+
+            baseLayerName = layerName
+            count = 0
+            while (
+                ufoLayer is not None
+                and not isSourceLayer
+                and (
+                    ufoLayer.fontraLayerName in usedLayers
+                    or ufoLayer.fontraLayerName in fontSourceLayerNames
                 )
+            ):
+                # Another layer goes there, or it is the layer of a font source, that
+                # would turn this layer into a glyph source.
+                count += 1
+                layerName = f"{baseLayerName}#{count}"
                 ufoLayer = self.ufoLayers.findItem(path=ufoPath, name=layerName)
 
             if ufoLayer is None:
                 # This layer is not used by any source and we haven't seen it
                 # before. Let's create a new layer in the appropriate UFO.
-                ufoLayer = self._createUFOLayer(
-                    glyphName, ufoPath, layerName, layerName
-                )
-                if ufoLayer.fontraLayerName != layerName:
-                    layerNameMapping[ufoLayer.fontraLayerName] = layerName
-                layerName = ufoLayer.fontraLayerName
+                ufoLayer = self._createUFOLayer(glyphName, ufoPath, layerName, None)
+
+            if ufoLayer.fontraLayerName != originalLayerName:
+                layerNameMapping[ufoLayer.fontraLayerName] = originalLayerName
 
             layers.append((layer, ufoLayer))
-            usedLayers.add(layerName)
+            usedLayers.add(ufoLayer.fontraLayerName)
+
+        glyphCustomData = dict(glyph.customData)
+        glyphNote = glyphCustomData.pop(GLYPH_NOTE_LIB_KEY, None)
+        glyphCustomData, unsafeCustomData = splitPlistSafe(glyphCustomData)
+        glyphExtras = withoutEmpty(
+            {
+                "customData": unsafeCustomData,
+                "axes": {
+                    axis.name: axis.customData for axis in glyph.axes if axis.customData
+                },
+                "sources": sourcesExtras,
+                "localSources": localSourcesExtras,
+            }
+        )
+        if glyph.axes:
+            self.nonStandardData.add("glyph axes")
 
         # Write all UFO layers
         hasVariableComponents = glyphHasVariableComponents(glyph)
+        if hasVariableComponents:
+            self.nonStandardData.add("variable components")
         modTimes = set()
         for layer, ufoLayer in layers:
             glyphSet = ufoLayer.glyphSetWriter
             writeGlyphSetContents = glyphName not in glyphSet
 
-            if glyphSet == self.defaultUFOLayer.glyphSetWriter:
+            isDefaultLayer = glyphSet == self.defaultUFOLayer.glyphSetWriter
+            if isDefaultLayer:
                 layerGlyph = defaultLayerGlyph
                 storeInLib(layerGlyph, GLYPH_DESIGNSPACE_LIB_KEY, localDS)
                 storeInLib(layerGlyph, SOURCE_NAME_MAPPING_LIB_KEY, sourceNameMapping)
                 storeInLib(layerGlyph, LAYER_NAME_MAPPING_LIB_KEY, layerNameMapping)
-                layerGlyph.note = glyph.customData.pop(GLYPH_NOTE_LIB_KEY, None)
-                storeInLib(layerGlyph, GLYPH_CUSTOM_DATA_LIB_KEY, glyph.customData)
+                layerGlyph.note = glyphNote
+                storeInLib(layerGlyph, GLYPH_CUSTOM_DATA_LIB_KEY, glyphCustomData)
             else:
                 layerGlyph = readGlyphOrCreate(glyphSet, glyphName, codePoints)
 
@@ -868,25 +1028,24 @@ class DesignspaceBackend(WatchableBackend, WritableBaseBackend):
 
             imageFileName = None
             if layer.glyph.backgroundImage is not None:
-                imageInfo = self._imageMapping.reverse.get(
-                    layer.glyph.backgroundImage.identifier
+                imageFileName = await self._prepareUFOImage(
+                    ufoLayer.path, layer.glyph.backgroundImage.identifier
                 )
-                if imageInfo is not None:
-                    _, imageFileName = imageInfo
-                else:
-                    imageIdentifier = layer.glyph.backgroundImage.identifier
-                    imageFileName = f"{imageIdentifier}.png"
-                    imageInfo = (ufoLayer.path, imageFileName)
-                    self._imageMapping[imageInfo] = imageIdentifier
-                    imageData = self._imageDataToWrite.pop(imageIdentifier, None)
-                    if imageData is not None:
-                        await self.putBackgroundImage(imageIdentifier, imageData)
 
             drawPointsFunc = populateUFOLayerGlyph(
                 layerGlyph,
                 layer.glyph,
                 hasVariableComponents,
                 imageFileName=imageFileName,
+            )
+            if CONTOUR_STROKES_LIB_KEY in layerGlyph.lib:
+                self.nonStandardData.add("stroke weights")
+            layerExtras = collectStaticGlyphExtras(layer.glyph, hasVariableComponents)
+            layerExtras["customData"] = layer.customData
+            if isDefaultLayer:
+                layerExtras["glyph"] = glyphExtras
+            storeInLib(
+                layerGlyph, EXTRAS_LIB_KEY, packExtras(withoutEmpty(layerExtras))
             )
             glyphSet.writeGlyph(glyphName, layerGlyph, drawPointsFunc=drawPointsFunc)
             if writeGlyphSetContents:
@@ -917,6 +1076,35 @@ class DesignspaceBackend(WatchableBackend, WritableBaseBackend):
             modTimes.add(None)
 
         self.savedGlyphModificationTimes[glyphName] = modTimes
+
+    async def _prepareUFOImage(self, ufoPath: str, imageIdentifier: str) -> str:
+        """Return the file name of the image in the UFO. More than one UFO can use the
+        same image, and each needs a file of its own.
+        """
+        imageFileName = self._imageLocations[imageIdentifier].get(ufoPath)
+        if imageFileName is not None:
+            return imageFileName
+
+        imageData = self._imageDataToWrite.pop(imageIdentifier, None)
+        otherLocation = self._imageMapping.reverse.get(imageIdentifier)
+        if (
+            imageData is None
+            and otherLocation is not None
+            and os.path.isfile(
+                os.path.join(otherLocation[0], "images", otherLocation[1])
+            )
+        ):
+            imageData = await self.getBackgroundImage(imageIdentifier)
+
+        imageFileName = f"{imageIdentifier}.png"
+        self._addImageLocation(ufoPath, imageFileName, imageIdentifier)
+        if imageData is not None:
+            await self.putBackgroundImage(imageIdentifier, imageData)
+        return imageFileName
+
+    def _addImageLocation(self, ufoPath, imageFileName, imageIdentifier):
+        self._imageLocations[imageIdentifier][ufoPath] = imageFileName
+        self._imageMapping[ufoPath, imageFileName] = imageIdentifier
 
     def _findUFOForLayerName(self, layerName, ufoPath):
         if "^" in layerName:
@@ -1012,14 +1200,10 @@ class DesignspaceBackend(WatchableBackend, WritableBaseBackend):
             ufoLayer = self.ufoLayers.findItem(path=ufoPath, name=layerName)
 
             if ufoLayer is None:
-                ufoLayer = self._createUFOLayer(
-                    glyphName, ufoPath, layerName, source.layerName
-                )
-                ufoLayerName = ufoLayer.name
-            else:
-                ufoLayerName = ufoLayer.name
+                ufoLayer = self._createUFOLayer(glyphName, ufoPath, layerName, None)
+            ufoLayerName = ufoLayer.name
             normalizedSourceName = source.name
-            normalizedLayerName = f"{dsSource.identifier}^{ufoLayerName}"
+            normalizedLayerName = ufoLayer.fontraLayerName
             defaultUFOLayerName = ufoLayer.reader.getDefaultLayerName()
 
             localSourceDict = {"name": source.name}
@@ -1037,6 +1221,7 @@ class DesignspaceBackend(WatchableBackend, WritableBaseBackend):
             sourceName=normalizedSourceName,
             layerName=normalizedLayerName,
             localSourceDict=localSourceDict,
+            dsSource=dsSource,
         )
 
     def _createDSSourceForGlyph(
@@ -1062,7 +1247,7 @@ class DesignspaceBackend(WatchableBackend, WritableBaseBackend):
             )
         else:
             # New UFO
-            ufoLayer = self._createUFO(sourceName, layerName)
+            ufoLayer = self._createUFO(sourceName, sourceIdentifier)
 
         return DSSource(
             identifier=sourceIdentifier,
@@ -1086,7 +1271,8 @@ class DesignspaceBackend(WatchableBackend, WritableBaseBackend):
 
     def _createUFO(self, sourceName: str, sourceIdentifier: str) -> UFOLayer:
         dsFileName = pathlib.Path(self.dsDoc.path).stem
-        sourceName = sourceName.replace("/", "-")
+        # Replace the characters that Windows doesn't allow in file names
+        sourceName = re.sub(r'[\\/:*?"<>|\x00-\x1f]', "-", sourceName)
         suggestedUFOFileName = f"{dsFileName}_{sourceName}"
 
         ufoPath = os.fspath(makeUniqueUFOPath(self.ufoDir, suggestedUFOFileName))
@@ -1119,7 +1305,7 @@ class DesignspaceBackend(WatchableBackend, WritableBaseBackend):
         glyphName: str | None,
         ufoPath: str,
         suggestedLayerName: str,
-        fontraLayerName: str,
+        fontraLayerName: str | None,
         mustCreateNewLayer: bool = False,
     ) -> UFOLayer:
         writer = self.ufoManager.getWriter(ufoPath)
@@ -1149,6 +1335,9 @@ class DesignspaceBackend(WatchableBackend, WritableBaseBackend):
             writer.writeLayerContents()
 
         assert ufoLayerName, repr(ufoLayerName)
+
+        if fontraLayerName is None:
+            fontraLayerName = self._getNonSourceLayerName(ufoPath, ufoLayerName)
 
         ufoLayer = UFOLayer(
             manager=self.ufoManager,
@@ -1203,6 +1392,7 @@ class DesignspaceBackend(WatchableBackend, WritableBaseBackend):
             if value is not None:
                 customData[infoAttr] = value
 
+        customData |= self._getFontExtras().get("fontInfo", {}).get("customData", {})
         if customData:
             info["customData"] = customData
 
@@ -1220,15 +1410,48 @@ class DesignspaceBackend(WatchableBackend, WritableBaseBackend):
             infoDict[infoAttr] = fontInfo.customData.get(infoAttr)
 
         self._updateGlobalFontInfo(infoDict)
+        customData = {
+            k: v
+            for k, v in fontInfo.customData.items()
+            if k not in ufoInfoAttributesToRoundTripFamilyLevel
+        }
+        self._updateFontExtras("fontInfo", withoutEmpty({"customData": customData}))
 
     async def getAxes(self) -> Axes:
-        return Axes(axes=deepcopy(self.axes), mappings=deepcopy(self.axisMappings))
+        extras = self._getFontExtras().get("axes", {})
+        axes = Axes(
+            axes=deepcopy(self.axes),
+            mappings=deepcopy(self.axisMappings),
+            elidedFallBackname=self.dsDoc.elidedFallbackName
+            or extras.get("elidedFallBackname"),
+            customData=extras.get("customData", {}),
+        )
+        for axis in axes.axes:
+            axis.customData = extras.get("axes", {}).get(axis.name, {})
+        return axes
+
+    def _putAxesExtras(self, axes: Axes, extras: dict[str, Any]) -> None:
+        axesCustomData = {
+            axis.name: axis.customData for axis in axes.axes if axis.customData
+        }
+        self._updateFontExtras(
+            "axes",
+            withoutEmpty(
+                extras | {"customData": axes.customData, "axes": axesCustomData}
+            ),
+        )
 
     async def putAxes(self, axes: Axes) -> None:
+        previousLabelNames = {axis.name: axis.labelNames for axis in self.dsDoc.axes}
         self.dsDoc.axes = []
         self.dsDoc.axisMappings = []
+        self.dsDoc.elidedFallbackName = axes.elidedFallBackname
 
         for axis in axes.axes:
+            labelNames = dict(previousLabelNames.get(axis.name, {}))
+            labelNames.pop("en", None)
+            if axis.label and axis.label != axis.name:
+                labelNames["en"] = axis.label
             axisParameters = dict(
                 name=axis.name,
                 tag=axis.tag,
@@ -1236,6 +1459,7 @@ class DesignspaceBackend(WatchableBackend, WritableBaseBackend):
                 map=deepcopy(axis.mapping) if axis.mapping else None,
                 axisLabels=packAxisLabels(axis.valueLabels),
                 hidden=axis.hidden,
+                labelNames=labelNames,
             )
 
             if isinstance(axis, FontAxis):
@@ -1265,13 +1489,19 @@ class DesignspaceBackend(WatchableBackend, WritableBaseBackend):
 
         self.updateAxisInfo()
         self._writeDesignSpaceDocument()
+        self._putAxesExtras(axes, {})
         self.loadUFOLayers()
 
     async def getSources(self) -> dict[str, FontSource]:
         unitsPerEm = await self.getUnitsPerEm()
-        return {
+        sources = {
             dsSource.identifier: dsSource.asFontraFontSource(unitsPerEm)
             for dsSource in self.dsSources
+        }
+        extras = self._getFontExtras().get("sources", {})
+        return {
+            identifier: applyFontSourceExtras(source, extras.get(identifier, {}))
+            for identifier, source in sources.items()
         }
 
     async def putSources(self, sources: dict[str, FontSource]) -> None:
@@ -1308,6 +1538,12 @@ class DesignspaceBackend(WatchableBackend, WritableBaseBackend):
                     location=denseSourceLocation,
                     isSparse=fontSource.isSparse,
                 )
+                if dsSource.layer.fontraLayerName != sourceIdentifier:
+                    # The same as upon reading
+                    dsSource = replace(
+                        dsSource,
+                        layer=replace(dsSource.layer, fontraLayerName=sourceIdentifier),
+                    )
             else:
                 if not fontSource.isSparse:
                     # Create a whole new UFO
@@ -1370,6 +1606,12 @@ class DesignspaceBackend(WatchableBackend, WritableBaseBackend):
 
         self._writeDesignSpaceDocument()
 
+        sourcesExtras = {
+            identifier: collectFontSourceExtras(source)
+            for identifier, source in sources.items()
+        }
+        self._updateFontExtras("sources", withoutEmpty(sourcesExtras))
+
         await self.fileWatcherNotifyCallbacks({"glyphs": None})
 
     async def getUnitsPerEm(self) -> int:
@@ -1423,38 +1665,51 @@ class DesignspaceBackend(WatchableBackend, WritableBaseBackend):
 
         kerning = self._flipRTLKerning(kerning)
 
-        return {"kern": kerning}
+        extraKerning = {
+            kernType: structure(table, Kerning)
+            for kernType, table in self._getFontExtras().get("kerning", {}).items()
+        }
+        if "kern" in extraKerning:
+            kerning = mergeSparseKerning(
+                kerning,
+                extraKerning["kern"],
+                set(self.dsSources.iterAttrs("identifier")),
+            )
+
+        return extraKerning | {"kern": kerning}
 
     async def putKerning(self, kerning: dict[str, Kerning]) -> None:
+        extraKerning = {}
         for kernType, kerningTable in kerning.items():
-            if kernType == "kern":
-                kerningTable = self._flipRTLKerning(kerningTable)
-
-            sourceIdentifiers = kerningTable.sourceIdentifiers
+            if kernType != "kern":
+                # UFO only has horizontal kerning
+                extraKerning[kernType] = unstructure(kerningTable)
+                if kerningTable.values:
+                    self.nonStandardData.add(
+                        "vertical kerning"
+                        if kernType == "vkrn"
+                        else f"{kernType} kerning"
+                    )
+                continue
 
             dsSources = [
                 self.dsSources.findRequiredItem(identifier=sourceIdentifier)
-                for sourceIdentifier in sourceIdentifiers
+                for sourceIdentifier in kerningTable.sourceIdentifiers
             ]
-
-            unknownSourceIdentifiers = [
-                sourceIdentifier
-                for sourceIdentifier, dsSource in zip(sourceIdentifiers, dsSources)
-                if dsSource is None
-            ]
-
-            if unknownSourceIdentifiers:
-                raise ValueError(
-                    f"kerning uses unknown source identifiers: {unknownSourceIdentifiers}"
+            sparseIdentifiers = {
+                dsSource.identifier for dsSource in dsSources if dsSource.isSparse
+            }
+            if sparseIdentifiers:
+                # A sparse source is a layer, and only whole UFOs have kerning
+                kerningTable, sparseTable = splitSparseKerning(
+                    kerningTable, sparseIdentifiers
                 )
+                if sparseTable.values:
+                    extraKerning[kernType] = unstructure(sparseTable)
+                    self.nonStandardData.add("kerning of sparse sources")
 
-            if any(dsSource.isSparse for dsSource in dsSources):
-                sparseIdentifiers = [
-                    dsSource.identifier for dsSource in dsSources if dsSource.isSparse
-                ]
-                raise ValueError(
-                    f"can't write kerning to sparse sources: {sparseIdentifiers}"
-                )
+            kerningTable = self._flipRTLKerning(kerningTable)
+            sourceIdentifiers = kerningTable.sourceIdentifiers
 
             kerningPerSource: dict = defaultdict(dict)
 
@@ -1471,24 +1726,25 @@ class DesignspaceBackend(WatchableBackend, WritableBaseBackend):
             for dsSource in self.dsSources:
                 if dsSource.isSparse:
                     continue
-                if kernType == "kern":
-                    groups = prefixGroups(
-                        kerningTable.groupsSide1, "public.kern1."
-                    ) | prefixGroups(kerningTable.groupsSide2, "public.kern2.")
-                    dsSource.layer.writer.writeGroups(groups)
-                    ufoKerning = kerningPerSource.get(dsSource.identifier, {})
-                    dsSource.layer.writer.writeKerning(ufoKerning)
-                    self.fileWatcherIgnoreNextChange(
-                        os.path.join(dsSource.layer.path, GROUPS_FILENAME)
-                    )
-                    self.fileWatcherIgnoreNextChange(
-                        os.path.join(dsSource.layer.path, KERNING_FILENAME)
-                    )
-                else:
-                    # TODO: store in lib
-                    logger.error(
-                        "kerning types other than 'kern' are not yet implemented for UFO"
-                    )
+                groups = prefixGroups(
+                    kerningTable.groupsSide1, "public.kern1."
+                ) | prefixGroups(kerningTable.groupsSide2, "public.kern2.")
+                otherGroups = {
+                    name: glyphNames
+                    for name, glyphNames in dsSource.layer.reader.readGroups().items()
+                    if not name.startswith("public.kern")
+                }
+                dsSource.layer.writer.writeGroups(otherGroups | groups)
+                ufoKerning = kerningPerSource.get(dsSource.identifier, {})
+                dsSource.layer.writer.writeKerning(ufoKerning)
+                self.fileWatcherIgnoreNextChange(
+                    os.path.join(dsSource.layer.path, GROUPS_FILENAME)
+                )
+                self.fileWatcherIgnoreNextChange(
+                    os.path.join(dsSource.layer.path, KERNING_FILENAME)
+                )
+
+        self._updateFontExtras("kerning", extraKerning)
 
     def _flipRTLKerning(self, kerning: Kerning) -> Kerning:
         ufoVersionMajor, _ = self.defaultReader.formatVersionTuple
@@ -1523,7 +1779,13 @@ class DesignspaceBackend(WatchableBackend, WritableBaseBackend):
             if resolvedFeatureText != featureText:
                 featureText = featuresWarning + resolvedFeatureText
 
-        return OpenTypeFeatures(language="fea", text=featureText)
+        extras = self._getFontExtras().get("features", {})
+        if extras.get("language") and not featureText.strip():
+            return structure(extras, OpenTypeFeatures)
+
+        return OpenTypeFeatures(
+            language="fea", text=featureText, customData=extras.get("customData", {})
+        )
 
     def updateIncludedFeaturePaths(self) -> None:
         self._updateIncludedFeaturePaths(self.defaultReader.readFeatures())
@@ -1536,9 +1798,11 @@ class DesignspaceBackend(WatchableBackend, WritableBaseBackend):
 
     async def putFeatures(self, features: OpenTypeFeatures) -> None:
         if features.language != "fea":
-            logger.warning(
-                f"skip writing features in unsupported language: {features.language!r}"
+            self._updateFontExtras(
+                "features", unstructure(features) if features.text else {}
             )
+            if features.text:
+                self.nonStandardData.add(f"features written in {features.language}")
             return
 
         paths = sorted(set(self.ufoLayers.iterAttrs("path")))
@@ -1547,6 +1811,9 @@ class DesignspaceBackend(WatchableBackend, WritableBaseBackend):
             writer.writeFeatures(features.text)
             self.fileWatcherIgnoreNextChange(os.path.join(path, FEATURES_FILENAME))
 
+        self._updateFontExtras(
+            "features", withoutEmpty({"customData": features.customData})
+        )
         self.resetGlyphDirections()
 
     async def getConditionalSubstitutions(self) -> ConditionalSubstitutions:
@@ -1582,7 +1849,8 @@ class DesignspaceBackend(WatchableBackend, WritableBaseBackend):
         validateImageIdentifier(imageIdentifier)
         imageInfo = self._imageMapping.reverse.get(imageIdentifier)
         if imageInfo is None:
-            return None
+            # Perhaps it is waiting for a glyph, see putBackgroundImage()
+            return self._imageDataToWrite.get(imageIdentifier)
 
         ufoPath, imageFileName = imageInfo
         writer = self.ufoManager.getWriter(ufoPath)
@@ -1606,9 +1874,19 @@ class DesignspaceBackend(WatchableBackend, WritableBaseBackend):
             # until putGlyph() comes across it.
             self._imageDataToWrite[imageIdentifier] = data
         else:
-            ufoPath, imageFileName = self._imageMapping.reverse[imageIdentifier]
-            reader = self.ufoManager.getReader(ufoPath)
-            reader.writeImage(imageFileName, data.data, validate=True)
+            for ufoPath, imageFileName in self._imageLocations[imageIdentifier].items():
+                writer = self.ufoManager.getWriter(ufoPath)
+                writer.writeImage(imageFileName, data.data, validate=True)
+
+    def _getSourceImageFolders(self) -> list[pathlib.Path]:
+        # The "images" folder of a UFO is for images that are used by a glyph, and the
+        # "data" folder is for things like this. The default UFO comes first, but
+        # another one could have been the default before.
+        paths = [self.defaultUFOLayer.path, *self.ufoLayers.iterAttrs("path")]
+        return [
+            pathlib.Path(path) / "data" / UFO_SOURCE_IMAGES_FOLDER_NAME
+            for path in dict.fromkeys(paths)
+        ]
 
     def _getImageIdentifier(self, ufoPath: str, imageFileName: str) -> str:
         key = (ufoPath, imageFileName)
@@ -1622,20 +1900,44 @@ class DesignspaceBackend(WatchableBackend, WritableBaseBackend):
                     f"https://fontra.xyz/image-ids/{ufoFileName}/{imageFileName}",
                 )
             )
-            self._imageMapping[key] = imageIdentifier
+            self._addImageLocation(ufoPath, imageFileName, imageIdentifier)
 
         return imageIdentifier
 
     async def getCustomData(self) -> dict[str, Any]:
-        return deepcopy(self.dsDoc.lib)
+        return self._unpackCustomData(self.dsDoc.lib)
 
     async def putCustomData(self, lib) -> None:
-        self.dsDoc.lib = deepcopy(lib)
+        self.dsDoc.lib = self._packCustomData(lib, self.dsDoc.lib)
         self._writeDesignSpaceDocument()
+
+    # Not custom data: other methods write these
+    managedLibKeys = {CROSS_AXIS_MAPPING_INFO_LIB_KEY, EXTRAS_LIB_KEY}
+
+    def _isManagedLibKey(self, key: str) -> bool:
+        return key in self.managedLibKeys
+
+    def _unpackCustomData(self, lib: dict[str, Any]) -> dict[str, Any]:
+        customData = {
+            k: deepcopy(v) for k, v in lib.items() if not self._isManagedLibKey(k)
+        }
+        return customData | self._getFontExtras().get("customData", {})
+
+    def _packCustomData(
+        self, customData: dict[str, Any], currentLib: dict[str, Any]
+    ) -> dict[str, Any]:
+        lib, unsafeCustomData = splitPlistSafe(
+            {k: v for k, v in customData.items() if not self._isManagedLibKey(k)}
+        )
+        lib |= {k: v for k, v in currentLib.items() if self._isManagedLibKey(k)}
+        extras = unpackExtras(lib.pop(EXTRAS_LIB_KEY, None))
+        extras["customData"] = unsafeCustomData
+        storeInDict(lib, EXTRAS_LIB_KEY, packExtras(withoutEmpty(extras)))
+        return deepcopy(lib)
 
     async def getGlyphInfos(self) -> dict[str, Any]:
         lib = self.defaultReader.readLib()
-        glyphInfos = lib.get(GLYPH_INFOS_LIB_KEY, {})
+        glyphInfos = unpackExtras(lib.get(GLYPH_INFOS_LIB_KEY))
         categories = lib.get("public.openTypeCategories", {})
 
         for glyphName, category in categories.items():
@@ -1673,9 +1975,63 @@ class DesignspaceBackend(WatchableBackend, WritableBaseBackend):
             writer = self.ufoManager.getWriter(path)
             lib = writer.readLib()
 
-            storeInDict(lib, GLYPH_INFOS_LIB_KEY, newGlyphInfos)
-            storeInDict(lib, "public.openTypeCategories", categories)
+            # Keep the categories that getGlyphInfos() has no equivalent for
+            otherCategories = {
+                glyphName: category
+                for glyphName, category in lib.get(
+                    "public.openTypeCategories", {}
+                ).items()
+                if category not in {"mark", "ligature"}
+            }
+            storeInDict(lib, GLYPH_INFOS_LIB_KEY, packExtras(newGlyphInfos))
+            storeInDict(lib, "public.openTypeCategories", otherCategories | categories)
             writer.writeLib(lib)
+
+    def copyUnmodeledData(self, other: DesignspaceBackend) -> None:
+        """Copy what Fontra has no notion of, but `other` has: instances, the names of
+        axes in other languages, the order of the glyphs, etc. The sources must have
+        been copied before.
+        """
+        dsDoc, otherDoc = self.dsDoc, other.dsDoc
+        if dsDoc.axes:
+            dsDoc.instances = deepcopy(otherDoc.instances)
+            dsDoc.variableFonts = deepcopy(otherDoc.variableFonts)
+            dsDoc.locationLabels = deepcopy(otherDoc.locationLabels)
+            otherAxes = {axis.name: axis for axis in otherDoc.axes}
+            for axis in dsDoc.axes:
+                if axis.name in otherAxes:
+                    axis.labelNames = otherAxes[axis.name].labelNames | axis.labelNames
+                    axis.axisOrdering = otherAxes[axis.name].axisOrdering
+            for instance in dsDoc.instances:
+                # Relative to the old location
+                instance.path = None
+            self._writeDesignSpaceDocument()
+
+        for dsSource in self.dsSources:
+            otherSource = other.dsSources.findItem(identifier=dsSource.identifier)
+            if dsSource.isSparse or otherSource is None or otherSource.isSparse:
+                continue
+            reader, writer = otherSource.layer.reader, dsSource.layer.writer
+
+            lib = writer.readLib()
+            otherLib = {
+                k: v
+                for k, v in reader.readLib().items()
+                if not k.startswith(
+                    ("xyz.fontra.", RF_GUIDELINE_LOCK_LIB_PREFIX, "public.openType")
+                )
+            }
+            if otherLib.keys() - lib.keys():
+                writer.writeLib(otherLib | lib)
+
+            groups = writer.readGroups()
+            otherGroups = {
+                k: v
+                for k, v in reader.readGroups().items()
+                if not k.startswith("public.kern")
+            }
+            if otherGroups.keys() - groups.keys():
+                writer.writeGroups(otherGroups | groups)
 
     def _writeDesignSpaceDocument(self):
         for source in self.dsDoc.sources:
@@ -1853,7 +2209,7 @@ def unpackDSAxis(dsAxis: AxisDescriptor):
         minValue=dsAxis.minimum,
         defaultValue=dsAxis.default,
         maxValue=dsAxis.maximum,
-        label=dsAxis.name,
+        label=dsAxis.labelNames.get("en", dsAxis.name),
         name=dsAxis.name,
         tag=dsAxis.tag,
         hidden=dsAxis.hidden,
@@ -1870,7 +2226,7 @@ def _(dsAxis: DiscreteAxisDescriptor):
     axis = DiscreteFontAxis(
         values=dsAxis.values,
         defaultValue=dsAxis.default,
-        label=dsAxis.name,
+        label=dsAxis.labelNames.get("en", dsAxis.name),
         name=dsAxis.name,
         tag=dsAxis.tag,
         hidden=dsAxis.hidden,
@@ -2000,7 +2356,11 @@ class UFOBackend(DesignspaceBackend):
 
         dsDoc = DesignSpaceDocument()
         dsDoc.addSourceDescriptor(
-            name="default", path=os.fspath(path), styleName=styleName
+            name=reader.readLib().get(
+                SOURCE_IDENTIFIER_LIB_KEY, DEFAULT_SOURCE_IDENTIFIER
+            ),
+            path=os.fspath(path),
+            styleName=styleName,
         )
         return cls(dsDoc)
 
@@ -2022,24 +2382,78 @@ class UFOBackend(DesignspaceBackend):
     def _reloadEverything(self) -> None:
         self._initialize(self.dsDoc)
 
-    async def getCustomData(self) -> dict[str, Any]:
-        return self.defaultReader.readLib()
+    def _getFontExtras(self) -> dict[str, Any]:
+        return unpackExtras(self.defaultReader.readLib().get(EXTRAS_LIB_KEY))
 
-    async def putCustomData(self, lib) -> None:
+    def _putFontExtras(self, extras: dict[str, Any]) -> None:
+        self._putLibItem(EXTRAS_LIB_KEY, packExtras(extras))
+
+    def _putLibItem(self, key: str, value: Any) -> None:
+        lib = self.defaultReader.readLib()
+        if lib.get(key) != (value or None):
+            storeInDict(lib, key, value)
+            self._writeLib(lib)
+
+    def _writeLib(self, lib: dict[str, Any]) -> None:
         self.defaultWriter.writeLib(lib)
         self.fileWatcherIgnoreNextChange(
             os.path.join(self.defaultUFOLayer.path, LIB_FILENAME)
         )
 
+    managedLibKeys = {
+        EXTRAS_LIB_KEY,
+        GLYPH_INFOS_LIB_KEY,
+        LINE_METRICS_HOR_ZONES_KEY,
+        SOURCE_IDENTIFIER_LIB_KEY,
+    }
+
+    def _isManagedLibKey(self, key: str) -> bool:
+        return super()._isManagedLibKey(key) or key.startswith(
+            RF_GUIDELINE_LOCK_LIB_PREFIX
+        )
+
+    async def getCustomData(self) -> dict[str, Any]:
+        return self._unpackCustomData(self.defaultReader.readLib())
+
+    async def putCustomData(self, lib) -> None:
+        self._writeLib(self._packCustomData(lib, self.defaultReader.readLib()))
+
     async def putAxes(self, axes):
         if axes.axes or axes.mappings:
             raise ValueError("The single-UFO backend does not support variation axes")
+        self._putAxesExtras(axes, {"elidedFallBackname": axes.elidedFallBackname})
+
+    async def getConditionalSubstitutions(self) -> ConditionalSubstitutions:
+        extras = self._getFontExtras().get("conditionalSubstitutions")
+        if extras:
+            return structure(extras, ConditionalSubstitutions)
+        return await super().getConditionalSubstitutions()
+
+    async def putConditionalSubstitutions(
+        self, substitutions: ConditionalSubstitutions
+    ) -> None:
+        # These are part of a .designspace file
+        await super().putConditionalSubstitutions(substitutions)
+        self._updateFontExtras(
+            "conditionalSubstitutions",
+            (
+                unstructure(substitutions)
+                if substitutions.rules
+                or substitutions.featureTags not in (["rvrn"], ["rclt"])
+                else {}
+            ),
+        )
 
     async def putSources(self, sources: dict[str, FontSource]) -> None:
         if len(sources) > 1:
             logger.warning("The single-UFO backend does not support multiple sources")
         else:
             await super().putSources(sources)
+            for identifier in sources:
+                self._putLibItem(
+                    SOURCE_IDENTIFIER_LIB_KEY,
+                    identifier if identifier != DEFAULT_SOURCE_IDENTIFIER else None,
+                )
 
     def _writeDesignSpaceDocument(self):
         pass
@@ -2059,7 +2473,7 @@ def createDSDocFromUFOPath(ufoPath, styleName):
 
     dsDoc = DesignSpaceDocument()
     dsDoc.addSourceDescriptor(
-        name="default", styleName=styleName, path=ufoPath, location={}
+        name=DEFAULT_SOURCE_IDENTIFIER, styleName=styleName, path=ufoPath, location={}
     )
     return dsDoc
 
@@ -2368,8 +2782,173 @@ def ufoLayerToStaticGlyph(glyphSet, glyphName, penClass=PackedPathPointPen):
         guidelines=unpackGuidelines(glyph.guidelines, glyph.lib),
         backgroundImage=unpackBackgroundImage(glyph.image),
     )
+    applyStaticGlyphExtras(staticGlyph, getUFOGlyphExtras(glyph))
 
     return staticGlyph, glyph
+
+
+def getUFOGlyphExtras(ufoGlyph: UFOGlyph) -> dict[str, Any]:
+    return unpackExtras(ufoGlyph.lib.get(EXTRAS_LIB_KEY))
+
+
+def collectStaticGlyphExtras(
+    glyph: StaticGlyph, hasVariableComponents: bool
+) -> dict[str, Any]:
+    return {
+        # UFO can't tell the difference between "zero" and "not set"
+        "yAdvance": 0 if glyph.yAdvance == 0 else None,
+        "anchors": collectCustomDataByIndex(glyph.anchors),
+        "guidelines": collectCustomDataByIndex(glyph.guidelines),
+        "components": (
+            collectCustomDataByIndex(glyph.components)
+            if hasVariableComponents
+            else collectComponentExtras(glyph.components)
+        ),
+        "backgroundImage": (
+            glyph.backgroundImage.customData if glyph.backgroundImage else None
+        ),
+    }
+
+
+def applyStaticGlyphExtras(glyph: StaticGlyph, extras: dict[str, Any]) -> None:
+    if not extras:
+        return
+    if glyph.yAdvance is None:
+        glyph.yAdvance = extras.get("yAdvance")
+    applyCustomDataByIndex(glyph.anchors, extras.get("anchors", {}))
+    applyCustomDataByIndex(glyph.guidelines, extras.get("guidelines", {}))
+    applyComponentExtras(glyph.components, extras.get("components", {}))
+    if glyph.backgroundImage is not None:
+        glyph.backgroundImage.customData = extras.get("backgroundImage", {})
+
+
+def collectFontSourceExtras(source: FontSource) -> dict[str, Any]:
+    if source.isSparse:
+        # A sparse source is a layer, and only whole UFOs have font info
+        sourceDict = unstructure(source)
+        return {
+            k: v
+            for k, v in sourceDict.items()
+            if k not in {"name", "location", "isSparse"}
+        }
+
+    return withoutEmpty(
+        {
+            "lineMetricsHorizontalLayout": {
+                name: unstructure(metric)
+                for name, metric in source.lineMetricsHorizontalLayout.items()
+                if name not in lineMetricsHorDefaults
+                or metric.customData
+                or (name == "baseline" and metric.value)
+            },
+            "lineMetricsVerticalLayout": {
+                name: unstructure(metric)
+                for name, metric in source.lineMetricsVerticalLayout.items()
+                if name not in lineMetricsVerMapping
+                or metric.customData
+                or metric.zone
+                or metric.value != round(metric.value)
+            },
+            "guidelines": collectCustomDataByIndex(source.guidelines),
+            "customData": {
+                k: v
+                for k, v in source.customData.items()
+                if k not in ufoInfoAttributesToRoundTrip
+            },
+        }
+    )
+
+
+def applyFontSourceExtras(source: FontSource, extras: dict[str, Any]) -> FontSource:
+    if not extras:
+        return source
+
+    if source.isSparse:
+        return structure(extras | unstructure(source), FontSource)
+
+    horMetrics = dict(source.lineMetricsHorizontalLayout)
+    for name, metricDict in extras.get("lineMetricsHorizontalLayout", {}).items():
+        metric = structure(metricDict, LineMetric)
+        if name in horMetrics and name != "baseline":
+            metric = replace(horMetrics[name], customData=metric.customData)
+        horMetrics[name] = metric
+
+    verMetrics = dict(source.lineMetricsVerticalLayout)
+    for name, metricDict in extras.get("lineMetricsVerticalLayout", {}).items():
+        metric = structure(metricDict, LineMetric)
+        current = verMetrics.get(name)
+        if name in lineMetricsVerMapping and (
+            current is None or current.value != round(metric.value)
+        ):
+            continue  # This was changed by other software
+        verMetrics[name] = metric
+
+    applyCustomDataByIndex(source.guidelines, extras.get("guidelines", {}))
+    return replace(
+        source,
+        lineMetricsHorizontalLayout=horMetrics,
+        lineMetricsVerticalLayout=verMetrics,
+        customData=source.customData | extras.get("customData", {}),
+    )
+
+
+def splitSparseKerning(
+    kerning: Kerning, sparseIdentifiers: set[str]
+) -> tuple[Kerning, Kerning]:
+    """Return the kerning without the sparse sources, and that of the sparse sources"""
+    tables = []
+    for isSparse in [False, True]:
+        indices = [
+            index
+            for index, identifier in enumerate(kerning.sourceIdentifiers)
+            if (identifier in sparseIdentifiers) == isSparse
+        ]
+        values: dict[str, dict[str, list[float | None]]] = {}
+        for left, rightDict in kerning.values.items():
+            for right, pairValues in rightDict.items():
+                newValues = [pairValues[index] for index in indices]
+                if any(value is not None for value in newValues):
+                    values.setdefault(left, {})[right] = newValues
+        tables.append(
+            Kerning(
+                groupsSide1={} if isSparse else kerning.groupsSide1,
+                groupsSide2={} if isSparse else kerning.groupsSide2,
+                sourceIdentifiers=[
+                    kerning.sourceIdentifiers[index] for index in indices
+                ],
+                values=values,
+            )
+        )
+    return tables[0], tables[1]
+
+
+def mergeSparseKerning(
+    kerning: Kerning, sparseKerning: Kerning, sourceIdentifiers: set[str]
+) -> Kerning:
+    indices = [
+        index
+        for index, identifier in enumerate(sparseKerning.sourceIdentifiers)
+        if identifier in sourceIdentifiers
+        and identifier not in kerning.sourceIdentifiers
+    ]
+    noValues: list[float | None] = [None] * len(indices)
+    values = {
+        left: {right: pairValues + noValues for right, pairValues in rightDict.items()}
+        for left, rightDict in kerning.values.items()
+    }
+    numSources = len(kerning.sourceIdentifiers)
+    for left, rightDict in sparseKerning.values.items():
+        for right, pairValues in rightDict.items():
+            current = values.setdefault(left, {}).get(right, [None] * numSources)
+            values[left][right] = current[:numSources] + [
+                pairValues[index] for index in indices
+            ]
+    return replace(
+        kerning,
+        sourceIdentifiers=kerning.sourceIdentifiers
+        + [sparseKerning.sourceIdentifiers[index] for index in indices],
+        values=values,
+    )
 
 
 def packContourStrokes(path):
@@ -2564,10 +3143,12 @@ def populateUFOLayerGlyph(
     pen = RecordingPointPen()
 
     layerGlyph.width = staticGlyph.xAdvance
-    if staticGlyph.yAdvance is not None:
+    if staticGlyph.yAdvance is not None or layerGlyph.height:
         layerGlyph.height = staticGlyph.yAdvance
     if staticGlyph.verticalOrigin is not None:
         layerGlyph.lib["public.verticalOrigin"] = staticGlyph.verticalOrigin
+    else:
+        layerGlyph.lib.pop("public.verticalOrigin", None)
 
     staticGlyph.path.drawPoints(pen)
     variableComponents = []
@@ -2630,10 +3211,14 @@ def uniqueNameMaker(existingNames=(), joiner="#"):
 
 
 def makeUniqueUFOPath(ufoDir, suggestedUFOFileName):
-    makeUniqueFileName = uniqueNameMaker(p.stem for p in ufoDir.glob("*.ufo"))
-    ufoFileName = makeUniqueFileName(suggestedUFOFileName)
-    ufoFileName = ufoFileName + ".ufo"
-    ufoPath = ufoDir / ufoFileName
+    # Most file systems of Windows and macOS don't see the case of file names
+    usedFileNames = {p.stem.casefold() for p in ufoDir.glob("*.ufo")}
+    ufoFileName = suggestedUFOFileName
+    count = 0
+    while ufoFileName.casefold() in usedFileNames:
+        count += 1
+        ufoFileName = f"{suggestedUFOFileName}#{count}"
+    ufoPath = ufoDir / f"{ufoFileName}.ufo"
     assert not ufoPath.exists()
     return ufoPath
 
@@ -2704,9 +3289,7 @@ class ComponentsOnlyPointPen(PackedPathPointPen):
 async def extractGlyphDependenciesFromUFO(
     ufoPath: str, layerName: str
 ) -> GlyphDependencies:
-    componentInfo = await runInWorker(
-        _extractComponentInfoFromUFO, ufoPath, layerName
-    )
+    componentInfo = await runInWorker(_extractComponentInfoFromUFO, ufoPath, layerName)
     dependencies = GlyphDependencies()
     for glyphName, componentNames in componentInfo.items():
         dependencies.update(glyphName, componentNames)
@@ -2825,8 +3408,8 @@ def updateFontInfoFromFontSource(writer: UFOWriter, fontSource) -> None:
         if name in lineMetricsHorDefaults:
             if name != "baseline":
                 setattr(fontInfo, name, metric.value)
-            if metric.zone:
-                zones[name] = metric.zone
+            # Zero, too, as no zone at all means the default zone
+            zones[name] = metric.zone
         else:
             # TODO: store in lib
             pass

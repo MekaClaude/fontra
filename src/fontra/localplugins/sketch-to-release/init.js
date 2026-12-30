@@ -9,6 +9,7 @@
 // modules.
 
 import { PANEL_ID, SketchToReleasePanel, registerPanelClass } from "./panel.js";
+import { translate } from "./texts.js";
 
 export function init(editor, pluginPath) {
   registerPanelClass();
@@ -16,6 +17,6 @@ export function init(editor, pluginPath) {
   editor.addSidebarPanel(panel, "right");
   const tab = document.querySelector(`.sidebar-tab[data-sidebar-name="${PANEL_ID}"]`);
   if (tab) {
-    tab.title = "Sketch to Release";
+    tab.title = translate("Sketch to Release");
   }
 }

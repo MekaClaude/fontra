@@ -7,10 +7,11 @@
 
 import { LEARNING_SPINE, getStage } from "../_shared/learning-spine.js";
 import { isStageCheckDone, withStageCheck } from "../_shared/progress.js";
+import { translate } from "./texts.js";
 
 export const LATIN_TEXT_PRESET = Object.freeze({
   id: "latin-text",
-  name: "Latin text family",
+  name: translate("Latin text family"),
   spine: LEARNING_SPINE.id,
   steps: Object.freeze([
     Object.freeze({
@@ -18,27 +19,30 @@ export const LATIN_TEXT_PRESET = Object.freeze({
       stage: 1,
       kind: "preset",
       lessonIds: Object.freeze(["idea.axes", "idea.designspace"]),
-      title: "Choose the preset",
-      detail:
-        "Start a Latin text family. The preset fixes the axes, the glyph set and the order of the work.",
+      title: translate("Choose the preset"),
+      detail: translate(
+        "Start a Latin text family. The preset fixes the axes, the glyph set and the order of the work."
+      ),
     }),
     Object.freeze({
       id: "design",
       stage: 1,
       kind: "design",
       lessonIds: Object.freeze(["lowercase.foundations", "lowercase.agbdpq"]),
-      title: "Draw o, n, then the DNA letters",
-      detail:
-        "Set the counter and stem rhythm first; the rest of the lowercase derives from those shapes.",
+      title: translate("Draw o, n, then the DNA letters"),
+      detail: translate(
+        "Set the counter and stem rhythm first; the rest of the lowercase derives from those shapes."
+      ),
     }),
     Object.freeze({
       id: "automation",
       stage: 2,
       kind: "automation",
       lessonIds: Object.freeze(["family.interpolation"]),
-      title: "Run the automation steps",
-      detail:
-        "Suggest components, position diacritics from real anchors, then let smart-compose record suggestions for variable glyphs. Nothing is applied without review.",
+      title: translate("Run the automation steps"),
+      detail: translate(
+        "Suggest components, position diacritics from real anchors, then let smart-compose record suggestions for variable glyphs. Nothing is applied without review."
+      ),
       filters: Object.freeze([
         "suggest-components",
         "auto-position-diacritics",
@@ -50,9 +54,10 @@ export const LATIN_TEXT_PRESET = Object.freeze({
       stage: 5,
       kind: "qa",
       lessonIds: Object.freeze(["proofing.what", "proofing.contents"]),
-      title: "Pass the QA gate",
-      detail:
-        "Checksums, a TTX round trip and Font Bakery must pass before anything ships.",
+      title: translate("Pass the QA gate"),
+      detail: translate(
+        "Checksums, a TTX round trip and Font Bakery must pass before anything ships."
+      ),
       outputs: Object.freeze(["qa-check"]),
     }),
     Object.freeze({
@@ -60,9 +65,10 @@ export const LATIN_TEXT_PRESET = Object.freeze({
       stage: 7,
       kind: "export",
       lessonIds: Object.freeze(["shipping.production", "shipping.release"]),
-      title: "Export the family",
-      detail:
-        "Static TTF/OTF, a variable TTF, WOFF2 files and the editable sources, built with fontmake/ufo2ft.",
+      title: translate("Export the family"),
+      detail: translate(
+        "Static TTF/OTF, a variable TTF, WOFF2 files and the editable sources, built with fontmake/ufo2ft."
+      ),
       outputs: Object.freeze(["fontmake-build"]),
     }),
   ]),

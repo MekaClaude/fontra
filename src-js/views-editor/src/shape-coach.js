@@ -10,6 +10,7 @@ import { insertPoint } from "@fontra/core/path-functions.js";
 import { VarPackedPath } from "@fontra/core/var-path.js";
 import { getMetricLines } from "./snap-engine.js";
 import { computeApex, isDegenerate } from "./triangle-guardian-geometry.js";
+import { translateText } from "@fontra/core/translate-text.js";
 
 // "good" is a confirmation, "hint" may be on purpose, "fix" is almost
 // certainly a mistake.
@@ -763,36 +764,42 @@ export function fixFinding(path, finding) {
 
 const units = (value) => {
   const rounded = Math.round(Math.abs(value) * 10) / 10;
-  return `${rounded} ${rounded === 1 ? "unit" : "units"}`;
+  return rounded === 1
+    ? translateText("%0 unit", rounded)
+    : translateText("%0 units", rounded);
 };
 
 /** A few words for the label on the canvas. */
 export function describeShort({ kind, metric, offset, tilt, touches }) {
   switch (kind) {
     case "line-on-line":
-      return `on ${metric.label}`;
+      return translateText("on %0", metric.label);
     case "line-off-line":
     case "round-short":
     case "round-far":
-      return `${units(offset)} ${offset > 0 ? "above" : "below"} ${metric.label}`;
+      return offset > 0
+        ? translateText("%0 above %1", units(offset), metric.label)
+        : translateText("%0 below %1", units(offset), metric.label);
     case "line-tilted":
-      return touches ? `one end off ${metric.label}` : `tilted ${units(tilt)}`;
+      return touches
+        ? translateText("one end off %0", metric.label)
+        : translateText("tilted %0", units(tilt));
     case "round-flat":
-      return "no overshoot";
+      return translateText("no overshoot");
     case "round-overshoot":
-      return `overshoot ${units(offset)}`;
+      return translateText("overshoot %0", units(offset));
     case "kink":
-      return "small kink";
+      return translateText("small kink");
     case "handle-tilted":
-      return "handle not straight";
+      return translateText("handle not straight");
     case "handle-long":
-      return "handle too long";
+      return translateText("handle too long");
     case "handles-short":
-      return "handles very short";
+      return translateText("handles very short");
     case "handles-uneven":
-      return "uneven handles";
+      return translateText("uneven handles");
     case "extreme-missing":
-      return "point missing here";
+      return translateText("point missing here");
   }
   return kind;
 }

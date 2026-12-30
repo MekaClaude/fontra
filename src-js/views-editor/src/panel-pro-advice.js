@@ -1,5 +1,6 @@
 import * as html from "@fontra/core/html-utils.js";
 import { translate } from "@fontra/core/localization.js";
+import { translateDocument, translateText } from "@fontra/core/translate-text.js";
 import { fetchJSON, throttleCalls } from "@fontra/core/utils.js";
 import Panel from "./panel.js";
 
@@ -8,13 +9,20 @@ let _knowledgeBase = null;
 async function loadKnowledgeBase() {
   if (!_knowledgeBase) {
     try {
-      _knowledgeBase = await fetchJSON("/data/type-design-knowledge.json");
+      _knowledgeBase = translateDocument(
+        await fetchJSON("/data/type-design-knowledge.json")
+      );
     } catch (e) {
       console.warn("Could not load type design knowledge base:", e);
       _knowledgeBase = {};
     }
   }
   return _knowledgeBase;
+}
+
+// The knowledge base refers to the parts of a letter by id: "stem", "bowl"
+function componentName(id) {
+  return translateText(id[0].toUpperCase() + id.slice(1));
 }
 
 export default class ProAdvicePanel extends Panel {
@@ -267,11 +275,9 @@ export default class ProAdvicePanel extends Panel {
               ]),
               html.span({ class: "pro-advice-phase-name" }, [phase.name]),
             ]),
-            html.createDomElement(
-              "p",
-              { class: "pro-advice-phase-description" },
-              [phase.description]
-            ),
+            html.createDomElement("p", { class: "pro-advice-phase-description" }, [
+              phase.description,
+            ]),
           ]),
         ])
       );
@@ -302,9 +308,7 @@ export default class ProAdvicePanel extends Panel {
       for (const mistake of glyphData.commonMistakes) {
         mistakesSection.appendChild(
           html.div({ class: "pro-advice-warning" }, [
-            html.span({ class: "pro-advice-warning-icon", ariaHidden: "true" }, [
-              "⚠",
-            ]),
+            html.span({ class: "pro-advice-warning-icon", ariaHidden: "true" }, ["⚠"]),
             html.span({}, [mistake]),
           ])
         );
@@ -337,9 +341,7 @@ export default class ProAdvicePanel extends Panel {
       for (const sug of glyphData.suggestions) {
         sugSection.appendChild(
           html.div({ class: "pro-advice-warning" }, [
-            html.span({ class: "pro-advice-warning-icon", ariaHidden: "true" }, [
-              "→",
-            ]),
+            html.span({ class: "pro-advice-warning-icon", ariaHidden: "true" }, ["→"]),
             html.span({}, [sug]),
           ])
         );
@@ -404,7 +406,9 @@ export default class ProAdvicePanel extends Panel {
           reusableComponents.map((comp) => {
             const definition = terms[comp] || (kb.components?.[comp] ?? "");
             return html.createDomElement("li", {}, [
-              definition ? `${comp}: ${definition}` : comp,
+              definition
+                ? `${componentName(comp)}: ${definition}`
+                : componentName(comp),
             ]);
           })
         ),

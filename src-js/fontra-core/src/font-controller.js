@@ -11,6 +11,7 @@ import {
 import { getClassSchema } from "./classes.js";
 import { getGlyphMapProxy, makeCharacterMapFromGlyphMap } from "./cmap.js";
 import { CrossAxisMapper } from "./cross-axis-mapper.js";
+import { VersionError } from "./errors.js";
 import { FontSourcesInstancer } from "./font-sources-instancer.js";
 import { StaticGlyphController, VariableGlyphController } from "./glyph-controller.js";
 import { KerningController } from "./kerning-controller.js";
@@ -930,6 +931,8 @@ export class FontController {
     this._glyphsPromiseCache.clear();
     this._glyphInstancePromiseCache.clear();
     this._glyphInstancePromiseCacheKeys = {};
+    // The undo stacks are local, so any external change invalidates them
+    this.undoStacks = {};
 
     await this.initialize(false);
     this.notifyChangeListeners(null, false, true);
@@ -1062,6 +1065,22 @@ export class FontController {
 
   async exportAs(options) {
     return await this.font.exportAs(options);
+  }
+
+  get canHaveVersions() {
+    return !this.readOnly && !!this.backendInfo.features["versions"];
+  }
+
+  // See fontversionhandler.py for the commands
+  async versionCommand(command, args = {}) {
+    const { result, error, errorKey, errorArguments } = await this.font.versionCommand(
+      command,
+      args
+    );
+    if (error) {
+      throw new VersionError(error, errorKey, errorArguments);
+    }
+    return result;
   }
 
   async getMultipleGlyphs(glyphNames) {

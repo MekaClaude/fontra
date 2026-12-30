@@ -345,10 +345,8 @@ export default class SelectionInfoPanel extends Panel {
               this._setMetricsKey(glyphName, "rightMargin", value),
           },
         });
-        const leftKernGroup =
-          kerningController.leftPairGroupMapping[glyphName] || "";
-        const rightKernGroup =
-          kerningController.rightPairGroupMapping[glyphName] || "";
+        const leftKernGroup = kerningController.leftPairGroupMapping[glyphName] || "";
+        const rightKernGroup = kerningController.rightPairGroupMapping[glyphName] || "";
         const kerningExceptionCount = listGlyphKerningExceptionPairs(
           kerningController,
           glyphName
@@ -548,7 +546,7 @@ export default class SelectionInfoPanel extends Panel {
           const value = component.location[axis.name];
           const currentGlobalAxisLocationValue =
             this.sceneController.sceneSettingsController.model.fontLocationSourceMapped[
-            axisName
+              axisName
             ] ?? axis.defaultValue;
 
           locationItems.push({
@@ -567,7 +565,7 @@ export default class SelectionInfoPanel extends Panel {
         if (locationItems.length || true) {
           formContents.push({
             type: "header",
-            label: "Location",
+            label: translate("Location"),
             auxiliaryElement: html.div(
               {
                 style: `width: auto; display: flex; flex-direction: row; gap: 0.15em;`,
@@ -950,20 +948,12 @@ export default class SelectionInfoPanel extends Panel {
 
       for (const [layerName, layerGlyph] of entries) {
         const layerGlyphController = layerControllers[layerName];
-        const orgValue = getFieldValue(
-          layerGlyph,
-          layerGlyphController,
-          fieldItem
-        );
+        const orgValue = getFieldValue(layerGlyph, layerGlyphController, fieldItem);
         const layerValue = value?.getValue ? value.getValue(layerName) : value;
         let newValue =
           delta === null || orgValue === undefined ? layerValue : orgValue + delta;
         if (isNumber) {
-          newValue = maybeClampValue(
-            newValue,
-            fieldItem.minValue,
-            fieldItem.maxValue
-          );
+          newValue = maybeClampValue(newValue, fieldItem.minValue, fieldItem.maxValue);
         }
         setFieldValue(layerGlyph, layerGlyphController, fieldItem, newValue);
       }
@@ -980,7 +970,11 @@ export default class SelectionInfoPanel extends Panel {
     this._updateGlyphMetrics(glyphName, metricProperty);
   }
 
-  async _evaluateMetricsFieldExpression(expression, varGlyphController, metricProperty) {
+  async _evaluateMetricsFieldExpression(
+    expression,
+    varGlyphController,
+    metricProperty
+  ) {
     this._pendingMetricsKey = null;
     this._metricsKeyEvaluationFailed = false;
     const { mainLayerName, locations } = this._getEditingLocations(varGlyphController);

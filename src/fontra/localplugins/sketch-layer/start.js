@@ -5,6 +5,7 @@ import * as store from "./sketch-store.js";
 import { LAYER_IDENTIFIER, registerLayer } from "./sketch-layer.js";
 import { SketchOverlay } from "./sketch-overlay.js";
 import SketchLayerPanel from "./sketch-panel.js";
+import { translate } from "./texts.js";
 
 // Is the user typing text? Then the drawing-mode keys must stay out of it.
 function isTyping(event) {
@@ -88,19 +89,20 @@ export function registerPlugin(editor, pluginPath) {
         }
         try {
           if (!store.importSketches(store.state.projectId, await file.text())) {
-            throw new Error("there are no sketches in it");
+            throw new Error(translate("there are no sketches in it"));
           }
           sketchesChanged();
         } catch (error) {
-          window.alert(`"${file.name}" was not imported: ${error.message}.`);
+          window.alert(
+            translate('"%0" was not imported: %1.', file.name, error.message)
+          );
         }
       });
       picker.click();
     },
 
     clearGlyph() {
-      const glyphName =
-        editor.sceneController?.sceneSettings?.selectedGlyphName;
+      const glyphName = editor.sceneController?.sceneSettings?.selectedGlyphName;
       if (!glyphName) {
         return;
       }
@@ -142,7 +144,7 @@ export function registerPlugin(editor, pluginPath) {
       },
       () => plugin.toggleMode(),
       null,
-      () => "Sketch layer: toggle drawing mode"
+      () => translate("Sketch layer: toggle drawing mode")
     );
     actionExecutor.registerAction(
       "action.sketch-layer.clear-glyph",
@@ -153,7 +155,7 @@ export function registerPlugin(editor, pluginPath) {
       },
       () => plugin.clearGlyph(),
       null,
-      () => "Sketch layer: clear sketch on selected glyph"
+      () => translate("Sketch layer: clear sketch on selected glyph")
     );
   } else {
     console.warn(
@@ -178,8 +180,7 @@ export function registerPlugin(editor, pluginPath) {
       } else if (isCommand && !event.altKey && (key === "z" || key === "y")) {
         run = () => plugin.undoRedo(key === "y" || event.shiftKey);
       } else if (key === "e" && !isCommand && !event.altKey && !event.repeat) {
-        run = () =>
-          plugin.setTool(store.state.tool === "eraser" ? "pen" : "eraser");
+        run = () => plugin.setTool(store.state.tool === "eraser" ? "pen" : "eraser");
       } else {
         return;
       }

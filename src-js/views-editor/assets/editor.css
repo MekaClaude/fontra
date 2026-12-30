@@ -449,13 +449,6 @@ body {
   scrollbar-width: none;
 }
 
-/* The sub tools drop down out of the toolbar */
-#edit-tools:not(.tools-item--show-all):has(
-    .subtool-button:nth-child(2)[style*="visibility: visible"]
-  ) {
-  overflow: visible;
-}
-
 #edit-tools::-webkit-scrollbar {
   display: none;
 }
@@ -523,16 +516,15 @@ body {
   border-radius: 0 0.65em 0.65em 0;
 }
 
-.tool-button:first-child:has(
-    .subtool-button:nth-child(2)[style*="visibility: visible;"]
-  ) {
-  border-radius: 0.65em 0 0 0;
-}
-
 .subtool-button {
   margin-top: -0.1rem;
   fill: unset;
   background-color: unset;
+}
+
+/* One tool stands for the group: the others are in the flyout, see tool-flyout.js */
+#edit-tools:not(.tools-item--show-all) .subtool-button:not(:first-child) {
+  display: none;
 }
 
 .multi-tool::after {
@@ -546,21 +538,70 @@ body {
   pointer-events: none;
 }
 
-.subtool-button:last-child {
-  border-radius: 0 0 0.65em 0.65em;
+/* The other tools of the group are hidden: nothing more to see */
+.multi-tool:not(
+    :has(> .subtool-button:not(.tool-hidden) ~ .subtool-button:not(.tool-hidden))
+  )::after {
+  display: none;
 }
 
-.subtool-button:not(:first-child) {
-  visibility: hidden;
-  transition-duration: 100ms;
+#tool-flyout {
+  position: fixed;
+  z-index: 9000;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  padding: 0.3rem;
   background-color: var(--ui-element-background-color);
-  fill: var(--foreground-color);
-  box-shadow: 1px 3px 3px #0006;
+  border: 1px solid var(--ui-border-color);
+  border-radius: var(--ui-radius-l);
+  box-shadow: var(--ui-shadow-popup);
+  user-select: none;
 }
 
-/* Don't inherit the color of the selected tool in the drop down */
-#edit-tools:not(.tools-item--show-all) .subtool-button:not(:first-child) {
+#tool-flyout[hidden] {
+  display: none;
+}
+
+.tool-flyout-item {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+  align-items: center;
+  column-gap: 0.6rem;
+  padding: 0.15rem 0.7rem 0.15rem 0.3rem;
   color: var(--foreground-color);
+  fill: currentColor;
+  background: none;
+  border: none;
+  border-radius: var(--ui-radius-m);
+  font: inherit;
+  text-align: start;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.tool-flyout-item > inline-svg {
+  width: 1.75rem;
+  height: 1.75rem;
+}
+
+.tool-flyout-item:is(:hover, :focus-visible) {
+  background-color: var(--editor-tool-button-hover-background-color);
+  outline: none;
+}
+
+.tool-flyout-item[aria-checked="true"] {
+  color: var(--accent-foreground-color);
+  background-color: var(--editor-tool-button-selected-background-color);
+}
+
+.tool-flyout-item[aria-checked="true"]:focus-visible {
+  outline: 2px solid var(--foreground-color);
+  outline-offset: -2px;
+}
+
+.tool-flyout-shortcut {
+  opacity: 0.6;
 }
 
 .tool-icon {
@@ -609,10 +650,6 @@ body {
   border-right: 5px solid var(--accent-foreground-color);
 }
 
-.subtool-button:not(:first-child) .icon-tabler {
-  stroke: var(--foreground-color);
-}
-
 /* ── "Show All Tools" flat mode ──────────────────────────────────────
    Toggled from Settings ("Show All Tools"). When #edit-tools carries
    .tools-item--show-all, multi-tool wrappers are flattened so every
@@ -648,7 +685,6 @@ body {
 /* Deactivate the dropdown "subtool" styling: every subtool looks and
    behaves like a top-level tool button on the same line */
 #edit-tools.tools-item--show-all .subtool-button {
-  visibility: visible !important;
   margin-top: 0;
   fill: var(--foreground-color);
   background-color: var(--ui-element-background-color);

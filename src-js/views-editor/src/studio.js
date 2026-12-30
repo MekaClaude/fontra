@@ -10,7 +10,7 @@ import {
   previewColorsController,
 } from "./preview-colors.js";
 import { addThemeListener } from "./studio-canvas.js";
-import { StudioBuilder } from "./studio-builder.js";
+import { getToolTitle, StudioBuilder } from "./studio-builder.js";
 import { StudioHintLine } from "./studio-hint-line.js";
 import { StudioInfoBox } from "./studio-info-box.js";
 import { StudioInterfaceSize } from "./studio-interface-size.js";
@@ -45,11 +45,13 @@ import {
   removeTab,
   renameTab,
   renameWorkspace,
+  REQUIRED_TOOL,
   revealPanel,
   saveWorkspace,
   setActiveTab,
   setPanelOpen,
   setSideOpen,
+  setToolShown,
   showPanel,
   SIDES,
   snapRect,
@@ -215,6 +217,10 @@ export class Studio {
     };
     for (const slot of Object.values(this.toolsSlots)) {
       slot.classList.add("studio-tools-slot");
+      slot.addEventListener("contextmenu", (event) => {
+        event.preventDefault();
+        showMenu(this.getToolsMenuItems(), { x: event.clientX, y: event.clientY });
+      });
     }
     this.toolsOverlay.prepend(this.makeToolsGrip());
     const toolsObserver = new ResizeObserver(() => {
@@ -238,7 +244,8 @@ export class Studio {
     this.screenshot = new StudioScreenshot(this.editorController);
     this.hintLine.actions.append(
       this.makePreviewColorsButton(),
-      this.makeScreenshotButton()
+      this.makeScreenshotButton(),
+      this.makeReloadButton()
     );
     this.interfaceSize = new StudioInterfaceSize();
     this.hintLine.element.append(this.interfaceSize.element);
@@ -344,6 +351,20 @@ export class Studio {
         onclick: () => this.screenshot.open(),
       },
       [html.createDomElement("inline-svg", { src: "/images/studio-screenshot.svg" })]
+    );
+  }
+
+  makeReloadButton() {
+    const title = translate("studio.reload");
+    return html.button(
+      {
+        type: "button",
+        class: "studio-reload-button",
+        title,
+        ariaLabel: title,
+        onclick: () => window.location.reload(),
+      },
+      [html.createDomElement("inline-svg", { src: "/images/studio-reload.svg" })]
     );
   }
 
@@ -1106,22 +1127,10 @@ export class Studio {
         title: translate("studio.build"),
         callback: () => this.builder.open(),
       },
-      {
-        title: translate("studio.all-tools"),
-        checked: !!applicationSettingsController.model.showAllTools,
-        callback: () => {
-          const { model } = applicationSettingsController;
-          model.showAllTools = !model.showAllTools;
-        },
-      },
+      this.getAllToolsMenuItem(),
       {
         title: translate("studio.tools-place"),
-        getItems: () =>
-          TOOLS_PLACES.map((toolsPlace) => ({
-            title: translate(`studio.tools-place.${toolsPlace}`),
-            checked: this.layout.toolsPlace === toolsPlace,
-            callback: () => this.setLayout({ ...this.layout, toolsPlace }),
-          })),
+        getItems: () => this.getToolsPlaceMenuItems(),
       },
       ...this.getBarMenuItems(),
       {
@@ -1137,6 +1146,49 @@ export class Studio {
       }
     );
     return items;
+  }
+
+  getAllToolsMenuItem() {
+    const { model } = applicationSettingsController;
+    return {
+      title: translate("studio.all-tools"),
+      checked: !!model.showAllTools,
+      callback: () => {
+        model.showAllTools = !model.showAllTools;
+      },
+    };
+  }
+
+  getToolsPlaceMenuItems() {
+    return TOOLS_PLACES.map((toolsPlace) => ({
+      title: translate(`studio.tools-place.${toolsPlace}`),
+      checked: this.layout.toolsPlace === toolsPlace,
+      callback: () => this.setLayout({ ...this.layout, toolsPlace }),
+    }));
+  }
+
+  // The settings of the toolbar itself
+  getToolsMenuItems() {
+    return [
+      ...this.getToolsPlaceMenuItems(),
+      MenuItemDivider,
+      this.getAllToolsMenuItem(),
+      {
+        title: translate("studio.choose-tools"),
+        getItems: () =>
+          this.builder.tools.map((tool) => {
+            const { identifier } = tool;
+            const isShown = !this.layout.hiddenTools.includes(identifier);
+            return {
+              title: getToolTitle(tool),
+              checked: isShown,
+              enabled: () => identifier !== REQUIRED_TOOL,
+              callback: () =>
+                this.setLayout(setToolShown(this.layout, identifier, !isShown)),
+            };
+          }),
+      },
+    ];
   }
 
   getPanelMenuItems(identifier) {

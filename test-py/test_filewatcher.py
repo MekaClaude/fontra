@@ -114,3 +114,34 @@ async def test_filewatcher_ignoreNextChange(tmp_path):
     assert [
         ("folder_to_watch/testing.txt", "hello"),
     ] == collectedChanges
+
+
+async def test_filewatcher_ignores_folder_that_was_only_read(tmpdir):
+    folder = pathlib.Path(tmpdir) / "images"
+    folder.mkdir()
+    path = folder / "image.png"
+    path.write_text("image")
+    folderChange = (Change.modified, os.fspath(folder))
+    fileChange = (Change.modified, os.fspath(path))
+
+    async def callback(changes):
+        pass
+
+    await asyncio.sleep(0.05)
+    watcher = FileWatcher(callback)
+
+    async with aclosing(watcher):
+        watcher.setPaths([folder])
+
+        # The folder is new, but nothing changed since we started: it was only read
+        assert watcher._filterIgnores({folderChange, fileChange}) == {fileChange}
+
+        # Something was added: this is a real change, but only once
+        await asyncio.sleep(0.05)
+        (folder / "image2.png").write_text("image")
+        assert watcher._filterIgnores({folderChange}) == {folderChange}
+        assert watcher._filterIgnores({folderChange}) == set()
+
+        # A folder that was removed is always a change
+        removedChange = (Change.deleted, os.fspath(folder))
+        assert watcher._filterIgnores({removedChange}) == {removedChange}

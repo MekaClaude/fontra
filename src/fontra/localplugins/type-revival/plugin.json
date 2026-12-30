@@ -1,0 +1,10 @@
+{
+  "name": "Type Revival",
+  "description": "A course about bringing an old typeface back as a digital font, from finding a source to releasing the font, in English and French. With a light table that puts the letters of a scanned page behind your own, at the right size.",
+  "identifier": "com.fontra.plugins.type-revival",
+  "version": "1.0.0",
+  "author": "Meka Claude",
+  "license": "GPL-3.0",
+  "init": "init.js",
+  "function": "init"
+}

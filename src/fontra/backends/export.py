@@ -21,8 +21,10 @@ from fontTools.designspaceLib import DesignSpaceDocument
 
 from ..core.classes import VariableGlyph
 from ..core.protocols import ReadableFontBackend
+from ..core.strokeexpand import convertGlyphStrokesToShapes
 from . import getFileSystemBackend, newFileSystemBackend
 from .copy import copyFont
+from .designspace import DesignspaceBackend
 
 logger = logging.getLogger(__name__)
 
@@ -56,7 +58,8 @@ async def exportFont(
             "A UFO file holds a single style, and this is a variable font. It was "
             f"exported as the folder “{folderPath.name}” instead, with "
             f"{_plural(numUFOs, 'UFO file')} and a Designspace file that connects "
-            "them. Open the Designspace file to get the whole variable font.",
+            "them. To get the whole variable font, open the Designspace file, or drop "
+            "the folder on the home screen. Keep the files together.",
         )
         return ExportResult(path=folderPath, notes=notes)
 
@@ -74,21 +77,48 @@ async def _needsMultipleUFOs(sourceBackend: ReadableFontBackend) -> bool:
 async def _writeAndCheck(
     sourceBackend: ReadableFontBackend, path: pathlib.Path, notes: list[str]
 ) -> None:
+    numConvertedStrokes = 0
+
+    def processGlyph(glyph: VariableGlyph) -> VariableGlyph:
+        nonlocal numConvertedStrokes
+        glyph, numConverted = convertGlyphStrokesToShapes(splitSharedLayers(glyph))
+        numConvertedStrokes += numConverted
+        return glyph
+
     async with aclosing(newFileSystemBackend(path)) as destBackend:
         # A .fontra project can store anything the source has
-        processGlyph = splitSharedLayers if path.suffix.lower() != ".fontra" else None
+        isFontraProject = path.suffix.lower() == ".fontra"
         await copyFont(
-            sourceBackend, destBackend, notes=notes, processGlyph=processGlyph
+            sourceBackend,
+            destBackend,
+            notes=notes,
+            processGlyph=None if isFontraProject else processGlyph,
         )
+        if numConvertedStrokes:
+            notes.append(
+                "Other software doesn't know stroke weights, so "
+                f"{_plural(numConvertedStrokes, 'line')} with a stroke weight became "
+                "shapes in the exported file. Your own font still has the lines."
+            )
         if path.suffix.lower() == ".designspace":
             # The UFOs only exist now, and new UFOs don't get all of the font info
             await destBackend.putFontInfo(await sourceBackend.getFontInfo())
+        if isinstance(sourceBackend, DesignspaceBackend) and isinstance(
+            destBackend, DesignspaceBackend
+        ):
+            destBackend.copyUnmodeledData(sourceBackend)
         nonStandardData = sorted(getattr(destBackend, "nonStandardData", ()))
         if nonStandardData:
             notes.append(
                 "This format has no standard place for some of the data in this font: "
                 f"{', '.join(nonStandardData)}. It is all in the exported file and "
                 "Fontra reads it back, but other software will not see it."
+                + (
+                    " To use this font in other software, export it as Designspace or "
+                    "UFO, too."
+                    if path.suffix.lower() == ".rcjk"
+                    else ""
+                )
             )
 
     # Read the result from disk, to see what really was written

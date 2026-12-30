@@ -57,8 +57,8 @@ export default class KerningManagerPanel extends Panel {
     }
 
     .kerning-manager-controls {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(7.5em, 1fr));
+      display: flex;
+      flex-wrap: wrap;
       gap: 0.4em 0.6em;
       align-items: center;
       padding-top: 0;
@@ -72,6 +72,7 @@ export default class KerningManagerPanel extends Panel {
       border: 1px solid var(--ui-border-color);
       outline: none;
       padding: 0.2em 0.4em;
+      flex: 1 1 10em;
       min-width: 0;
       font-family: fontra-ui-regular, sans-serif;
     }
@@ -93,6 +94,10 @@ export default class KerningManagerPanel extends Panel {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5em), 1fr));
       gap: 0.5em;
+    }
+
+    .kerning-side-columns > * {
+      min-width: 0;
     }
 
     .kerning-side-title {
@@ -122,6 +127,7 @@ export default class KerningManagerPanel extends Panel {
       gap: 0.3em;
       font-size: 0.85em;
       margin-bottom: 0.2em;
+      overflow-wrap: anywhere;
     }
 
     .kerning-group-count {
@@ -138,6 +144,8 @@ export default class KerningManagerPanel extends Panel {
     .kerning-glyph-chip {
       display: inline-flex;
       align-items: center;
+      box-sizing: border-box;
+      max-width: 100%;
       gap: 0.15em;
       padding: 0.05em 0.3em;
       border-radius: 0.25em;
@@ -147,6 +155,11 @@ export default class KerningManagerPanel extends Panel {
       cursor: grab;
       user-select: none;
       white-space: nowrap;
+    }
+
+    .kerning-glyph-name {
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
 
     .kerning-glyph-chip.dragging {
@@ -186,7 +199,7 @@ export default class KerningManagerPanel extends Panel {
       flex-wrap: wrap;
       gap: 0.2em;
       max-height: 7em;
-      overflow-y: auto;
+      overflow: hidden auto;
     }
 
     .kerning-pair {
@@ -521,7 +534,7 @@ export default class KerningManagerPanel extends Panel {
       {
         class: "kerning-glyph-chip",
         draggable: !readOnly,
-        title: translate("sidebar.kerning-manager.glyph-chip-tooltip"),
+        title: `${glyphName}\n${translate("sidebar.kerning-manager.glyph-chip-tooltip")}`,
         ondragstart: (event) => {
           if (readOnly) {
             event.preventDefault();
@@ -535,7 +548,7 @@ export default class KerningManagerPanel extends Panel {
           event.currentTarget.classList.remove("dragging");
         },
       },
-      [glyphName]
+      [html.span({ class: "kerning-glyph-name" }, [glyphName])]
     );
     if (removable && !readOnly) {
       chip.appendChild(

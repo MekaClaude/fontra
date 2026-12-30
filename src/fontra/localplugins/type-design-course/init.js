@@ -16,6 +16,7 @@
 
 import { PANEL_ID } from "./course.js";
 import { TypeDesignCoursePanel, registerPanelClass } from "./panel.js";
+import { translate } from "./texts.js";
 
 export function init(editor, pluginPath) {
   registerPanelClass();
@@ -32,7 +33,7 @@ export function init(editor, pluginPath) {
   // as well, so the tab reads correctly even before they are loaded.
   const tab = document.querySelector(`.sidebar-tab[data-sidebar-name="${PANEL_ID}"]`);
   if (tab) {
-    tab.title = "Type Design School";
+    tab.title = translate("Type Design School");
   }
 
   console.info(

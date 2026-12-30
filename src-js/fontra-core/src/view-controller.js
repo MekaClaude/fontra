@@ -3,9 +3,11 @@ import { ensureLanguageHasLoaded, translate } from "@fontra/core/localization.js
 import { InlineSVG } from "@fontra/web-components/inline-svg.js";
 import { dialog, dialogSetup, message } from "@fontra/web-components/modal-dialog.js";
 import { registerAction } from "./actions.js";
+import { applicationSettingsController } from "./application-settings.js";
 import { Backend } from "./backend-api.js";
 import { RemoteError } from "./errors.js";
 import { FontController } from "./font-controller.js";
+import { registerVersionActions } from "./font-versions.js";
 import { getRemoteProxy } from "./remote.js";
 import { getFontName } from "./utils.ts";
 
@@ -92,6 +94,22 @@ export class ViewController {
         (event) => this.fontController.exportAs({ format })
       );
     }
+
+    if (this.fontController.canHaveVersions) {
+      registerVersionActions(this.fontController, this.projectIdentifier);
+      this._updateAutomaticVersions();
+      applicationSettingsController.addKeyListener("automaticVersions", () =>
+        this._updateAutomaticVersions()
+      );
+    }
+  }
+
+  async _updateAutomaticVersions() {
+    if (this.fontController.canHaveVersions) {
+      await this.fontController.versionCommand("setAutomatic", {
+        isAutomatic: applicationSettingsController.model.automaticVersions,
+      });
+    }
   }
 
   /**
@@ -164,6 +182,7 @@ export class ViewController {
     if (liveSubscriptionPattern) {
       await this.fontController.subscribeChanges(liveSubscriptionPattern, true);
     }
+    await this._updateAutomaticVersions();
   }
 
   /* gets called from onReconnect(), can be overridden by subclass */
@@ -190,9 +209,9 @@ export class ViewController {
     }
 
     this._reconnectDialog = await dialogSetup(
-      "Connection closed", // TODO: translation
-      "The connection to the server closed unexpectedly.",
-      [{ title: "Reconnect", resultValue: "ok" }]
+      translate("Connection closed"), // TODO: translation
+      translate("The connection to the server closed unexpectedly."),
+      [{ title: translate("Reconnect"), resultValue: "ok" }]
     );
     const result = await this._reconnectDialog.run();
     delete this._reconnectDialog;
@@ -229,10 +248,11 @@ export class ViewController {
   async handleRemoteError(event) {
     console.log("remote error", event);
     await dialog(
-      "Connection problem", // TODO: translation
-      `There was a problem with the connection to the server.
-      See the JavaScript Console for details.`,
-      [{ title: "Reconnect", resultValue: "ok" }]
+      translate("Connection problem"), // TODO: translation
+      translate(
+        "There was a problem with the connection to the server.\n      See the JavaScript Console for details."
+      ),
+      [{ title: translate("Reconnect"), resultValue: "ok" }]
     );
     location.reload();
   }
@@ -240,9 +260,9 @@ export class ViewController {
   async handleInitializationError(error) {
     this._ignoreClose = true;
     await dialog(
-      "Initialization problem", // TODO: translation
-      `There was a problem loading the data:\n\n${error}`,
-      [{ title: "Try again", resultValue: "ok" }]
+      translate("Initialization problem"), // TODO: translation
+      translate("There was a problem loading the data:\n\n%0", error),
+      [{ title: translate("Try again"), resultValue: "ok" }]
     );
     location.reload();
   }

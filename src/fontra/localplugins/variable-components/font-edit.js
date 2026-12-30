@@ -2,6 +2,7 @@
 // glyphs for practice. It never replaces a glyph that exists.
 
 import { letterGlyph, strokeGlyph } from "./stroke.js";
+import { translate } from "./texts.js";
 
 export const STROKE_NAME = "_vc.stroke";
 export const letterName = (letter) => `_vc.${letter}`;
@@ -36,7 +37,7 @@ export async function addPractice(fontController, letter = null) {
       null,
       glyph,
       null,
-      `add practice glyph "${glyph.name}"`
+      translate('add practice glyph "%0"', glyph.name)
     );
     const { glyph: made } = await fontController.getGlyph(glyph.name);
     result.added.push(glyph.name);
@@ -60,7 +61,10 @@ export async function removePractice(fontController, records) {
       result.kept.push(name);
       continue;
     }
-    await fontController.deleteGlyph(name, `remove practice glyph "${name}"`);
+    await fontController.deleteGlyph(
+      name,
+      translate('remove practice glyph "%0"', name)
+    );
     result.removed.push(name);
   }
   return result;

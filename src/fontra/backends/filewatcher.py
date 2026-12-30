@@ -1,6 +1,7 @@
 import asyncio
 import logging
 import os
+import time
 from collections import defaultdict, deque
 from dataclasses import dataclass, field
 from typing import Awaitable, Callable, Iterable
@@ -21,6 +22,8 @@ class FileWatcher:
     _ignorePaths: dict[str, deque[float | None]] = field(
         init=False, default_factory=lambda: defaultdict(lambda: deque(maxlen=4))
     )
+    _startTime: float | None = field(init=False, default=None)
+    _folderTimes: dict[str, float | None] = field(init=False, default_factory=dict)
 
     async def aclose(self) -> None:
         if self._task is None:
@@ -48,6 +51,8 @@ class FileWatcher:
         self._ignorePaths[path].appendleft(getModificationTime(path))
 
     def _startWatching(self) -> None:
+        if self._startTime is None:
+            self._startTime = time.time()
         # Stop the current loop after a delay, so that it can process pending changes.
         # The delay relates to the `step` argument of `awatch`, which defaults to 50ms.
         self._setEventTask = asyncio.create_task(setEventAfterDelay(self._stopEvent))
@@ -70,6 +75,9 @@ class FileWatcher:
         filteredChanges = set()
 
         for change, path in changes:
+            if change == Change.modified and self._isUnchangedFolder(path):
+                continue
+
             # Can we ignore this changes based on a recorded modification time?
             mtimes = self._ignorePaths.get(path)
             if mtimes is not None:
@@ -82,6 +90,21 @@ class FileWatcher:
             filteredChanges.add((change, path))
 
         return filteredChanges
+
+    def _isUnchangedFolder(self, path: str) -> bool:
+        # On Windows, reading the files in a folder can cause a "modified" event for
+        # the folder, because the time of its last access changed. When something is
+        # added, removed or renamed in a folder, its modification time changes.
+        if not os.path.isdir(path):
+            return False
+        modificationTime = getModificationTime(path)
+        if modificationTime is None:
+            return False
+        lastTime = self._folderTimes.get(path)
+        self._folderTimes[path] = modificationTime
+        if lastTime is None:
+            return self._startTime is not None and modificationTime < self._startTime
+        return modificationTime == lastTime
 
 
 def cleanupWatchFilesChanges(

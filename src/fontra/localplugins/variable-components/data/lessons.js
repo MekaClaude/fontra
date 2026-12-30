@@ -14,6 +14,8 @@
 //           page, "workshop:n" opens a letter in the workshop, "add" puts the
 //           practice stroke in the font, "myfont" opens that page.
 
+import { translateDocument } from "../texts.js";
+
 export const VIDEO = Object.freeze({
   title: "Designing with variable components",
   by: "Black[Foundry]",
@@ -22,7 +24,7 @@ export const VIDEO = Object.freeze({
 
 export const videoAt = (seconds) => `${VIDEO.url}&t=${seconds}s`;
 
-export const FURTHER_READING = [
+export const FURTHER_READING = translateDocument([
   {
     title: "Designing with variable components (Fontra documentation)",
     url: "https://docs.fontra.xyz/how-tos/draw/designing-with-variable-components",
@@ -33,14 +35,14 @@ export const FURTHER_READING = [
     url: "https://simoncozens.github.io/building-varc-fonts",
     why: "How a finished font file can store such parts. Technical, for later.",
   },
-];
+]);
 
 const WEIGHTS = ["weight_left", "weight_right"];
 const HEIGHTS = ["height_left", "height_right"];
 const STEMS = ["stem_left", "stem_right"];
 const WIDTHS = ["width_left", "width_right"];
 
-export const UNITS = [
+export const UNITS = translateDocument([
   {
     id: "idea",
     title: "The idea",
@@ -641,4 +643,4 @@ export const UNITS = [
       },
     ],
   },
-];
+]);

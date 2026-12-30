@@ -8,6 +8,7 @@ import {
   missingGlyphs,
 } from "./fea.js";
 import { DEFAULT_ON } from "./lab.js";
+import { translate } from "./texts.js";
 
 const SVG = "http://www.w3.org/2000/svg";
 const TYPING_DELAY = 250;
@@ -90,14 +91,14 @@ export function createPlayground(options) {
   const code = el("textarea", {
     class: "code",
     spellcheck: false,
-    ariaLabel: "Feature code",
+    ariaLabel: translate("Feature code"),
     value: options.code,
     rows: Math.min(18, Math.max(5, options.code.split("\n").length + 1)),
   });
   const text = el("input", {
     type: "text",
     class: "sample",
-    ariaLabel: "Text to try",
+    ariaLabel: translate("Text to try"),
     value: options.text,
   });
   const messages = el("div", { class: "messages", role: "status" });
@@ -118,7 +119,10 @@ export function createPlayground(options) {
           drawChips();
           shape();
         },
-        { ariaPressed: String(value > 0), title: "Switch this feature on or off" }
+        {
+          ariaPressed: String(value > 0),
+          title: translate("Switch this feature on or off"),
+        }
       );
       return chip;
     });
@@ -133,9 +137,11 @@ export function createPlayground(options) {
     if (systems.length) {
       menu = el(
         "select",
-        { ariaLabel: "Language of the text" },
-        el("option", { value: "" }, "Language: none"),
-        ...systems.map((tag) => el("option", { value: tag }, `Language: ${tag}`))
+        { ariaLabel: translate("Language of the text") },
+        el("option", { value: "" }, translate("Language: none")),
+        ...systems.map((tag) =>
+          el("option", { value: tag }, translate("Language: %0", tag))
+        )
       );
       if (!systems.includes(language)) language = "";
       menu.value = language;
@@ -162,7 +168,10 @@ export function createPlayground(options) {
         ? el(
             "p",
             { class: "problem warning" },
-            `Still to draw in your font: ${missing.join(", ")}. The result appears here when they exist.`
+            translate(
+              "Still to draw in your font: %0. The result appears here when they exist.",
+              missing.join(", ")
+            )
           )
         : "",
       ...others.slice(0, 4).map((message) => {
@@ -170,7 +179,7 @@ export function createPlayground(options) {
         return el(
           "p",
           { class: isError ? "problem" : "problem warning" },
-          el("b", {}, `Line ${line}: ${text}`),
+          el("b", {}, translate("Line %0: %1", line, text)),
           hint ? el("span", {}, ` ${hint}`) : null
         );
       })
@@ -204,8 +213,8 @@ export function createPlayground(options) {
       );
     const missing = after.filter((glyph) => glyph.name === ".notdef").length;
     output.replaceChildren(
-      row("Features off", before),
-      row("With your settings", after),
+      row(translate("Features off"), before),
+      row(translate("With your settings"), after),
       el(
         "div",
         { class: "glyphs" },
@@ -222,7 +231,7 @@ export function createPlayground(options) {
         ? el(
             "p",
             { class: "soft" },
-            `${usedFont.name} has no glyph for some of this text.`
+            translate("%0 has no glyph for some of this text.", usedFont.name)
           )
         : ""
     );

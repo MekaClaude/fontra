@@ -132,9 +132,11 @@ export class GlyphSetsController {
         } else {
           this.setErrorMessageForGlyphSet(
             glyphSetInfo.url,
-            `Could not fetch glyph set: ${friendlyHttpStatus[response.status]} (${
+            translate(
+              "Could not fetch glyph set: %0 (%1)",
+              friendlyHttpStatus[response.status],
               response.status
-            })`
+            )
           );
         }
       } catch (e) {
@@ -142,7 +144,7 @@ export class GlyphSetsController {
         console.error();
         this.setErrorMessageForGlyphSet(
           glyphSetInfo.url,
-          `Could not fetch glyph set: ${e.toString()}`
+          translate("Could not fetch glyph set: %0", e.toString())
         );
       }
 
@@ -158,7 +160,7 @@ export class GlyphSetsController {
         } catch (e) {
           this.setErrorMessageForGlyphSet(
             glyphSetInfo.url,
-            `Could not parse glyph set: ${e.toString()}`
+            translate("Could not parse glyph set: %0", e.toString())
           );
           console.error(e);
         }

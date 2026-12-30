@@ -122,7 +122,7 @@
   grid-column: 3;
   grid-row: 3;
   justify-self: center;
-  z-index: 110; /* the sub tools open over the panels and the canvas */
+  z-index: 110; /* over the panels and the canvas */
   display: grid;
   place-items: center;
   box-sizing: border-box;
@@ -142,17 +142,6 @@
 
 .studio-layout #studio-bottom-tools {
   align-self: end;
-}
-
-/* At the bottom, the sub tools open upwards */
-#studio-bottom-tools #edit-tools:not(.tools-item--show-all) .multi-tool {
-  display: inline-flex;
-  flex-direction: column-reverse;
-  justify-content: flex-start;
-}
-
-#studio-bottom-tools #edit-tools:not(.tools-item--show-all) {
-  overflow: visible;
 }
 
 .studio-tools-slot > .tools-overlay {
@@ -281,7 +270,7 @@
 .studio-layout #studio-tools:not([hidden], .overlay-layer-hidden) {
   grid-column: 1;
   grid-row: 3;
-  z-index: 105; /* the sub tools open over the panels */
+  z-index: 105;
   display: block;
   min-height: 0;
   padding: 0.5rem 0.3rem;
@@ -311,15 +300,6 @@
 #studio-tools .tool-button,
 #studio-tools .subtool-button {
   border-radius: var(--ui-radius-m) !important;
-}
-
-#studio-tools #edit-tools:not(.tools-item--show-all) {
-  overflow: visible;
-}
-
-#studio-tools #edit-tools:not(.tools-item--show-all) .multi-tool {
-  grid-auto-flow: column;
-  justify-content: start;
 }
 
 #studio-tools #edit-tools:not(.tools-item--show-all) .subtool-button {
@@ -1310,12 +1290,6 @@
   gap: 0.2em;
 }
 
-.studio-tool-bar-group:not([hidden]) + .studio-tool-bar-group {
-  margin-left: 0.3rem;
-  padding-left: 0.3rem;
-  border-left: 1px solid var(--studio-border-color);
-}
-
 .studio-tool-bar button {
   font: inherit;
   color: inherit;
@@ -1339,18 +1313,6 @@
 .studio-tool-bar button[aria-pressed="true"] {
   color: var(--accent-foreground-color);
   background-color: var(--editor-tool-button-selected-background-color);
-}
-
-.studio-tool-bar .studio-tool-bar-icon {
-  width: 2.1rem;
-  padding: 0.25rem;
-}
-
-.studio-tool-bar-icon > inline-svg,
-.studio-tool-bar-icon svg {
-  display: block;
-  width: 100%;
-  height: 100%;
 }
 
 .studio-tool-bar label {
@@ -1438,7 +1400,7 @@ panel-tool-hints > .studio-status > .studio-tool-bar {
   max-width: none;
 }
 
-panel-tool-hints .studio-tool-bar button:not(.studio-tool-bar-icon) {
+panel-tool-hints .studio-tool-bar button {
   background-color: var(--studio-hover-color);
 }
 

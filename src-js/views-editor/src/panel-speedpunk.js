@@ -2,6 +2,7 @@ import Panel from "./panel.js";
 import { div, span, label, input } from "@fontra/core/html-utils.js";
 import { ObservableController } from "@fontra/core/observable-object.ts";
 import { speedpunkState } from "./visualization-layer-definitions.js";
+import { translateText } from "@fontra/core/translate-text.js";
 
 const SPEEDPUNK_IDENTIFIER = "fontra.speedpunk";
 
@@ -100,7 +101,7 @@ export default class SpeedPunkPanel extends Panel {
     this._enableBtn = input({
       type: "button",
       class: `sp-btn ${this.controller.model.enabled ? "sp-btn-on" : "sp-btn-off"}`,
-      value: this.controller.model.enabled ? "ON" : "OFF",
+      value: this.controller.model.enabled ? translateText("ON") : translateText("OFF"),
     });
     this._enableBtn.addEventListener("click", () => {
       this.controller.model.enabled = !this.controller.model.enabled;
@@ -111,22 +112,38 @@ export default class SpeedPunkPanel extends Panel {
   _updateEnableBtn() {
     if (!this._enableBtn) return;
     const enabled = this.controller.model.enabled;
-    this._enableBtn.value = enabled ? "ON" : "OFF";
+    this._enableBtn.value = enabled ? translateText("ON") : translateText("OFF");
     this._enableBtn.className = `sp-btn ${enabled ? "sp-btn-on" : "sp-btn-off"}`;
   }
 
   _buildControlsSection() {
     const controls = [
-      { key: "combLengthScale", label: "Comb length", min: 0.1, max: 5.0, step: 0.1 },
-      { key: "combDensity", label: "Comb density", min: 5, max: 50, step: 1 },
+      {
+        key: "combLengthScale",
+        label: translateText("Comb length"),
+        min: 0.1,
+        max: 5.0,
+        step: 0.1,
+      },
+      {
+        key: "combDensity",
+        label: translateText("Comb density"),
+        min: 5,
+        max: 50,
+        step: 1,
+      },
     ];
 
     const rows = controls.map(({ key, label, min, max, step }) => {
-      const valueSpan = span({ class: "sp-value" }, [String(this.controller.model[key])]);
+      const valueSpan = span({ class: "sp-value" }, [
+        String(this.controller.model[key]),
+      ]);
       const slider = input({
         type: "range",
         class: "sp-slider",
-        min, max, step,
+        min,
+        max,
+        step,
         value: this.controller.model[key],
         oninput: (e) => {
           const v = parseFloat(e.target.value);
@@ -137,7 +154,8 @@ export default class SpeedPunkPanel extends Panel {
 
       this.controller.addKeyListener(key, (event) => {
         slider.value = event.newValue;
-        valueSpan.textContent = step < 1 ? String(Number(event.newValue).toFixed(1)) : String(event.newValue);
+        valueSpan.textContent =
+          step < 1 ? String(Number(event.newValue).toFixed(1)) : String(event.newValue);
       });
 
       return div({ class: "sp-row" }, [
@@ -155,13 +173,15 @@ export default class SpeedPunkPanel extends Panel {
       div({ class: "sp-legend" }, [
         div({ class: "sp-gradient" }),
         div({ class: "sp-legend-labels" }, [
-          span({}, "Low"),
-          span({}, "Curvature"),
-          span({}, "High"),
+          span({}, translateText("Low")),
+          span({}, translateText("Curvature")),
+          span({}, translateText("High")),
         ]),
         div({ class: "sp-info" }, [
-          "Purple/blue = gentle curve, red/orange = sharp turn.",
-          " Longer lines mean a stronger bend. A step in the outline shows an uneven curve.",
+          translateText("Purple/blue = gentle curve, red/orange = sharp turn."),
+          translateText(
+            " Longer lines mean a stronger bend. A step in the outline shows an uneven curve."
+          ),
         ]),
       ]),
     ]);

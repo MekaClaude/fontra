@@ -19,6 +19,7 @@ import {
   writeTutorialProgress,
 } from "./feature-tutorials.js";
 import { asList, isStepDone, snapshotForStep } from "./mini-tutorial-steps.js";
+import { translateDocument, translateText } from "@fontra/core/translate-text.js";
 
 const POLL_INTERVAL = 250; // ms, between two looks at the current step
 const ADVANCE_DELAY = 900; // ms, so that the tick is seen before the card moves on
@@ -132,15 +133,16 @@ export class MiniTutorialCard {
   }
 
   start(featureId) {
-    const tutorial = getTutorial(featureId);
+    const tutorial = translateDocument(getTutorial(featureId));
     if (!tutorial || !runsInEditor(tutorial)) {
       return;
     }
     this.close();
     this.featureId = featureId;
     this.tutorial = tutorial;
-    this.title =
-      FEATURE_GUIDE.find((entry) => entry.id === featureId)?.title || featureId;
+    this.title = translateText(
+      FEATURE_GUIDE.find((entry) => entry.id === featureId)?.title || featureId
+    );
 
     if (!document.getElementById("mini-tutorial-styles")) {
       document.head.append(
@@ -151,7 +153,7 @@ export class MiniTutorialCard {
     this.element = html.div({
       "class": "mini-tutorial-card",
       "role": "region",
-      "aria-label": `Mini tutorial: ${this.title}`,
+      "aria-label": translateText("Mini tutorial: %0", this.title),
     });
     // Keys pressed on the card's buttons are not editor shortcuts.
     this.element.addEventListener("keydown", (event) => event.stopPropagation());
@@ -220,8 +222,8 @@ export class MiniTutorialCard {
     const done = isStepDone(this.step, this._editorState(), this.snapshot);
     this.doneElement.textContent = done
       ? this.wasDone
-        ? "✓ Already done"
-        : "✓ Done"
+        ? translateText("✓ Already done")
+        : translateText("✓ Done")
       : "";
     if (done && !this.wasDone) {
       this.advanceTimer = setTimeout(() => {
@@ -273,9 +275,7 @@ export class MiniTutorialCard {
         `#edit-tools [data-tool="${CSS.escape(tool)}"]`
       );
       // A tool inside a collapsed group: point at the group.
-      return button && getComputedStyle(button).visibility === "hidden"
-        ? button.closest(".multi-tool")
-        : button;
+      return button && !button.offsetWidth ? button.closest(".multi-tool") : button;
     }
     return document.querySelector(selector);
   }
@@ -307,8 +307,8 @@ export class MiniTutorialCard {
       html.button(
         {
           "class": "close",
-          "aria-label": "Close the tutorial",
-          "title": "Close. The tutorial resumes here next time.",
+          "aria-label": translateText("Close the tutorial"),
+          "title": translateText("Close. The tutorial resumes here next time."),
           "onclick": () => {
             this.close();
             this._focusCanvas();
@@ -330,30 +330,41 @@ export class MiniTutorialCard {
     this.doneElement = html.createDomElement("p", { class: "mini-tutorial-done" });
     const isLast = this.stepIndex + 1 === steps.length;
     this._render(
-      `${this.stepIndex + 1} of ${steps.length}`,
+      translateText("%0 of %1", this.stepIndex + 1, steps.length),
       [
         paragraph("mini-tutorial-text", this.step.text),
         ...(this.step.tip
-          ? [paragraph("mini-tutorial-tip", `Tip: ${this.step.tip}`)]
+          ? [paragraph("mini-tutorial-tip", translateText("Tip: %0", this.step.tip))]
           : []),
         this.doneElement,
       ],
       [
-        ...(this.stepIndex > 0 ? [button("Back", () => this._back())] : []),
+        ...(this.stepIndex > 0
+          ? [button(translateText("Back"), () => this._back())]
+          : []),
         html.span({ class: "spacer" }),
-        button(isLast ? "Finish" : "Next", () => this._next(), true),
+        button(
+          isLast ? translateText("Finish") : translateText("Next"),
+          () => this._next(),
+          true
+        ),
       ]
     );
   }
 
   _renderFinished() {
     this._render(
-      "Finished",
-      [paragraph("mini-tutorial-text", `Well done. ${this.tutorial.goal}`)],
+      translateText("Finished"),
       [
-        button("Start again", () => this.start(this.featureId)),
+        paragraph(
+          "mini-tutorial-text",
+          translateText("Well done. %0", this.tutorial.goal)
+        ),
+      ],
+      [
+        button(translateText("Start again"), () => this.start(this.featureId)),
         html.span({ class: "spacer" }),
-        button("More tutorials", () => this._openGuide(), true),
+        button(translateText("More tutorials"), () => this._openGuide(), true),
       ]
     );
   }
@@ -364,14 +375,21 @@ export class MiniTutorialCard {
       [
         paragraph(
           "mini-tutorial-text",
-          "This feature is a plug-in, and it is switched off or not installed."
+          translateText(
+            "This feature is a plug-in, and it is switched off or not installed."
+          )
         ),
         paragraph(
           "mini-tutorial-tip",
-          "Switch it on in Fontra › Plugin Manager, reload this page, and start the tutorial again."
+          translateText(
+            "Switch it on in Fontra › Plugin Manager, reload this page, and start the tutorial again."
+          )
         ),
       ],
-      [html.span({ class: "spacer" }), button("Close", () => this.close(), true)]
+      [
+        html.span({ class: "spacer" }),
+        button(translateText("Close"), () => this.close(), true),
+      ]
     );
   }
 

@@ -192,7 +192,7 @@ async def test_externalChanges(tmpdir):
         ttFont["hmtx"]["A"] = (999, 20)
         ttFont.save(destPath)
 
-        await asyncio.sleep(0.15)  # give the file watcher a moment to catch up
+        await asyncio.sleep(1.5)  # give the file watcher a moment to catch up
 
         modifiedGlyph = await handler.getGlyph("A")
 

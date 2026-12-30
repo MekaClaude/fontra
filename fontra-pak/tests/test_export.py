@@ -1,15 +1,23 @@
 """Export through the function that the export process of the app runs."""
 
+import asyncio
 import json
 import multiprocessing
 import os
 import pathlib
 import shutil
 import time
+from contextlib import aclosing
 
 import pytest
-from fontra.backends.export import cleanUpWorkFolder
 from FontraPakMain import exportFontToPath
+from fontTools.pens.boundsPen import BoundsPen
+from fontTools.ttLib import TTFont
+
+from fontra.backends import getFileSystemBackend
+from fontra.backends.export import cleanUpWorkFolder
+from fontra.core.classes import Component
+from fontra.core.path import PackedPath
 
 fontsDir = pathlib.Path(__file__).resolve().parents[2] / "test-py" / "data"
 
@@ -20,7 +28,17 @@ def sourcePath(tmp_path):
     return tmp_path / "source" / "MutatorSans.designspace"
 
 
-def startExport(sourcePath, destPath):
+def makeCompatible(folder):
+    # The masters of the test font have different numbers of points in the O, which is
+    # fine for source formats, but not for font files
+    for name in ["LightCondensed", "LightCondensedItalic"]:
+        shutil.copy(
+            folder / "MutatorSansBoldCondensed.ufo" / "glyphs" / "O_.glif",
+            folder / f"MutatorSans{name}.ufo" / "glyphs" / "O_.glif",
+        )
+
+
+def startExport(sourcePath, destPath, usePreviousExport=False):
     folder = sourcePath.parent
     # The app holds the other end of this pipe; the export process closes its own
     _, writeEnd = multiprocessing.Pipe(duplex=False)
@@ -34,26 +52,20 @@ def startExport(sourcePath, destPath):
             writeEnd,
             destPath.parent / "work",
             folder / "result.json",
+            usePreviousExport,
         ),
     )
     process.start()
     return process
 
 
+@pytest.mark.parametrize("usePreviousExport", [False, True])
 @pytest.mark.parametrize("extension", ["ttf", "otf", "woff2"])
-def test_export_font_file(tmp_path, sourcePath, extension):
-    # The masters of the test font have different numbers of points in the O, which is
-    # fine for source formats, but not for font files
-    folder = sourcePath.parent
-    for name in ["LightCondensed", "LightCondensedItalic"]:
-        shutil.copy(
-            folder / "MutatorSansBoldCondensed.ufo" / "glyphs" / "O_.glif",
-            folder / f"MutatorSans{name}.ufo" / "glyphs" / "O_.glif",
-        )
-
+def test_export_font_file(tmp_path, sourcePath, extension, usePreviousExport):
+    makeCompatible(sourcePath.parent)
     destPath = tmp_path / "out" / f"Test.{extension}"
     destPath.parent.mkdir()
-    process = startExport(sourcePath, destPath)
+    process = startExport(sourcePath, destPath, usePreviousExport)
     process.join()
     log = (sourcePath.parent / "log.txt").read_text(encoding="utf-8")
     assert process.exitcode == 0, log
@@ -63,10 +75,54 @@ def test_export_font_file(tmp_path, sourcePath, extension):
     assert "italic" in result["notes"][0]
 
 
-def test_export_variable_ufo(tmp_path, sourcePath):
+async def addStrokes(sourcePath):
+    # Turn the I of all sources into a line with a weight. The J has an I as component.
+    async with aclosing(getFileSystemBackend(sourcePath)) as backend:
+        fontSources = await backend.getSources()
+        for glyphName in ["I", "J"]:
+            glyph = await backend.getGlyph(glyphName)
+            for source in glyph.sources:
+                location = fontSources[source.locationBase].location
+                weight = 200 if location.get("weight") == 850 else 40
+                attrs = {"fontra.stroke": {"weight": weight}}
+                line = [{"x": 150, "y": y, "attrs": attrs} for y in (0, 700)]
+                layerGlyph = glyph.layers[source.layerName].glyph
+                contours = [{"points": line, "isClosed": False}]
+                if glyphName == "J":
+                    contours = []
+                    layerGlyph.components = [Component(name="I")]
+                layerGlyph.path = PackedPath.fromUnpackedContours(contours)
+            await backend.putGlyph(glyphName, glyph, [ord(glyphName)])
+
+
+@pytest.mark.parametrize("usePreviousExport", [False, True])
+@pytest.mark.parametrize("extension", ["ttf", "otf", "woff2"])
+def test_export_strokes_as_shapes(tmp_path, sourcePath, extension, usePreviousExport):
+    makeCompatible(sourcePath.parent)
+    asyncio.run(addStrokes(sourcePath))
+    destPath = tmp_path / "out" / f"Test.{extension}"
+    destPath.parent.mkdir()
+    process = startExport(sourcePath, destPath, usePreviousExport)
+    process.join()
+    log = (sourcePath.parent / "log.txt").read_text(encoding="utf-8")
+    assert process.exitcode == 0, log
+
+    font = TTFont(destPath)
+    for weight, expectedWidth in [(100, 40), (500, 120), (900, 200)]:
+        glyphSet = font.getGlyphSet(location={"wght": weight})
+        for glyphName in ["I", "J"]:
+            pen = BoundsPen(glyphSet)
+            glyphSet[glyphName].draw(pen)
+            xMin, yMin, xMax, yMax = pen.bounds
+            assert abs(xMax - xMin - expectedWidth) <= 1
+            assert (yMin, yMax) == (0, 700)
+
+
+@pytest.mark.parametrize("usePreviousExport", [False, True])
+def test_export_variable_ufo(tmp_path, sourcePath, usePreviousExport):
     destPath = tmp_path / "out" / "Test.ufo"
     destPath.parent.mkdir()
-    process = startExport(sourcePath, destPath)
+    process = startExport(sourcePath, destPath, usePreviousExport)
     process.join()
     assert process.exitcode == 0
     assert os.listdir(destPath.parent) == ["Test UFO"]

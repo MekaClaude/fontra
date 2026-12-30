@@ -21,6 +21,8 @@ from fontra.core.classes import (
     VariableGlyph,
     unstructure,
 )
+from fontra.core.path import PackedPath
+from fontra.core.strokeexpand import STROKE_ATTR
 
 dataDir = pathlib.Path(__file__).resolve().parent / "data"
 
@@ -91,9 +93,9 @@ async def assertSameFont(pathA, pathB, withImageIdentifiers=True):
             dataB = await getattr(backendB, f"get{name}")()
             assert dataA == dataB, name
         assert await getKerningValues(backendA) == await getKerningValues(backendB)
-        assert await getGlyphData(
-            backendA, withImageIdentifiers
-        ) == await getGlyphData(backendB, withImageIdentifiers)
+        assert await getGlyphData(backendA, withImageIdentifiers) == await getGlyphData(
+            backendB, withImageIdentifiers
+        )
 
 
 async def export(sourcePath, destPath):
@@ -106,8 +108,9 @@ async def test_variable_font_as_ufo(variableFontPath, outFolder):
 
     assert result.path == outFolder / "Test UFO"
     assert os.listdir(outFolder) == ["Test UFO"]
-    assert len(result.notes) == 1
+    assert len(result.notes) == 2
     assert "5 UFO files" in result.notes[0]
+    assert "variable components" in result.notes[1]
     assert len(list(result.path.glob("*.ufo"))) == 5
     await assertSameFont(
         variableFontPath, result.path / "Test.designspace", withImageIdentifiers=False
@@ -229,8 +232,7 @@ async def test_missing_data_is_reported(variableFontPath, outFolder, monkeypatch
 
     monkeypatch.setattr(DesignspaceBackend, "putKerning", dropKerning)
     result = await export(variableFontPath, outFolder / "Test.designspace")
-    [note] = result.notes
-    assert "kerning pairs" in note
+    assert "kerning pairs" in result.notes[-1]
 
 
 def test_safeDestination_replaces(tmpdir):
@@ -287,3 +289,61 @@ async def test_copyFont_is_unchanged_without_notes(variableFontPath, outFolder):
     async with aclosing(source), aclosing(newFileSystemBackend(path)) as dest:
         await copyFont(source, dest)
     await assertSameFont(variableFontPath, path)
+
+
+async def addStrokes(path):
+    # Turn the I of all sources into a line with a weight
+    async with aclosing(getFileSystemBackend(path)) as backend:
+        glyph = await backend.getGlyph("I")
+        for i, source in enumerate(glyph.sources):
+            attrs = {STROKE_ATTR: {"weight": 50 + 20 * i}}
+            glyph.layers[source.layerName].glyph.path = PackedPath.fromUnpackedContours(
+                [
+                    {
+                        "points": [
+                            {"x": 100, "y": 0, "attrs": attrs},
+                            {"x": 100, "y": 700, "attrs": attrs},
+                        ],
+                        "isClosed": False,
+                    }
+                ]
+            )
+        await backend.putGlyph("I", glyph, [ord("I")])
+
+
+@pytest.mark.parametrize("extension", ["ufo", "designspace", "rcjk", "fontra"])
+async def test_strokes_become_shapes(variableFontPath, outFolder, extension):
+    await addStrokes(variableFontPath)
+    async with aclosing(getFileSystemBackend(variableFontPath)) as sourceBackend:
+        result = await exportFont(sourceBackend, outFolder / f"Test.{extension}")
+        # The source font still has the lines
+        sourceGlyph = await sourceBackend.getGlyph("I")
+
+    path = result.path
+    if extension == "ufo":
+        path = path / "Test.designspace"
+    async with aclosing(getFileSystemBackend(path)) as backend:
+        glyph = await backend.getGlyph("I")
+
+    def getContours(glyph):
+        return [
+            glyph.layers[source.layerName].glyph.path.unpackedContours()
+            for source in glyph.sources
+        ]
+
+    strokeNotes = [note for note in result.notes if "stroke weight" in note]
+    if extension == "fontra":
+        assert strokeNotes == []
+        assert getContours(glyph) == getContours(sourceGlyph)
+        return
+
+    assert len(strokeNotes) == 1
+    assert "1 line with a stroke weight" in strokeNotes[0]
+    widths = set()
+    for [contour] in getContours(glyph):
+        assert contour["isClosed"]
+        assert len(contour["points"]) == 4
+        assert not any("attrs" in point for point in contour["points"])
+        xs = [point["x"] for point in contour["points"]]
+        widths.add(max(xs) - min(xs))
+    assert widths == {50 + 20 * i for i in range(len(sourceGlyph.sources))}

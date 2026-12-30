@@ -24,7 +24,7 @@ const panelClasses = [
 
 export class FontInfoController extends ViewController {
   static titlePattern(displayName) {
-    return `Fontra Font Info — ${displayName}`;
+    return translate("Fontra Font Info — %0", displayName);
   }
 
   async start() {

@@ -105,10 +105,12 @@ export class DevelopmentStatusDefinitionsPanel extends BaseInfoPanel {
       (statusDef) => statusDef.value == nextStatusValue
     );
 
-    if (!statusDef) {
+    if (statusDef) {
+      statusDef = { ...statusDef, label: translate(statusDef.label) };
+    } else {
       statusDef = {
         color: [1, 0, 0, 1],
-        label: `Status definition ${nextStatusValue}`,
+        label: translate("Status definition %0", nextStatusValue),
         value: nextStatusValue,
       };
     }

@@ -498,7 +498,7 @@ export class OpenTypeFeatureCodePanel extends BaseInfoPanel {
   }
 
   async _updateFeatureCode(update) {
-    const undoLabel = "edit OpenType feature code"; // TODO: translation
+    const undoLabel = translate("edit OpenType feature code"); // TODO: translation
     const changes = await this.fontController.performEdit(
       undoLabel,
       "features",
@@ -533,7 +533,7 @@ export class OpenTypeFeatureCodePanel extends BaseInfoPanel {
       const isWarning = message.level == "warning";
       const isException = message.level == "exception";
 
-      const lineNumberString = isException ? "" : `Line ${lineInfo.number}`;
+      const lineNumberString = isException ? "" : translate("Line %0", lineInfo.number);
       const lineItems = isException
         ? [""]
         : [
@@ -575,7 +575,7 @@ export class OpenTypeFeatureCodePanel extends BaseInfoPanel {
               this.checkCompileErrors();
             },
           },
-          [this.showAllErrors ? "Show less..." : "Show more..."]
+          [this.showAllErrors ? translate("Show less...") : translate("Show more...")]
         )
       );
     }
@@ -763,7 +763,11 @@ function myCompletions(context) {
   if (!context.explicit && !before) return null;
   return {
     from: before ? before.from : context.pos,
-    options: completions,
+    options: completions.map((completion) => ({
+      ...completion,
+      info: completion.info?.replace(/^Examples?:/, (heading) => translate(heading)),
+      detail: completion.detail && translate(completion.detail),
+    })),
     validFor: /^\w*$/,
   };
 }

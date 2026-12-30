@@ -117,7 +117,7 @@ const CELL_MAGNIFICATION_MAX = 4;
 
 export class FontOverviewController extends ViewController {
   static titlePattern(displayName) {
-    return `Fontra Font Overview — ${displayName}`;
+    return translate("Fontra Font Overview — %0", displayName);
   }
 
   constructor(font, projectIdentifier) {
@@ -340,10 +340,18 @@ export class FontOverviewController extends ViewController {
     this.undoStack.clear();
   }
 
+  async reloadEverything() {
+    await super.reloadEverything();
+    this.undoStack.clear();
+  }
+
   _updateFromWindowLocation() {
     const viewInfo = readObjectFromURLFragment();
     if (!viewInfo) {
-      message("The URL is malformed", "The UI settings could not be restored."); // TODO: translation
+      message(
+        translate("The URL is malformed"),
+        translate("The UI settings could not be restored.")
+      ); // TODO: translation
       return;
     }
     const defaultSettings = getDefaultFontOverviewSettings();
@@ -563,7 +571,7 @@ export class FontOverviewController extends ViewController {
     const info = this.undoStack.getTopUndoRedoRecord(isRedo)?.info;
     return (
       (isRedo ? translate("action.redo") : translate("action.undo")) +
-      (info ? " " + info.label : "")
+      (info ? " " + translate(info.label) : "")
     );
   }
 
@@ -875,14 +883,18 @@ export class FontOverviewController extends ViewController {
       // glyphSelection closure
       const glyphSelection = this.glyphCellView.glyphSelection;
       const plural_s = numGlyphs > 1 ? "s" : "";
-      await this.postChange(changes, `paste glyph${plural_s}`, {
-        undoCallback: () => {
-          this.glyphCellView.glyphSelection = glyphSelection;
-        },
-        redoCallback: () => {
-          this.glyphCellView.glyphSelection = glyphSelection;
-        },
-      });
+      await this.postChange(
+        changes,
+        plural_s ? translate("paste glyphs") : translate("paste glyph"),
+        {
+          undoCallback: () => {
+            this.glyphCellView.glyphSelection = glyphSelection;
+          },
+          redoCallback: () => {
+            this.glyphCellView.glyphSelection = glyphSelection;
+          },
+        }
+      );
     }
 
     await Promise.all(
@@ -971,14 +983,18 @@ export class FontOverviewController extends ViewController {
       // glyphSelection closure
       const glyphSelection = this.glyphCellView.glyphSelection;
       const plural_s = glyphNamesToDelete.length > 1 ? "s" : "";
-      await this.postChange(changes, `delete glyph${plural_s}`, {
-        undoCallback: () => {
-          this.glyphCellView.glyphSelection = glyphSelection;
-        },
-        redoCallback: () => {
-          this.glyphCellView.glyphSelection = new Set();
-        },
-      });
+      await this.postChange(
+        changes,
+        plural_s ? translate("delete glyphs") : translate("delete glyph"),
+        {
+          undoCallback: () => {
+            this.glyphCellView.glyphSelection = glyphSelection;
+          },
+          redoCallback: () => {
+            this.glyphCellView.glyphSelection = new Set();
+          },
+        }
+      );
     }
   }
 
@@ -1415,22 +1431,26 @@ function makeOverwriteGlyphsWarningString(
 ) {
   glyphNames = glyphNames.filter((glyphName) => glyphMap[glyphName]);
 
-  // TODO: translate
   if (glyphNames.length <= 1) {
     return glyphNames.length
-      ? `⚠️ Glyph '${glyphNames[0]}' will be overwritten.`
-      : "No glyphs will be overwritten.";
+      ? translate("⚠️ Glyph '%0' will be overwritten.", glyphNames[0])
+      : translate("No glyphs will be overwritten.");
   }
 
-  const firstNames = glyphNames.slice(0, numMentionedGlyphs);
-  const numMore =
-    glyphNames.length > numMentionedGlyphs ? glyphNames.length - numMentionedGlyphs : 0;
-  const lastMentioned = !numMore ? firstNames.pop() : undefined;
+  const numMore = glyphNames.length - numMentionedGlyphs;
+  const mentioned = glyphNames
+    .slice(0, numMentionedGlyphs)
+    .map((glyphName) => `'${glyphName}'`);
 
-  return (
-    "⚠️ Glyphs " +
-    firstNames.map((glyphName) => `'${glyphName}'`).join(", ") +
-    (numMore ? ` and ${numMore} more` : ` and '${lastMentioned}'`) +
-    " will be overwritten."
-  );
+  return numMore > 0
+    ? translate(
+        "⚠️ Glyphs %0 and %1 more will be overwritten.",
+        mentioned.join(", "),
+        numMore
+      )
+    : translate(
+        "⚠️ Glyphs %0 and %1 will be overwritten.",
+        mentioned.slice(0, -1).join(", "),
+        mentioned.at(-1)
+      );
 }

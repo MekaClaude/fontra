@@ -20,13 +20,6 @@ import { UIList } from "@fontra/web-components/ui-list.js";
 import Panel from "./panel.js";
 import { equalGlyphSelection } from "./scene-controller.js";
 
-// Lets the width of a column depend on the width of the list, with the unit cqw
-const LIST_CONTAINER_STYLE = `
-  :host {
-    container-type: inline-size;
-  }
-`;
-
 export default class CharactersGlyphsPanel extends Panel {
   identifier = "characters-glyphs";
   iconPath = "/images/panel-characters-glyphs.svg";
@@ -85,12 +78,12 @@ export default class CharactersGlyphsPanel extends Panel {
       {
         key: "character",
         title: " ",
-        width: "1.8em",
+        width: "1.5em",
       },
       {
         key: "codePoint",
         title: translate("sidebar.selection-info.unicode"),
-        width: "4.4em",
+        width: "clamp(3.9em, 0.24 * var(--list-width), 4.4em)",
         get: (item) =>
           item.codePoint
             ? makeUPlusStringFromCodePoint(item.codePoint)
@@ -99,8 +92,8 @@ export default class CharactersGlyphsPanel extends Panel {
       {
         key: "unicodeName",
         title: translate("sidebar.characters-glyphs.unicode-name"),
-        width: "clamp(70px, 100cqw - 14.6em, 320px)", // What the other columns leave
-        minWidth: 70,
+        flexible: true,
+        minWidth: 30,
         get: (item) =>
           item.codePoint
             ? getGlyphInfoFromCodePoint(item.codePoint)?.description?.toLowerCase()
@@ -109,18 +102,17 @@ export default class CharactersGlyphsPanel extends Panel {
       {
         key: "script",
         title: translate("sidebar.text-entry.script"),
-        width: "3em",
+        width: "clamp(2.4em, 0.15 * var(--list-width), 3em)",
         get: (item) =>
           item.codePoint ? getGlyphInfoFromCodePoint(item.codePoint)?.script : "",
       },
       {
         key: "index",
         title: translate("sidebar.characters-glyphs.index"),
-        width: "2.6em",
+        width: "clamp(2em, 0.13 * var(--list-width), 2.6em)",
       },
     ];
     this.characterList = new UIList();
-    this.characterList.appendStyle(LIST_CONTAINER_STYLE);
     this.characterList.columnDescriptions = characterListColumnDescriptions;
     this.characterList.showHeader = true;
     this.characterList.minHeight = "5em";
@@ -155,30 +147,29 @@ export default class CharactersGlyphsPanel extends Panel {
 
       const menuItems = this.characterList.items.length
         ? [
-          {
-            title: "Replace this character...",
-            callback: () => this.replaceSelectedCharacter(),
-          },
-          {
-            title: "Insert character before this character...",
-            callback: () => this.insertCharacter(itemIndex),
-          },
-          {
-            title: "Insert character after this character...",
-            callback: () => this.insertCharacter(itemIndex + 1),
-          },
-        ]
+            {
+              title: translate("Replace this character..."),
+              callback: () => this.replaceSelectedCharacter(),
+            },
+            {
+              title: translate("Insert character before this character..."),
+              callback: () => this.insertCharacter(itemIndex),
+            },
+            {
+              title: translate("Insert character after this character..."),
+              callback: () => this.insertCharacter(itemIndex + 1),
+            },
+          ]
         : [
-          {
-            title: "Insert character...",
-            callback: () => this.insertCharacter(itemIndex),
-          },
-        ];
+            {
+              title: translate("Insert character..."),
+              callback: () => this.insertCharacter(itemIndex),
+            },
+          ];
       showMenu(menuItems, event);
     });
 
     this.glyphList = new UIList();
-    this.glyphList.appendStyle(LIST_CONTAINER_STYLE);
     this.glyphList.columnDescriptions = this._getGlyphListColumnDescriptions();
     this.glyphList.showHeader = true;
     this.glyphList.minHeight = "5em";
@@ -195,7 +186,6 @@ export default class CharactersGlyphsPanel extends Panel {
     );
 
     this.shapingDebuggerList = new UIList();
-    this.shapingDebuggerList.appendStyle(LIST_CONTAINER_STYLE);
     this.shapingDebuggerList.minHeight = "5em";
     this.shapingDebuggerList.settingsStorageKey = "chars-glyphs-shaping-debugger-list";
     this.shapingDebuggerList.addEventListener("listSelectionChanged", (event) =>
@@ -208,13 +198,14 @@ export default class CharactersGlyphsPanel extends Panel {
     this.shapingDebuggerList.columnDescriptions = [
       {
         key: "formattedMessage",
-        title: "Message",
-        width: "clamp(150px, 100cqw - 9em, 400px)",
-        minWidth: 100,
+        title: translate("Message"),
+        flexible: true,
+        minWidth: 60,
       },
       {
         key: "sourceLocation",
-        title: "Source location",
+        title: translate("Source location"),
+        width: "clamp(5em, 0.35 * var(--list-width), 9em)",
         get: (item) => {
           const match = item.sourceLocation?.match(
             /^<features>:(?<lineno>\d+):(?<column>\d+)/
@@ -356,13 +347,13 @@ export default class CharactersGlyphsPanel extends Panel {
       {
         key: "glyphName",
         title: translate("action-topics.menu.glyph"),
-        width: "clamp(50px, 100cqw - 17em, 200px)",
-        minWidth: 50,
+        flexible: true,
+        minWidth: 30,
       },
       {
         key: "advance",
         title: translate("sidebar.characters-glyphs.advance"),
-        width: "5em",
+        width: "clamp(3.7em, 0.22 * var(--list-width), 5em)",
         align: "right",
         get: (item) => {
           const kern = item.advance - item.originalAdvance;
@@ -375,19 +366,19 @@ export default class CharactersGlyphsPanel extends Panel {
       {
         key: "dx",
         title: "ΔX",
-        width: "3em",
+        width: "clamp(2em, 0.12 * var(--list-width), 3em)",
         align: "right",
       },
       {
         key: "dy",
         title: "ΔY",
-        width: "3em",
+        width: "clamp(2em, 0.12 * var(--list-width), 3em)",
         align: "right",
       },
       {
         key: "cluster",
         title: translate("sidebar.characters-glyphs.cluster"),
-        width: "3em",
+        width: "clamp(2.2em, 0.17 * var(--list-width), 3.2em)",
         align: "right",
       },
     ];
@@ -643,22 +634,23 @@ export default class CharactersGlyphsPanel extends Panel {
       const changedElement =
         changed || messageItem.childChanged
           ? html.createDomElement("inline-svg", {
-            class: `indent-block changed-icon ${messageItem.childChanged ? "nested" : ""
+              class: `indent-block changed-icon ${
+                messageItem.childChanged ? "nested" : ""
               }`,
-            src: "/tabler-icons/arrow-big-right.svg",
-          })
+              src: "/tabler-icons/arrow-big-right.svg",
+            })
           : html.span({ class: "indent-block changed-icon" });
 
       const foldingChevron = children?.length
         ? html.createDomElement("inline-svg", {
-          class: `indent-block folding-icon ${messageItem.open ? "" : "closed"}`,
-          src: "/tabler-icons/chevron-up.svg",
-          onclick: (event) => {
-            event.preventDefault();
-            event.stopImmediatePropagation();
-            this._toggleShaperMessageItem(messageItem, event.altKey);
-          },
-        })
+            class: `indent-block folding-icon ${messageItem.open ? "" : "closed"}`,
+            src: "/tabler-icons/chevron-up.svg",
+            onclick: (event) => {
+              event.preventDefault();
+              event.stopImmediatePropagation();
+              this._toggleShaperMessageItem(messageItem, event.altKey);
+            },
+          })
         : html.span({ class: "indent-block folding-icon" });
 
       messageItem.formattedMessage = html.span({}, [
@@ -748,7 +740,7 @@ export default class CharactersGlyphsPanel extends Panel {
     }
 
     const glyphName = await this.editorController.runGlyphSearchDialog(
-      "Replace selected character",
+      translate("Replace selected character"),
       translate("dialog.replace")
     );
     if (!glyphName) {
@@ -770,8 +762,8 @@ export default class CharactersGlyphsPanel extends Panel {
 
   async insertCharacter(charIndex) {
     const glyphName = await this.editorController.runGlyphSearchDialog(
-      "Index character",
-      "Insert"
+      translate("Index character"),
+      translate("Insert")
     );
     if (!glyphName) {
       return;

@@ -28,6 +28,7 @@ from ...core.glyphdependencies import GlyphDependencies
 from ...core.instancer import FontInstancer, GlyphInstancer
 from ...core.path import PackedPath, PackedPathPointPen, joinPaths
 from ...core.pathops import unionPath
+from ...core.strokeexpand import convertGlyphStrokesToShapes
 from ...core.varutils import locationToTuple
 from .axes import (
     AxisRange,
@@ -172,6 +173,18 @@ def scaleKerning(kernTable: Kerning, scaleFactor) -> Kerning:
             for left, rightDict in kernTable.values.items()
         },
     )
+
+
+@registerFilterAction("convert-strokes-to-shapes")
+@dataclass(kw_only=True)
+class ConvertStrokesToShapes(BaseFilter):
+    """Replace lines that have a stroke weight with their outlines. Use this before
+    filters that interpolate, as these don't interpolate the weight.
+    """
+
+    async def processGlyph(self, glyph: VariableGlyph) -> VariableGlyph:
+        glyph, _ = convertGlyphStrokesToShapes(glyph)
+        return glyph
 
 
 @registerFilterAction("decompose-composites")

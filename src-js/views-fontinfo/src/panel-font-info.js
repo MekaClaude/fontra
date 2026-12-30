@@ -58,7 +58,7 @@ export class FontInfoPanel extends BaseInfoPanel {
             root[rootKey] = value;
           }
         },
-        `change ${itemKey ? itemKey : rootKey}`
+        translate("change %0", itemKey ? itemKey : rootKey)
       ); // TODO: translation
     };
 
@@ -96,7 +96,7 @@ export class FontInfoPanel extends BaseInfoPanel {
         for (const item of event.newValue) {
           root.fontInfo.customData[item["key"]] = item["value"];
         }
-      }, `edit customData`); // TODO: translation
+      }, translate("edit customData")); // TODO: translation
     });
 
     const openTypeSettings = customDataKeys.map((customDataKey) => ({

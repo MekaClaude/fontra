@@ -4,6 +4,7 @@
 import { LAYER_IDENTIFIER, getSnapLines, registerLayer } from "./grid-layer.js";
 import ControlGridPanel from "./grid-panel.js";
 import * as store from "./grid-store.js";
+import { translate } from "./texts.js";
 
 export function registerPlugin(editor, pluginPath) {
   // Guard against double registration (e.g. a plugin listed twice).
@@ -66,7 +67,7 @@ export function registerPlugin(editor, pluginPath) {
       },
       () => plugin.toggleGlyph(),
       null,
-      () => "Control grid: show/hide on the selected glyph"
+      () => translate("Control grid: show/hide on the selected glyph")
     );
   } else {
     console.warn(

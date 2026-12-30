@@ -468,11 +468,11 @@ export class StudioBuilder {
   }
 }
 
-function getToolTitle(tool) {
+export function getToolTitle(tool) {
   return tool.name ?? translate(`editor.${tool.identifier}`);
 }
 
-function makeToolIcon(tool) {
+export function makeToolIcon(tool) {
   const icon = html.createDomElement(
     "inline-svg",
     tool.iconPath ? { src: tool.iconPath } : {}

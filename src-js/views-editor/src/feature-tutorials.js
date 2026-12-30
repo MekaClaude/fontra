@@ -155,7 +155,7 @@ export const FEATURE_TUTORIALS = {
       ),
       {
         text: "Click “Convert Stroke to Shape”, or press Enter on the canvas.",
-        tip: "Do this before you export. Ctrl+Z (Cmd+Z on a Mac) brings the line back.",
+        tip: "You only need this to edit the outline: an exported font gets shapes by itself. Ctrl+Z (Cmd+Z on a Mac) brings the line back.",
         target: { panel: "stroke-weight" },
         done: { edited: 1 },
       },
@@ -298,7 +298,7 @@ export const FEATURE_TUTORIALS = {
     steps: [
       openGlyph,
       {
-        text: "Choose the brush in the toolbar. Hold the button down to see all brushes.",
+        text: "Choose the brush in the toolbar. Point at the button to see all brushes.",
         target: { tool: "brush-tool-advanced" },
         done: {
           tool: ["brush-tool-calligraphic", "brush-tool-straight"],
@@ -358,6 +358,35 @@ export const FEATURE_TUTORIALS = {
       {
         text: "Click a command. Dimmed commands need something else to be selected.",
         tip: "Press Escape to close the menu without choosing.",
+      },
+    ],
+  },
+  "image-crop": {
+    minutes: 3,
+    goal: "Get a letter from a scan or a photo into a glyph, ready to draw over.",
+    inEditor: false,
+    steps: [
+      {
+        text: "Choose Font › Images, and click “Add image…”.",
+        tip: "PNG, JPEG and WebP work. The original is kept in the font.",
+      },
+      {
+        text: "Is the text not level? Press L and drag along the baseline, from the first letter to the last.",
+        tip: "Brightness, contrast and black and white are on the right. You can always go back.",
+      },
+      {
+        text: "Press R and drag a rectangle around one letter. Leave some space on all sides.",
+        tip: "Do neighbors get in the way? Press P and click around the letter with the pen instead.",
+      },
+      {
+        text: "Type the letter, and press Enter. It is placed in its glyph, from the baseline up to the right height.",
+        tip: "The next letters of the same image get the same scale, so they keep their proportions.",
+      },
+      {
+        text: "Click the name of the glyph under “Used in” to open it, and draw over the image.",
+      },
+      {
+        text: "Back on the Images page, drag a side of the crop, and click “Update in glyphs”. The crop changes, and the letter stays in its place.",
       },
     ],
   },
@@ -547,6 +576,30 @@ export const FEATURE_TUTORIALS = {
         text: "Move the sliders. Click “Show the example” to compare.",
         tip: "Nothing changes in your font until you click “Put this letter in my font”.",
         target: { panel: "variable-components" },
+      },
+    ],
+  },
+  "type-revival": {
+    minutes: 3,
+    goal: "Put an 18th-century letter behind your own.",
+    requires: "type-revival",
+    steps: [
+      openPanel("type-revival", "Open Type Revival."),
+      {
+        text: "Click Light table. The page with the first alphabet is ready to use.",
+        target: { panel: "type-revival" },
+      },
+      {
+        text: "Next to “Choose”, click None. Then click the n.",
+        target: { panel: "type-revival" },
+      },
+      {
+        text: "Click “Place n behind my glyph”.",
+        tip: "Your outline does not change. Undo is in the message at the top of the panel.",
+        target: { panel: "type-revival" },
+      },
+      {
+        text: "Double-click the n in the editor. The old letter is behind it, on the same baseline.",
       },
     ],
   },

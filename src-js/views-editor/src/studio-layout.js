@@ -41,6 +41,7 @@ const HOME_TABS = {
   "type-design-course": "learn",
   "sketch-to-release": "learn",
   "opentype-course": "learn",
+  "type-revival": "learn",
   "fontra-tutorials": "learn",
   "pro-advice": "learn",
   "glyph-note": "notes",
@@ -128,6 +129,7 @@ export const BUILTIN_WORKSPACES = {
         "type-design-course",
         "sketch-to-release",
         "opentype-course",
+        "type-revival",
         "fontra-tutorials",
       ],
       glyphs: ["glyph-search", "designspace-navigation", "glyph-categories"],
@@ -262,6 +264,7 @@ const COMFORTABLE_WIDTHS = {
   "sketch-to-release": 480,
   "tool-hints": 340,
   "type-design-course": 420,
+  "type-revival": 480,
   "variable-components": 480,
 };
 

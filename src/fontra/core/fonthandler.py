@@ -1,6 +1,7 @@
 import asyncio
 import base64
 import functools
+import itertools
 import logging
 import traceback
 from collections import UserDict, defaultdict
@@ -21,8 +22,8 @@ from .changes import (
     patternUnion,
 )
 from .classes import Font, FontInfo, FontSource, ImageData, ImageType, VariableGlyph
+from .fontversionhandler import FontVersionHandler
 from .lrucache import LRUCache
-from .security import validateImageIdentifier
 from .protocols import (
     ExportManager,
     MetaInfoProvider,
@@ -30,6 +31,7 @@ from .protocols import (
     WatchableFontBackend,
     WritableFontBackend,
 )
+from .security import validateImageIdentifier
 
 logger = logging.getLogger(__name__)
 
@@ -52,6 +54,7 @@ class FontHandler:
     readOnly: bool = False
     dummyEditor: bool = False  # allow editing in read-only mode, don't write to backend
     allConnectionsClosedCallback: Optional[Callable[[], Awaitable[Any]]] = None
+    versionHandler: FontVersionHandler | None = None
 
     def __post_init__(self):
         if self.writableBackend is None:
@@ -59,8 +62,14 @@ class FontHandler:
         self.connections = set()
         self.clientData = defaultdict(dict)
         self.localData = LRUCache()
+        self._localDataChangeCount = 0  # Counts when data gets dropped
         self._dataScheduledForWriting = {}
         self.glyphMap = {}
+        if self.versionHandler is not None:
+            if self.readOnly:
+                self.versionHandler = None
+            else:
+                self.versionHandler.fontHandler = self
 
     @cached_property
     def writableBackend(self) -> WritableFontBackend | None:
@@ -81,14 +90,34 @@ class FontHandler:
         self._writingInProgressEvent.set()
 
     async def aclose(self) -> None:
-        await self.backend.aclose()
-        if hasattr(self, "_watcherTask"):
-            self._watcherTask.cancel()
-        if hasattr(self, "_processWritesTask"):
-            await self.finishWriting()  # shield for cancel?
-            self._processWritesTask.cancel()
+        try:
+            if hasattr(self, "_processWritesTask"):
+                # Before closing the backend, because that writes what is left. This can
+                # take a while, if the first edit is waiting for an automatic version.
+                await self.finishWriting()  # shield for cancel?
+                self._processWritesTask.cancel()
+        finally:
+            if hasattr(self, "_watcherTask"):
+                self._watcherTask.cancel()
+            await self.backend.aclose()
+            if self.versionHandler is not None:
+                await self.versionHandler.aclose()
+
+    async def _finishWritingBeforeReload(self) -> None:
+        # Reloading reads the font from disk. If an edit isn't there yet, it would
+        # disappear from the screen, and the next edit would be based on old data.
+        if asyncio.current_task() is getattr(self, "_processWritesTask", None):
+            # A backend can report a change while it writes, such as DesignspaceBackend
+            # in putSources(). Waiting for ourselves would stop all writing.
+            return
+        if hasattr(self, "_writingInProgressEvent"):
+            try:
+                await self.finishWriting()
+            except Exception as e:
+                logger.error("can't write before reloading: %r", e)
 
     async def processExternalChanges(self, reloadPattern) -> None:
+        await self._finishWritingBeforeReload()
         if reloadPattern is not None and "glyphMap" in reloadPattern:
             del reloadPattern["glyphMap"]
             glyphMapChange = computeGlyphMapChange(
@@ -99,6 +128,7 @@ class FontHandler:
                 await self.broadcastChange(glyphMapChange, None, False, False)
 
         if reloadPattern or reloadPattern is None:
+            await self._finishWritingBeforeReload()
             await self.reloadData(reloadPattern)
 
     def _processWritesTaskDone(self, task) -> None:
@@ -125,6 +155,16 @@ class FontHandler:
                 self._writingInProgressEvent.set()
 
     async def _processWritesOneCycle(self) -> None:
+        # processWrites() clears its event when we return, so whatever was scheduled
+        # before that has to be written here. Don't await anything after the last
+        # check, or edits could stay behind.
+        while self._dataScheduledForWriting:
+            await self._writeScheduledData()
+            if self.versionHandler is not None:
+                # Edits can arrive while this saves a version
+                await self.versionHandler.afterEdits()
+
+    async def _writeScheduledData(self) -> None:
         writeFunc: Callable[
             [], Awaitable[None]
         ]  # inferencing with partial() goes wrong
@@ -133,21 +173,77 @@ class FontHandler:
                 self._dataScheduledForWriting
             )
             logger.info(f"write to backend -- {funcName(writeFunc)} {writeKey}")
+            isEdit = not isExclusiveKey(writeKey)
+            if self.versionHandler is not None and isEdit:
+                await self.versionHandler.beforeEdit()
             try:
                 await writeFunc()
             except Exception as e:
                 logger.error("exception while writing data: %r", e)
                 traceback.print_exc()
-                await self.reloadData(reloadPattern)
-                if connection is not None:
+                if connection is None:
+                    # No connection to inform, let's error
+                    await self.reloadData(reloadPattern)
+                    raise
+                try:
+                    await self.reloadData(reloadPattern)
                     await connection.proxy.messageFromServer(
                         "The data could not be saved due to an error.",
                         f"The edit has been reverted.\n\n{e!r}",
                     )
-                else:
-                    # No connection to inform, let's error
-                    raise
+                except Exception as messageError:
+                    # The connection may be closed. The other edits must be written.
+                    logger.error("can't report the error: %r", messageError)
             await asyncio.sleep(0)
+
+    async def runExclusively(self, func: Callable[[], Awaitable[Any]]) -> Any:
+        """Await `func()` in between writes, when all earlier edits are on disk."""
+        future = asyncio.get_running_loop().create_future()
+
+        async def exclusiveFunc():
+            try:
+                if hasattr(self.backend, "flush"):
+                    self.backend.flush()
+                result = await func()
+            except Exception as e:
+                if not future.done():
+                    future.set_exception(e)
+            else:
+                if not future.done():
+                    future.set_result(result)
+
+        if self._dataScheduledForWriting is None:
+            raise RuntimeError("the font can't be saved")
+        shouldSignal = not self._dataScheduledForWriting
+        key = (EXCLUSIVE_KEY, next(_exclusiveCounter))
+        self._dataScheduledForWriting[key] = (exclusiveFunc, None, {})
+        if shouldSignal:
+            self._processWritesEvent.set()
+            self._writingInProgressEvent.clear()
+        return await future
+
+    async def replaceBackend(self, backend) -> None:
+        """Continue with a new backend, because all files of the font were changed.
+
+        Only call this from a function that was passed to `runExclusively()`. After
+        that, `reloadData(None)` tells the clients about it. That waits for an answer
+        of each client, so it must not be in the way of writing.
+        """
+        # What is waiting to be written was based on data that is no longer there
+        for key in list(self._dataScheduledForWriting):
+            if not isExclusiveKey(key):
+                del self._dataScheduledForWriting[key]
+        oldBackend = self.backend
+        self.backend = backend
+        self.__dict__.pop("writableBackend", None)
+        if hasattr(backend, "startOptionalBackgroundTasks"):
+            backend.startOptionalBackgroundTasks()
+        if isinstance(backend, WatchableFontBackend):
+            await backend.watchExternalChanges(self.processExternalChanges)
+        await oldBackend.aclose()
+        self.glyphMap = await backend.getGlyphMap()
+        self._localDataChangeCount += 1
+        self.localData.clear()
 
     @asynccontextmanager
     async def useConnection(self, connection) -> AsyncGenerator[None, None]:
@@ -171,8 +267,10 @@ class FontHandler:
         for key, methodName in [
             ("find-glyphs-that-use-glyph", "findGlyphsThatUseGlyph"),
             ("background-image", "putBackgroundImage"),
+            ("source-image", "putSourceImage"),
         ]:
             features[key] = hasattr(self.backend, methodName)
+        features["versions"] = self.versionHandler is not None
         projectManagerFeatures = {}
         if self.exportManager is not None:
             projectManagerFeatures["export-as"] = (
@@ -188,11 +286,22 @@ class FontHandler:
     async def getGlyph(
         self, glyphName: str, *, connection=None
     ) -> VariableGlyph | None:
-        glyph = self.localData.get(("glyphs", glyphName))
-        if glyph is None:
-            glyph = await self._getGlyph(glyphName)
-            self.localData[("glyphs", glyphName)] = glyph
-        return glyph
+        return await self._getLocalData(
+            ("glyphs", glyphName), functools.partial(self._getGlyph, glyphName)
+        )
+
+    async def _getLocalData(self, key, readFunc: Callable[[], Awaitable[Any]]) -> Any:
+        data = self.localData.get(key)
+        while data is None:
+            changeCount = self._localDataChangeCount
+            newData = await readFunc()
+            # While we were reading, an edit may have arrived. Then what we read is
+            # old, and the next edit would be based on it.
+            data = self.localData.get(key)
+            if data is None and changeCount == self._localDataChangeCount:
+                self.localData[key] = newData
+                return newData
+        return data
 
     def _getGlyph(self, glyphName) -> Awaitable[VariableGlyph | None]:
         return asyncio.create_task(self._getGlyphFromBackend(glyphName))
@@ -201,11 +310,9 @@ class FontHandler:
         return await self.backend.getGlyph(glyphName)
 
     async def getData(self, key: str, connection=None) -> Any:
-        data = self.localData.get(key)
-        if data is None:
-            data = await self._getData(key, connection)
-            self.localData[key] = data
-        return data
+        return await self._getLocalData(
+            key, functools.partial(self._getData, key, connection)
+        )
 
     async def _getData(self, key: str, connection=None) -> Any:
         value: Any
@@ -326,6 +433,48 @@ class FontHandler:
         return dict(
             type=imageData.type, data=base64.b64encode(imageData.data).decode("ascii")
         )
+
+    @remoteMethod
+    async def getSourceImage(
+        self, imageIdentifier: str, *, connection=None
+    ) -> dict | None:
+        if not hasattr(self.backend, "getSourceImage"):
+            return None
+        validateImageIdentifier(imageIdentifier)
+        imageData = await self.backend.getSourceImage(imageIdentifier)
+        if imageData is None:
+            return None
+        return dict(
+            type=imageData.type, data=base64.b64encode(imageData.data).decode("ascii")
+        )
+
+    @remoteMethod
+    async def putSourceImage(
+        self, imageIdentifier: str, data: dict, *, connection
+    ) -> None:
+        validateImageIdentifier(imageIdentifier)
+        imageType = ImageType(data["type"])
+        if not self._canWriteSourceImages(connection):
+            return
+        await self.backend.putSourceImage(
+            imageIdentifier,
+            ImageData(type=imageType, data=base64.b64decode(data["data"])),
+        )
+
+    @remoteMethod
+    async def deleteSourceImage(self, imageIdentifier: str, *, connection) -> None:
+        validateImageIdentifier(imageIdentifier)
+        if self._canWriteSourceImages(connection):
+            await self.backend.deleteSourceImage(imageIdentifier)
+
+    def _canWriteSourceImages(self, connection) -> bool:
+        if not hasattr(self.backend, "putSourceImage"):
+            logger.warning("Backend doesn't support source images")
+            return False
+        if self.readOnly or _isReadOnlyConnection(connection):
+            logger.warning("Skip writing source image: read-only")
+            return False
+        return True
 
     @remoteMethod
     async def getShaperFontData(self, *, connection=None) -> dict | None:
@@ -518,6 +667,7 @@ class FontHandler:
                     await self.scheduleDataWrite(writeKey, writeFunc, sourceConnection)
                 for glyphName in sorted(glyphSet.deletedKeys):
                     writeKey = ("glyphs", glyphName)
+                    self._localDataChangeCount += 1
                     _ = self.localData.pop(writeKey, None)
                     if not writeToBackEnd:
                         continue
@@ -568,6 +718,7 @@ class FontHandler:
             self._writingInProgressEvent.clear()
 
     async def reloadData(self, reloadPattern):
+        self._localDataChangeCount += 1
         if reloadPattern is None:
             # A reloadPattern being None means: reload everything
             self.localData.clear()
@@ -618,7 +769,21 @@ class FontHandler:
     @remoteMethod
     async def exportAs(self, options: dict, *, connection):
         if self.exportManager is not None and hasattr(self.exportManager, "exportAs"):
+            # The export reads the font from disk
+            await self.finishWriting()
+            if hasattr(self.backend, "flush"):
+                self.backend.flush()
             return await self.exportManager.exportAs(self.projectIdentifier, options)
+
+    @remoteMethod
+    async def versionCommand(
+        self, command: str, arguments: dict | None = None, *, connection
+    ):
+        """See the methods of FontVersionHandler that start with `command_`."""
+        _ensureWritableConnection(connection)
+        if self.versionHandler is None:
+            raise PermissionError("this font can't have versions")
+        return await self.versionHandler.runCommand(command, arguments or {})
 
 
 def _isReadOnlyConnection(connection) -> bool:
@@ -630,6 +795,14 @@ def _ensureWritableConnection(connection) -> None:
     # be writable, so we must refuse them instead of merely not writing them.
     if _isReadOnlyConnection(connection):
         raise PermissionError("the font is opened in read-only mode")
+
+
+EXCLUSIVE_KEY = "exclusive"
+_exclusiveCounter = itertools.count()
+
+
+def isExclusiveKey(writeKey) -> bool:
+    return isinstance(writeKey, tuple) and writeKey[0] == EXCLUSIVE_KEY
 
 
 def popFirstItem(d):

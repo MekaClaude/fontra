@@ -18,8 +18,15 @@ import { VarPackedPath } from "@fontra/core/var-path.js";
 import { Backend } from "@fontra/core/backend-api.js";
 import { getSelectionByContour } from "@fontra/core/path-functions.js";
 import { parseSelection } from "@fontra/core/utils.js";
-import { BRUSH_SHARED_DEFAULTS, BRUSH_MODE_TO_TOOL_ID, BRUSH_MODES } from "@fontra/core/brush-settings.js";
-import { buildRoundCapsuleOutline, resamplePolyline } from "@fontra/core/brush-engine.js";
+import {
+  BRUSH_SHARED_DEFAULTS,
+  BRUSH_MODE_TO_TOOL_ID,
+  BRUSH_MODES,
+} from "@fontra/core/brush-settings.js";
+import {
+  buildRoundCapsuleOutline,
+  resamplePolyline,
+} from "@fontra/core/brush-engine.js";
 import { SpatialGrid } from "@fontra/core/brush-stroke.js";
 import {
   BrushToolBase,
@@ -108,11 +115,13 @@ export class BrushToolStraight extends BrushToolBase {
       }
       const path = new Path2D();
       path.moveTo(contour.points[0].x, contour.points[0].y);
-      for (let i = 1; i < contour.points.length; i++) path.lineTo(contour.points[i].x, contour.points[i].y);
+      for (let i = 1; i < contour.points.length; i++)
+        path.lineTo(contour.points[i].x, contour.points[i].y);
       path.closePath();
       const centerPath = new Path2D();
       centerPath.moveTo(simplified[0].x, simplified[0].y);
-      for (let i = 1; i < simplified.length; i++) centerPath.lineTo(simplified[i].x, simplified[i].y);
+      for (let i = 1; i < simplified.length; i++)
+        centerPath.lineTo(simplified[i].x, simplified[i].y);
       this.sceneModel.brushPreviewPath = path;
       this.sceneModel.brushPreviewCenterline = centerPath;
       this.sceneModel.brushAngle = this.brushEngine.brushAngle;
@@ -144,7 +153,11 @@ export class BrushToolSculpt extends BrushDrawingToolBase {
   }
 
   get settings() {
-    return { ...snapshotSettings(this), sculptRadius: this._sculptRadius, sculptStrength: this._sculptStrength };
+    return {
+      ...snapshotSettings(this),
+      sculptRadius: this._sculptRadius,
+      sculptStrength: this._sculptStrength,
+    };
   }
 
   _syncFromStore() {
@@ -159,7 +172,9 @@ export class BrushToolSculpt extends BrushDrawingToolBase {
     if (targetId && targetId !== this.identifier) this.editor.setSelectedTool(targetId);
   }
 
-  _brushAngleForHover() { return 0; }
+  _brushAngleForHover() {
+    return 0;
+  }
 
   // Sculpt draws a radius ring on hover. Sub-tool's own implementation.
   handleHover(event) {
@@ -220,14 +235,24 @@ export class BrushToolSculpt extends BrushDrawingToolBase {
       const { x, y } = point;
       const incDx = x - prevPoint.x;
       const incDy = y - prevPoint.y;
-      const radius = this._sculptRadius * (1 / (this.sceneController.magnification || 1));
-      this._accumulateDeltas(sculptIndex, { x, y }, { dx: incDx, dy: incDy }, radius, deltas);
+      const radius =
+        this._sculptRadius * (1 / (this.sceneController.magnification || 1));
+      this._accumulateDeltas(
+        sculptIndex,
+        { x, y },
+        { dx: incDx, dy: incDy },
+        radius,
+        deltas
+      );
       prevPoint = { x, y };
       this.lastPoint = { x, y };
       this._schedulePreview();
     }
 
-    if (this._strokeCancelled) { this.cancelStroke(); return; }
+    if (this._strokeCancelled) {
+      this.cancelStroke();
+      return;
+    }
     this.isDrawing = false;
     delete this.sceneModel.brushPreviewPath;
     delete this.sceneModel.brushPreviewCenterline;
@@ -240,7 +265,9 @@ export class BrushToolSculpt extends BrushDrawingToolBase {
 
     await this.sceneController.editGlyphAndRecordChanges(
       (glyph) => {
-        const layers = this.sceneController.getEditingLayerFromGlyphLayers(glyph.layers);
+        const layers = this.sceneController.getEditingLayerFromGlyphLayers(
+          glyph.layers
+        );
         for (const m of moves) {
           const layerGlyph = layers[m.layerName];
           if (!layerGlyph) continue;
@@ -260,7 +287,9 @@ export class BrushToolSculpt extends BrushDrawingToolBase {
     this.canvasController.requestUpdate();
   }
 
-  _updatePreview() { this._updateSculptPreview(); }
+  _updatePreview() {
+    this._updateSculptPreview();
+  }
 
   _updateSculptPreview() {
     const path = new Path2D();
@@ -283,10 +312,16 @@ export class BrushToolSculpt extends BrushDrawingToolBase {
 
   async _captureEditingLayers() {
     try {
-      const glyphController = await this.sceneController.sceneModel.getSelectedVariableGlyphController();
+      const glyphController =
+        await this.sceneController.sceneModel.getSelectedVariableGlyphController();
       if (!glyphController) return null;
-      const layers = this.sceneController.getEditingLayerFromGlyphLayers(glyphController.layers);
-      return Object.entries(layers).map(([name, lg]) => ({ layerName: name, path: lg.path }));
+      const layers = this.sceneController.getEditingLayerFromGlyphLayers(
+        glyphController.layers
+      );
+      return Object.entries(layers).map(([name, lg]) => ({
+        layerName: name,
+        path: lg.path,
+      }));
     } catch (e) {
       console.warn("sculpt: failed to get glyph controller", e);
       return null;
@@ -309,7 +344,13 @@ export class BrushToolSculpt extends BrushDrawingToolBase {
       for (let i = 0; i < path.numPoints; i++) {
         const pt = path.getPoint(i);
         grid.insert(entries.length, pt.x, pt.y);
-        entries.push({ key: `${layerName}:${i}`, layerName, index: i, x: pt.x, y: pt.y });
+        entries.push({
+          key: `${layerName}:${i}`,
+          layerName,
+          index: i,
+          x: pt.x,
+          y: pt.y,
+        });
       }
     }
     return { entries, grid };
@@ -320,7 +361,8 @@ export class BrushToolSculpt extends BrushDrawingToolBase {
     const strength = this._sculptStrength;
     grid.forEachInRadius(x, y, radius, (id) => {
       const e = entries[id];
-      const ox = e.x - x, oy = e.y - y;
+      const ox = e.x - x,
+        oy = e.y - y;
       // Bounding-box pre-check — saves the hypot on far points.
       if (ox > radius || ox < -radius || oy > radius || oy < -radius) return;
       const dist = Math.hypot(ox, oy);
@@ -328,7 +370,14 @@ export class BrushToolSculpt extends BrushDrawingToolBase {
       const factor = (1 - dist / radius) * strength;
       let entry = deltas.get(e.key);
       if (!entry) {
-        entry = { layerName: e.layerName, index: e.index, dx: 0, dy: 0, ox: e.x, oy: e.y };
+        entry = {
+          layerName: e.layerName,
+          index: e.index,
+          dx: 0,
+          dy: 0,
+          ox: e.x,
+          oy: e.y,
+        };
         deltas.set(e.key, entry);
       }
       entry.dx += dx * factor;
@@ -366,7 +415,9 @@ export class BrushToolEraser extends BrushStrokeToolBase {
     this._syncFromStore();
   }
 
-  get settings() { return { eraserWidth: this.eraserWidth }; }
+  get settings() {
+    return { eraserWidth: this.eraserWidth };
+  }
 
   _syncFromStore() {
     super._syncFromStore();
@@ -384,23 +435,34 @@ export class BrushToolEraser extends BrushStrokeToolBase {
     if (!Object.keys(rest).length) return;
     for (const mode of [BRUSH_MODES.CALLIGRAPHIC, BRUSH_MODES.STRAIGHT]) {
       const tool = this.editor?.tools?.[BRUSH_MODE_TO_TOOL_ID[mode]];
-      try { tool?.updateSettings?.(rest); }
-      catch (e) { console.warn("eraser forward settings failed for", mode, e); }
+      try {
+        tool?.updateSettings?.(rest);
+      } catch (e) {
+        console.warn("eraser forward settings failed for", mode, e);
+      }
     }
   }
 
-  _brushAngleForHover() { return 0; }
+  _brushAngleForHover() {
+    return 0;
+  }
 
   handleKeyDown(event) {
     if (!this.isActive || !this.sceneModel.selectedGlyph?.isEditing) return;
     const key = getToolKey(event);
     if (key === "[") {
       this.applySettings({ eraserWidth: this.eraserWidth - 8 });
-      this._showToast(`Eraser size: ${Math.round(this.eraserWidth)}`, `e${Math.round(this.eraserWidth)}`);
+      this._showToast(
+        translate("Eraser size: %0", Math.round(this.eraserWidth)),
+        `e${Math.round(this.eraserWidth)}`
+      );
       event.preventDefault();
     } else if (key === "]") {
       this.applySettings({ eraserWidth: this.eraserWidth + 8 });
-      this._showToast(`Eraser size: ${Math.round(this.eraserWidth)}`, `e${Math.round(this.eraserWidth)}`);
+      this._showToast(
+        translate("Eraser size: %0", Math.round(this.eraserWidth)),
+        `e${Math.round(this.eraserWidth)}`
+      );
       event.preventDefault();
     } else if (key === "Escape" && this.isDrawing) {
       this.cancelStroke();
@@ -416,7 +478,10 @@ export class BrushToolEraser extends BrushStrokeToolBase {
         // Single-point preview: degenerate capsule that just draws a circle.
         const p = this.rawPoints.firstPoint;
         outline = buildRoundCapsuleOutline(
-          [{ x: p.x - 0.5, y: p.y }, { x: p.x + 0.5, y: p.y }],
+          [
+            { x: p.x - 0.5, y: p.y },
+            { x: p.x + 0.5, y: p.y },
+          ],
           this.eraserWidth / 2
         );
       } else {
@@ -427,7 +492,8 @@ export class BrushToolEraser extends BrushStrokeToolBase {
       const path = new Path2D();
       if (outline?.points?.length >= 3) {
         path.moveTo(outline.points[0].x, outline.points[0].y);
-        for (let i = 1; i < outline.points.length; i++) path.lineTo(outline.points[i].x, outline.points[i].y);
+        for (let i = 1; i < outline.points.length; i++)
+          path.lineTo(outline.points[i].x, outline.points[i].y);
         path.closePath();
       }
       this.sceneModel.brushEraserPath = path;
@@ -446,18 +512,31 @@ export class BrushToolEraser extends BrushStrokeToolBase {
       return;
     }
     const eraserShape = this._buildEraserShape(rawPoints);
-    if (!eraserShape) { this._resetStrokeState(); return; }
+    if (!eraserShape) {
+      this._resetStrokeState();
+      return;
+    }
 
     const rounded = {
-      points: eraserShape.points.map((p) => ({ x: Math.round(p.x), y: Math.round(p.y) })),
+      points: eraserShape.points.map((p) => ({
+        x: Math.round(p.x),
+        y: Math.round(p.y),
+      })),
       isClosed: true,
     };
     const eraserPath = VarPackedPath.fromUnpackedContours([rounded]).roundCoordinates();
     const eraserBounds = eraserPath.getControlBounds();
-    if (!eraserBounds) { this._resetStrokeState(); return; }
+    if (!eraserBounds) {
+      this._resetStrokeState();
+      return;
+    }
 
-    const positionedGlyph = this.sceneController.sceneModel.getSelectedPositionedGlyph?.();
-    if (!positionedGlyph) { this._resetStrokeState(); return; }
+    const positionedGlyph =
+      this.sceneController.sceneModel.getSelectedPositionedGlyph?.();
+    if (!positionedGlyph) {
+      this._resetStrokeState();
+      return;
+    }
     const editLayerGlyphs = this.sceneController.getEditingLayerFromGlyphLayers(
       positionedGlyph.varGlyph.glyph.layers
     );
@@ -485,17 +564,22 @@ export class BrushToolEraser extends BrushStrokeToolBase {
           const selectedPath = new VarPackedPath();
           const unselectedPath = new VarPackedPath();
           for (let i = 0; i < path.numContours; i++) {
-            (selectedContourIndices.has(i) ? selectedPath : unselectedPath).appendContour(
-              path.getContour(i)
-            );
+            (selectedContourIndices.has(i)
+              ? selectedPath
+              : unselectedPath
+            ).appendContour(path.getContour(i));
           }
           if (!selectedPath.numContours) continue;
-          const subtracted = await Backend.subtractPath(selectedPath, eraserPath).catch(() => null);
+          const subtracted = await Backend.subtractPath(selectedPath, eraserPath).catch(
+            () => null
+          );
           if (!subtracted) continue; // backend failure: leave layer untouched
           newPath = unselectedPath;
           newPath.appendPath(subtracted);
         } else {
-          const subtracted = await Backend.subtractPath(path, eraserPath).catch(() => null);
+          const subtracted = await Backend.subtractPath(path, eraserPath).catch(
+            () => null
+          );
           if (!subtracted) continue;
           newPath = subtracted;
         }
@@ -511,13 +595,15 @@ export class BrushToolEraser extends BrushStrokeToolBase {
       this._resetStrokeState();
       this._clearPreviewModel();
       this.canvasController.requestUpdate();
-      this._showToast("Nothing erased", "nothing-erased");
+      this._showToast(translate("Nothing erased"), "nothing-erased");
       return;
     }
 
     await this.sceneController.editGlyphAndRecordChanges(
       (glyph) => {
-        const layers = this.sceneController.getEditingLayerFromGlyphLayers(glyph.layers);
+        const layers = this.sceneController.getEditingLayerFromGlyphLayers(
+          glyph.layers
+        );
         for (const [layerName, newPath] of Object.entries(layerPaths)) {
           if (layers[layerName]) layers[layerName].path = newPath;
         }
@@ -529,12 +615,15 @@ export class BrushToolEraser extends BrushStrokeToolBase {
     this._resetStrokeState();
     this._clearPreviewModel();
     this.canvasController.requestUpdate();
-    this._showToast("Eraser applied", "eraser-applied");
+    this._showToast(translate("Eraser applied"), "eraser-applied");
   }
 
   _buildEraserShape(rawPoints) {
     // Resample to bound vertex counts on long drags, then build the shared
     // round capsule. Radius is constant along the stroke (predictable carving).
-    return buildRoundCapsuleOutline(resamplePolyline(rawPoints, 2), this.eraserWidth / 2);
+    return buildRoundCapsuleOutline(
+      resamplePolyline(rawPoints, 2),
+      this.eraserWidth / 2
+    );
   }
 }

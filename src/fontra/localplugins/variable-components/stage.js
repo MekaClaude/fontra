@@ -2,6 +2,7 @@
 
 import { svgPath } from "./lab.js";
 import { AXES, LETTERS, WORD, X_HEIGHT, copyLetter, settingsOf } from "./stroke.js";
+import { translate } from "./texts.js";
 
 const SVG = "http://www.w3.org/2000/svg";
 const PAD = 30;
@@ -127,7 +128,13 @@ export function createStage(options) {
         )
       : [];
     canvas.replaceChildren(
-      picture(frame, "The letter, built from strokes", ...ghosts, ...parts, ...points)
+      picture(
+        frame,
+        translate("The letter, built from strokes"),
+        ...ghosts,
+        ...parts,
+        ...points
+      )
     );
   }
 
@@ -135,7 +142,7 @@ export function createStage(options) {
     names.replaceChildren(
       ...(canPick
         ? strokes.map((_, index) =>
-            btn(`Stroke ${index + 1}`, () => pick(index), {
+            btn(translate("Stroke %0", index + 1), () => pick(index), {
               ariaPressed: String(index === picked),
             })
           )
@@ -199,7 +206,7 @@ export function createWord({ el, core, lab, letters = {}, weight = false }) {
       return group;
     });
     canvas.replaceChildren(
-      picture([-240, -240, x + 330, 840], `The word ${WORD}`, ...groups)
+      picture([-240, -240, x + 330, 840], translate("The word %0", WORD), ...groups)
     );
   };
   draw(0);
@@ -210,7 +217,7 @@ export function createWord({ el, core, lab, letters = {}, weight = false }) {
     weight
       ? slider({
           el,
-          label: "Weight",
+          label: translate("Weight"),
           min: 100,
           max: 400,
           value: 100,

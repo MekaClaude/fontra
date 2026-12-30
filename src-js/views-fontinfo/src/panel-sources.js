@@ -312,7 +312,7 @@ export class SourcesPanel extends BaseInfoPanel {
       return;
     }
 
-    const undoLabel = `add source '${newSource.name}'`; // TODO: translation
+    const undoLabel = translate("add source '%0'", newSource.name); // TODO: translation
 
     let sourceIdentifier;
     do {
@@ -766,7 +766,7 @@ class SourceBox extends HTMLElement {
     this.controllers.guidelines.addListener((event) => {
       this.editSource((source) => {
         source.guidelines = event.newValue;
-      }, `edit guidelines`); // TODO: translation
+      }, translate("edit guidelines")); // TODO: translation
     });
 
     this.controllers.customData.addListener((event) => {
@@ -775,7 +775,7 @@ class SourceBox extends HTMLElement {
         for (const item of event.newValue) {
           source.customData[item["key"]] = item["value"];
         }
-      }, `edit customData`); // TODO: translation
+      }, translate("edit customData")); // TODO: translation
     });
 
     const accordion = new Accordion();
@@ -1057,7 +1057,7 @@ function buildFontGuidelineList(controller, readOnly) {
   const addRemoveButton = html.createDomElement("add-remove-buttons", {
     addButtonCallback: () => {
       const newItem = makeItem({
-        name: `Guideline ${labelList.items.length + 1}`,
+        name: translate("Guideline %0", labelList.items.length + 1),
         x: 0,
         y: 0,
         angle: 0,

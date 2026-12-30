@@ -590,7 +590,7 @@ export default class ReferenceFontPanel extends Panel {
 
   setSupportedLanguages(languages, currentLanguage = "") {
     this.languageCodeInput.innerHTML = "";
-    this.languageCodeInput.appendChild(option({ value: "" }, ["None"]));
+    this.languageCodeInput.appendChild(option({ value: "" }, [translate("None")]));
     for (const [name, code] of languages) {
       this.languageCodeInput.appendChild(
         option(

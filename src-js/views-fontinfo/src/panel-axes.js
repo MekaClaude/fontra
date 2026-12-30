@@ -511,7 +511,7 @@ class AxisBox extends HTMLElement {
       newAxis.maxValue = Math.max(...newAxis.values);
       delete newAxis.values;
     }
-    this.replaceAxis(newAxis, `convert to ${type}`);
+    this.replaceAxis(newAxis, translate(`convert to ${type}`));
     this._updateContents();
   }
 }
@@ -935,7 +935,7 @@ function buildValueLabelList(axisController) {
 
   const addRemoveButton = html.createDomElement("add-remove-buttons", {
     addButtonCallback: () => {
-      const newItem = makeItem({ name: "Untitled", value: 0 });
+      const newItem = makeItem({ name: translate("Untitled"), value: 0 });
       const newItems = [newItem, ...labelList.items];
       axis.valueLabels = newItems.map((label) => {
         return { ...label };

@@ -29,7 +29,7 @@ from PyInstaller.utils.hooks import collect_all, copy_metadata
 appName = "Fontra Pak Desktop"
 
 
-def buildWindowsVersionResource():
+def buildWindowsVersionResource(name):
     from PyInstaller.utils.win32.versioninfo import (
         FixedFileInfo,
         StringFileInfo,
@@ -50,11 +50,11 @@ def buildWindowsVersionResource():
                         "040904B0",
                         [
                             StringStruct("CompanyName", "Fontra.xyz"),
-                            StringStruct("FileDescription", appName),
+                            StringStruct("FileDescription", name),
                             StringStruct("FileVersion", fontraVersion),
-                            StringStruct("InternalName", appName),
+                            StringStruct("InternalName", name),
                             StringStruct("LegalCopyright", "© Google LLC, Just van Rossum"),
-                            StringStruct("OriginalFilename", f"{appName}.exe"),
+                            StringStruct("OriginalFilename", f"{name}.exe"),
                             StringStruct("ProductName", appName),
                             StringStruct("ProductVersion", fontraVersion),
                         ],
@@ -68,7 +68,23 @@ def buildWindowsVersionResource():
 
 datas = [("icon/FontraIcon.ico", "icon"), ("style/*.qss", "style"), ("LICENSE", ".")]
 binaries = [(shutil.which("sr-aef"), ".")]
-hiddenimports = ["appearance", "titlebar", "fontwindow", "FontraPakMain"]
+hiddenimports = [
+    "appearance",
+    "titlebar",
+    "translations",
+    "fontwindow",
+    "aiagents",
+    "FontraPakMain",
+]
+
+# The server for AI agents, from this repository. It's a small program of its own, that
+# shares all files with the app: an agent talks with it through its standard input and
+# output, which a program with a window doesn't have on Windows.
+serverName = "Fontra Pak MCP"
+serverSource = os.path.abspath("../fontra-mcp/src")
+sys.path.insert(0, serverSource)
+knowledge = "fontra-coach/knowledge/v1"
+datas.append((f"../{knowledge}/*.json", knowledge))
 
 for moduleName in [
     "fontra",
@@ -90,7 +106,7 @@ for moduleName in [
 
 a = Analysis(
     ["FontraPakDesktopMain.py"],
-    pathex=[],
+    pathex=[serverSource],
     binaries=binaries,
     datas=datas,
     hiddenimports=hiddenimports,
@@ -98,6 +114,30 @@ a = Analysis(
 # pip notes there in which folder the app was built
 a.datas = [entry for entry in a.datas if os.path.basename(entry[0]) != "direct_url.json"]
 pyz = PYZ(a.pure)
+
+serverAnalysis = Analysis(
+    ["FontraPakMCP.py"],
+    pathex=[serverSource],
+    binaries=binaries,
+    datas=datas,
+    hiddenimports=[
+        name
+        for name in hiddenimports
+        if name.split(".")[0] not in {"appearance", "titlebar", "translations", "fontwindow"}
+        and name not in {"aiagents", "FontraPakMain"}
+    ],
+    # Only for servers on the internet
+    excludes=["cryptography", "PyQt6"],
+)
+serverAnalysis.datas = [
+    entry
+    for entry in serverAnalysis.datas
+    if os.path.basename(entry[0]) != "direct_url.json"
+]
+serverPyz = PYZ(serverAnalysis.pure)
+targetArch = (
+    os.environ.get("FONTRA_MAC_ARCH", "universal2") if sys.platform == "darwin" else None
+)
 exe = EXE(
     pyz,
     a.scripts,
@@ -106,14 +146,33 @@ exe = EXE(
     name=appName,
     console=False,
     icon="icon/FontraIcon.ico",
-    target_arch=(
-        os.environ.get("FONTRA_MAC_ARCH", "universal2")
-        if sys.platform == "darwin"
-        else None
-    ),
-    version=buildWindowsVersionResource() if sys.platform == "win32" else None,
+    target_arch=targetArch,
+    version=buildWindowsVersionResource(appName) if sys.platform == "win32" else None,
 )
-coll = COLLECT(exe, a.binaries, a.datas, name=appName)
+serverExe = EXE(
+    serverPyz,
+    serverAnalysis.scripts,
+    [],
+    exclude_binaries=True,
+    name=serverName,
+    console=True,
+    # The AI client starts it, so nobody has to see a console
+    hide_console="hide-early" if sys.platform == "win32" else None,
+    icon="icon/FontraIcon.ico",
+    target_arch=targetArch,
+    version=(
+        buildWindowsVersionResource(serverName) if sys.platform == "win32" else None
+    ),
+)
+coll = COLLECT(
+    exe,
+    serverExe,
+    a.binaries,
+    a.datas,
+    serverAnalysis.binaries,
+    serverAnalysis.datas,
+    name=appName,
+)
 
 if sys.platform == "darwin":
 
@@ -129,6 +188,9 @@ if sys.platform == "darwin":
         bundle_identifier="xyz.fontra.fontra-pak-desktop",
         version=fontraVersion,
         info_plist={
+            # PyInstaller would take over from serverExe that this app has no window
+            "LSBackgroundOnly": False,
+            "NSHighResolutionCapable": True,
             "CFBundleDocumentTypes": [
                 documentType(
                     "ttf otf woff woff2 ttx designspace glyphs yaml".split()

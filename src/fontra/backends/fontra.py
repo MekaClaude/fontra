@@ -32,12 +32,13 @@ from ..core.workers import runInWorker
 from .base import WritableBaseBackend
 from .filenames import fileNameToString, stringToFileName
 from .filewatcher import Change
+from .sourceimages import SOURCE_IMAGES_FOLDER_NAME, SourceImagesMixin
 from .watchable import WatchableBackend
 
 logger = logging.getLogger(__name__)
 
 
-class FontraBackend(WatchableBackend, WritableBaseBackend):
+class FontraBackend(SourceImagesMixin, WatchableBackend, WritableBaseBackend):
     glyphInfoFileName = "glyph-info.csv"
     fontDataFileName = "font-data.json"
     kerningFileName = "kerning.csv"
@@ -234,7 +235,12 @@ class FontraBackend(WatchableBackend, WritableBaseBackend):
         if not path.is_relative_to(self.backgroundImagesDir):
             raise ValueError(f"invalid background image file name: {fileName!r}")
         path.write_bytes(data.data)
-        self.fileWatcherIgnoreNextChange(path)
+        # A new file also changes the folder, and a new folder changes its parent
+        for changedPath in [path, self.backgroundImagesDir, self.path]:
+            self.fileWatcherIgnoreNextChange(changedPath)
+
+    def _getSourceImageFolders(self) -> list[pathlib.Path]:
+        return [self.path / SOURCE_IMAGES_FOLDER_NAME]
 
     async def getCustomData(self) -> dict[str, Any]:
         return deepcopy(self.fontData.customData)

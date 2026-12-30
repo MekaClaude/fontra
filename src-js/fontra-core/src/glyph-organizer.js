@@ -3,6 +3,7 @@ import {
   getGlyphInfoFromGlyphName,
   getSuggestedGlyphName,
 } from "./glyph-data.js";
+import { translateText } from "./translate-text.js";
 import { block, script, scriptNames } from "./unicode-scripts-blocks.js";
 import {
   capitalizeFirstLetter,
@@ -243,7 +244,7 @@ function getGroupByKey(glyph, options) {
   const groupByKeyItems = [];
 
   if (groupByInfo.script) {
-    groupByKeyItems.push(capitalizeFirstLetter(groupByInfo.script));
+    groupByKeyItems.push(translateText(capitalizeFirstLetter(groupByInfo.script)));
   }
 
   if (groupByInfo.block) {
@@ -251,15 +252,15 @@ function getGroupByKey(glyph, options) {
   }
 
   if (groupByInfo.case) {
-    groupByKeyItems.push(capitalizeFirstLetter(groupByInfo.case));
+    groupByKeyItems.push(translateText(capitalizeFirstLetter(groupByInfo.case)));
   }
 
   if (groupByInfo.category) {
-    groupByKeyItems.push(groupByInfo.category);
+    groupByKeyItems.push(translateText(groupByInfo.category));
   }
 
   if (groupByInfo.subCategory) {
-    groupByKeyItems.push(groupByInfo.subCategory);
+    groupByKeyItems.push(translateText(groupByInfo.subCategory));
   }
 
   if (groupByInfo.glyphNameExtension) {
@@ -267,7 +268,7 @@ function getGroupByKey(glyph, options) {
   }
 
   if (!groupByKeyItems.length) {
-    groupByKeyItems.push("Other");
+    groupByKeyItems.push(translateText("Other"));
   }
 
   return { groupByKey: groupByKeyItems.join(" / "), ...groupByInfo };

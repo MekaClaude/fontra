@@ -47,3 +47,54 @@ Name: "{autodesktop}\Fontra Pak Desktop"; Filename: "{app}\Fontra Pak Desktop.ex
 
 [Run]
 Filename: "{app}\Fontra Pak Desktop.exe"; Description: "{cm:LaunchProgram,Fontra Pak Desktop}"; Flags: nowait postinstall skipifsilent
+; When the app updates itself (see updater.py)
+Filename: "{app}\Fontra Pak Desktop.exe"; Flags: nowait skipifnotsilent; Check: ShouldRelaunch
+
+[UninstallRun]
+; An AI client such as Claude keeps this program running
+Filename: "{sys}\taskkill.exe"; Parameters: "/F /IM ""Fontra Pak MCP.exe"""; Flags: runhidden; RunOnceId: "StopMCP"
+
+[Code]
+function ShouldRelaunch: Boolean;
+begin
+  Result := ExpandConstant('{param:relaunch|0}') = '1';
+end;
+
+// Windows doesn't let anyone write to a program that is running
+function IsInUse(const FileName: String): Boolean;
+var
+  Stream: TFileStream;
+begin
+  Result := False;
+  if FileExists(FileName) then
+    try
+      Stream := TFileStream.Create(FileName, fmOpenReadWrite or fmShareDenyNone);
+      Stream.Free;
+    except
+      Result := True;
+    end;
+end;
+
+// The app starts the installer just before it ends, so give it time to do so
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  I, ResultCode: Integer;
+  App: String;
+begin
+  Result := '';
+  // An AI client such as Claude keeps this program running, also when the app is closed.
+  // It starts again with the client.
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM "Fontra Pak MCP.exe"', '',
+    SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  if not ShouldRelaunch then
+    Exit;
+  App := ExpandConstant('{app}');
+  for I := 1 to 240 do
+  begin
+    if not (IsInUse(App + '\Fontra Pak Desktop.exe')
+      or IsInUse(App + '\_internal\PyQt6\Qt6\bin\QtWebEngineProcess.exe')) then
+      Exit;
+    Sleep(250);
+  end;
+  Result := 'Fontra Pak Desktop is still running. Close it, and try again.';
+end;

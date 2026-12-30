@@ -72,6 +72,7 @@ import { isLocationAtDefault } from "@fontra/core/var-model.js";
 import { VarPackedPath, packContour } from "@fontra/core/var-path.js";
 import * as vector from "@fontra/core/vector.js";
 import { dialog, message } from "@fontra/web-components/modal-dialog.js";
+import { getEditingLayerGlyphs, getEditingLayerNames } from "./editing-layers.js";
 import { EditBehaviorFactory } from "./edit-behavior.js";
 import { SceneModel } from "./scene-model.js";
 import { TextFrames } from "./text-frames.js";
@@ -1241,18 +1242,10 @@ export class SceneController {
   }
 
   get editingLayerNames() {
-    const primaryLayerName =
-      this.sceneModel.getSelectedPositionedGlyph()?.glyph?.layerName;
-    const layerNames = Object.keys(this.sceneSettings.editingLayers);
-    if (primaryLayerName) {
-      // Ensure the primary editing layer name is first in the list
-      const i = layerNames.indexOf(primaryLayerName);
-      if (i > 0) {
-        layerNames.splice(i, 1);
-        layerNames.unshift(primaryLayerName);
-      }
-    }
-    return layerNames;
+    return getEditingLayerNames(
+      this.sceneSettings.editingLayers,
+      this.sceneModel.getSelectedPositionedGlyph()?.glyph
+    );
   }
 
   getGlyphLocations(filterShownGlyphs = false) {
@@ -1321,19 +1314,11 @@ export class SceneController {
   }
 
   getEditingLayerFromGlyphLayers(layers) {
-    const layerArray = this.editingLayerNames
-      .map((layerName) => [layerName, layers[layerName]?.glyph])
-      .filter((layer) => layer[1]);
-    if (!layerArray.length) {
-      // While this shouldn't really happen, it is mostly harmless:
-      // if the layers list is empty but we are in fact at an editable position,
-      // populate the list with the editing instance.
-      const glyphController = this.sceneModel.getSelectedPositionedGlyph().glyph;
-      if (glyphController?.canEdit) {
-        layerArray.push([glyphController.layerName, glyphController.instance]);
-      }
-    }
-    return Object.fromEntries(layerArray);
+    return getEditingLayerGlyphs(
+      layers,
+      this.editingLayerNames,
+      this.sceneModel.getSelectedPositionedGlyph()?.glyph
+    );
   }
 
   async _editGlyphOrInstanceAndRecordChanges(

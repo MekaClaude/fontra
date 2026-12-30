@@ -113,10 +113,7 @@ function loadSettings(projectId) {
 
 export function persist() {
   try {
-    localStorage.setItem(
-      storageKey(state.projectId),
-      JSON.stringify(state.settings)
-    );
+    localStorage.setItem(storageKey(state.projectId), JSON.stringify(state.settings));
   } catch (e) {
     console.warn("[Control Grid] could not store settings", e);
   }
@@ -175,9 +172,7 @@ export const BUILT_IN_PRESETS = {
 export function userPresets() {
   try {
     const stored = JSON.parse(localStorage.getItem(PRESETS_KEY) || "{}");
-    return stored && typeof stored === "object" && !Array.isArray(stored)
-      ? stored
-      : {};
+    return stored && typeof stored === "object" && !Array.isArray(stored) ? stored : {};
   } catch (e) {
     return {};
   }

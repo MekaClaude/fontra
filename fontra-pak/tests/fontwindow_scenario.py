@@ -12,7 +12,8 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 def main():
     fontPath, resultPath = [pathlib.Path(arg) for arg in sys.argv[1:3]]
 
-    from PyQt6.QtCore import QEventLoop, QSettings, QStandardPaths, Qt, QTimer
+    from PyQt6.QtCore import QEventLoop, QPoint, QSettings, QStandardPaths, Qt, QTimer
+    from PyQt6.QtGui import QContextMenuEvent
     from PyQt6.QtTest import QTest
     from PyQt6.QtWidgets import QApplication
 
@@ -283,6 +284,78 @@ def main():
 
         check("shows the menus of the page in the title bar", titleBar)
 
+        def textMenus():
+            def getMenu(prepare):
+                js(
+                    editor,
+                    """document.querySelector("#test-menu")?.remove();
+                    const div = document.createElement("div");
+                    div.id = "test-menu";
+                    div.style =
+                      "position:fixed; inset:0; z-index:9999; background:white";
+                    div.innerHTML = "<input value='text'>"
+                      + "<p style='font-size:60px; margin:0'>text</p>";
+                    document.body.append(div);
+                    const [input, text] = div.children;
+                    input.style = "width:300px; height:60px";
+                    window.getSelection().removeAllRanges();
+                    """
+                    + prepare,
+                )
+                wait(300)
+                position = QPoint(20, 100 if "text;" in prepare else 20)
+                target = editor.focusProxy()
+                QTest.mouseClick(
+                    target,
+                    Qt.MouseButton.RightButton,
+                    Qt.KeyboardModifier.NoModifier,
+                    position,
+                )
+                event = QContextMenuEvent(
+                    QContextMenuEvent.Reason.Mouse,
+                    position,
+                    target.mapToGlobal(position),
+                )
+                QApplication.sendEvent(target, event)
+                menu = waitFor(QApplication.activePopupWidget, 1.5)
+                if not menu:
+                    return []
+                titles = [a.text() for a in menu.actions() if not a.isSeparator()]
+                menu.close()
+                return [title.replace("&", "") for title in titles]
+
+            inField = getMenu("input.focus();")
+            onText = getMenu("getSelection().selectAllChildren(text); text;")
+            elsewhere = getMenu("text;")
+            js(editor, "document.querySelector('#test-menu').remove()")
+            return (
+                {"Cut", "Copy", "Paste"} <= set(inField)
+                and not {"Back", "Reload"} & set(inField)
+                and onText == ["Copy"]
+                and elsewhere == []
+            ) or [inField, onText, elsewhere]
+
+        check("only shows a menu for text", textMenus)
+
+        def showsSource():
+            js(editor, "window.fontraPak.viewSource()")
+            view = waitFor(lambda: editor.sourceView, 3)
+            if not view:
+                return "no window"
+
+            def getText():
+                answer = []
+                view.page().toPlainText(answer.append)
+                waitFor(lambda: answer, 2)
+                return answer[0] if answer else ""
+
+            found = waitFor(lambda: "<!doctype html>" in getText().lower(), 5)
+            result = found or [view.url().toString(), getText()[:200]]
+            view.close()
+            return result
+
+        check("shows the source of a page", showsSource)
+
         def showsFolder():
             shown = []
             pak.showInFolder = shown.append
@@ -417,6 +490,30 @@ def main():
 
         check("remembers client settings", settingsPersist)
 
+        def followsLanguage():
+            from translations import getLanguage
+
+            key = "fontra-language-language"
+            chosen = []
+            for language in ["fr", "en"]:
+                js(editor, f"localStorage.setItem('{key}', '{language}')")
+                editor.reload()
+                waitFor(lambda: getLanguage() == language, 15)
+                chosen.append(getLanguage())
+            js(editor, f"localStorage.removeItem('{key}')")
+            # What comes next needs the editor
+            waitFor(
+                lambda: js(
+                    editor,
+                    "return !!globalThis.editorController?.fontController.canHaveVersions",
+                )
+                is True,
+                20,
+            )
+            return chosen == ["fr", "en"] or chosen
+
+        check("uses the language that was chosen in Fontra", followsLanguage)
+
         def reloadsAfterDialog():
             # With Qt 6.7, leaving a page that had opened a dialog crashed the app
             js(
@@ -431,6 +528,52 @@ def main():
             return overview in views
 
         check("reloads a page that had a dialog", reloadsAfterDialog)
+
+        def duplicates():
+            count = len(views)
+            result = js(
+                editor,
+                """const find = (root, test) => {
+                  for (const element of root.querySelectorAll("*")) {
+                    const found = test(element) ? element
+                      : element.shadowRoot && find(element.shadowRoot, test);
+                    if (found) return found;
+                  }
+                };
+                const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+                editorController.fontController.versionCommand("saveVersion", {name: "x"});
+                const bar = find(document, (e) => e.localName === "menu-bar");
+                bar.toggleMenuAt(1, {});
+                await sleep(300);
+                const item = find(document, (e) => !e.children.length
+                  && e.textContent.startsWith("Duplicate font"));
+                for (const type of ["mousedown", "mouseup"]) {
+                  item.dispatchEvent(new MouseEvent(type, {bubbles: true}));
+                }
+                await sleep(500);
+                const dialog = document.querySelector("modal-dialog");
+                dialog.defaultButton.click();""",
+            )
+            if not waitFor(lambda: len(views) == count + 1, 10):
+                return f"no new tab ({result})"
+            copyPath = fontPath.with_name("Test copy.fontra")
+            recentFiles = waitFor(
+                lambda: (
+                    paths := pak.applicationSettings.value("recentFiles", [], type=list)
+                )
+                and str(copyPath) in paths
+                and paths,
+                10,
+            )
+            if not recentFiles:
+                return "not in the recent fonts"
+            views[-1].requestClose()
+            waitFor(lambda: len(views) == count, 5)
+            return (
+                copyPath.exists() and fontPath.with_name("Versions").exists()
+            ) or "no files"
+
+        check("opens a copy of the font", duplicates)
 
         def closes():
             count = len(views)

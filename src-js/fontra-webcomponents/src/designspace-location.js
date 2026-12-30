@@ -1,4 +1,5 @@
 import * as html from "@fontra/core/html-utils.js";
+import { translateText } from "@fontra/core/translate-text.js";
 import { UnlitElement, htmlToElement } from "@fontra/core/html-utils.js";
 import { RangeSlider } from "./range-slider.js";
 import { themeColorCSS } from "./theme-support.js";
@@ -185,14 +186,14 @@ export class DesignspaceLocation extends UnlitElement {
         ${
           axis.values && axis.values.length > 0
             ? `
-        <span>Default: <strong>${axis.defaultValue}</strong></span>&nbsp; |
-        <span>Values: <strong style="white-space: break-spaces;">${axis.values.join(
+        <span>${translateText("Default: ")}<strong>${axis.defaultValue}</strong></span>&nbsp; |
+        <span>${translateText("Values: ")}<strong style="white-space: break-spaces;">${axis.values.join(
           ", "
         )}</strong></span>
         `
             : `
         <span>Min: <strong>${axis.minValue}</strong></span>&nbsp; |
-        <span>Default: <strong>${axis.defaultValue}</strong></span>&nbsp; |
+        <span>${translateText("Default: ")}<strong>${axis.defaultValue}</strong></span>&nbsp; |
         <span>Max: <strong>${axis.maxValue}</strong></span>
         `
         }

@@ -3,14 +3,14 @@
 import { installLayer } from "../_shared/layer.js";
 import { axisLines, evenlySpacedLines, snapLinesToMetrics } from "./grid-math.js";
 import { glyphEnabled, state } from "./grid-store.js";
+import { translate } from "./texts.js";
 
 export const LAYER_IDENTIFIER = "com.fontra.plugins.control-grid.overlay";
 
 export const layerDef = {
   identifier: LAYER_IDENTIFIER,
-  name: "Control grid",
-  selectionFunc: (visContext) =>
-    visContext.glyphsBySelectionMode?.editing || [],
+  name: translate("Control grid"),
+  selectionFunc: (visContext) => visContext.glyphsBySelectionMode?.editing || [],
   userSwitchable: true,
   defaultOn: true,
   zIndex: 120,
@@ -23,7 +23,7 @@ let fontController = null;
 
 export function registerLayer(editor) {
   fontController = editor.fontController || null;
-  installLayer(editor, layerDef, "Control Grid");
+  installLayer(editor, layerDef, translate("Control Grid"));
 }
 
 // One path per color: a stroke call per line is the expensive part of a

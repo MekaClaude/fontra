@@ -47,6 +47,7 @@ import {
   subVectors,
   vectorLength,
 } from "./vector.js";
+import { translateText } from "./translate-text.js";
 
 const EPSILON = 1e-9;
 const DEG = 180 / Math.PI;
@@ -480,12 +481,18 @@ export function analyzeCubicSegment(p0, p1, p2, p3, options = {}) {
         severity: severityFromRatio(trajectoryRatio),
         value: worstDelta,
         tolerance: handleTolerance,
-        message:
-          `Handles are ${relative.toFixed(0)}% off the arc distance ` +
-          `(${worstDelta.toFixed(1)} units, ideal ${idealLength.toFixed(1)}).`,
-        detail:
-          `A curve of this sweep should have its handles ${idealLength.toFixed(1)} ` +
-          `units long. This one is ${length0.toFixed(1)} and ${length1.toFixed(1)}.`,
+        message: translateText(
+          "Handles are %0% off the arc distance (%1 units, ideal %2).",
+          relative.toFixed(0),
+          worstDelta.toFixed(1),
+          idealLength.toFixed(1)
+        ),
+        detail: translateText(
+          "A curve of this sweep should have its handles %0 units long. This one is %1 and %2.",
+          idealLength.toFixed(1),
+          length0.toFixed(1),
+          length1.toFixed(1)
+        ),
       });
     }
   }
@@ -500,12 +507,13 @@ export function analyzeCubicSegment(p0, p1, p2, p3, options = {}) {
         severity: severityFromRatio(angleDeviation / angleTolerance),
         value: angleDeviation,
         tolerance: angleTolerance,
-        message:
-          `The two ends describe different arcs ` +
-          `(tangent angles differ by ${angleDeviation.toFixed(1)}°).`,
-        detail:
-          "For a true circular arc the tangent-chord angle at the start and " +
-          "at the end must be the same.",
+        message: translateText(
+          "The two ends describe different arcs (tangent angles differ by %0°).",
+          angleDeviation.toFixed(1)
+        ),
+        detail: translateText(
+          "For a true circular arc the tangent-chord angle at the start and at the end must be the same."
+        ),
       });
     }
   } else {
@@ -527,13 +535,14 @@ export function analyzeCubicSegment(p0, p1, p2, p3, options = {}) {
         severity: severityFromRatio(ratio),
         value: Math.max(angleDeviation, handleDeviation),
         tolerance: angleTolerance,
-        message:
-          `S-curve is not point symmetric ` +
-          `(ends point ${angleDeviation.toFixed(1)}° apart, ` +
-          `handles differ by ${handleDeviation.toFixed(1)}).`,
-        detail:
-          "The second half of an S-curve should be the 180° rotation of the " +
-          "first half about the midpoint of the chord.",
+        message: translateText(
+          "S-curve is not point symmetric (ends point %0° apart, handles differ by %1).",
+          angleDeviation.toFixed(1),
+          handleDeviation.toFixed(1)
+        ),
+        detail: translateText(
+          "The second half of an S-curve should be the 180° rotation of the first half about the midpoint of the chord."
+        ),
       });
     }
   }
@@ -554,9 +563,7 @@ export function analyzeCubicSegment(p0, p1, p2, p3, options = {}) {
     actualPoints: actualPoints,
     idealPoints: idealPoints,
     maxDeviation: maxDeviation,
-    maxDeviationRelative: ideal.chordLength
-      ? maxDeviation / ideal.chordLength
-      : 0,
+    maxDeviationRelative: ideal.chordLength ? maxDeviation / ideal.chordLength : 0,
     issues: issues,
     severity: worstSeverity(issues.map((issue) => issue.severity)),
     degenerate: false,
@@ -588,12 +595,13 @@ export function analyzeQuadSegment(p0, p1, p2, options = {}) {
       severity: severityFromRatio(angleDeviation / tolerances.angle),
       value: angleDeviation,
       tolerance: tolerances.angle,
-      message:
-        `Quadratic tangents differ by ${angleDeviation.toFixed(1)}° ` +
-        `— the curve is not a clean arc.`,
-      detail:
-        "The control point of a quadratic arc is the intersection of the " +
-        "two tangents.",
+      message: translateText(
+        "Quadratic tangents differ by %0° — the curve is not a clean arc.",
+        angleDeviation.toFixed(1)
+      ),
+      detail: translateText(
+        "The control point of a quadratic arc is the intersection of the two tangents."
+      ),
     });
   }
 
@@ -768,7 +776,8 @@ function analyzeNodes(path, segments, tolerances) {
 
     const incomingDirection = normalizeVector(subVectors(anchor, incomingHandle));
     const outgoingDirection = normalizeVector(subVectors(outgoingHandle, anchor));
-    const angleDeviation = angleBetweenVectors(incomingDirection, outgoingDirection) * DEG;
+    const angleDeviation =
+      angleBetweenVectors(incomingDirection, outgoingDirection) * DEG;
 
     if (angleDeviation > tolerances.angle) {
       issues.push({
@@ -779,12 +788,13 @@ function analyzeNodes(path, segments, tolerances) {
         pointIndex: endIndex,
         contourIndex: segment.contourIndex,
         segment: segment,
-        message:
-          `Smooth anchor has a ${angleDeviation.toFixed(1)}° kink ` +
-          `between its handles.`,
-        detail:
-          "The handles of a smooth anchor must be collinear. A kink here " +
-          "also distorts variable-font interpolation.",
+        message: translateText(
+          "Smooth anchor has a %0° kink between its handles.",
+          angleDeviation.toFixed(1)
+        ),
+        detail: translateText(
+          "The handles of a smooth anchor must be collinear. A kink here also distorts variable-font interpolation."
+        ),
       });
     }
 
@@ -803,10 +813,13 @@ function analyzeNodes(path, segments, tolerances) {
         pointIndex: endIndex,
         contourIndex: segment.contourIndex,
         segment: segment,
-        message: `Handles at this anchor differ by ${relative.toFixed(0)}%.`,
-        detail:
-          "Unequal handles at a smooth anchor make the curve look wobbly " +
-          "where it leaves the anchor.",
+        message: translateText(
+          "Handles at this anchor differ by %0%.",
+          relative.toFixed(0)
+        ),
+        detail: translateText(
+          "Unequal handles at a smooth anchor make the curve look wobbly where it leaves the anchor."
+        ),
       });
     }
   }

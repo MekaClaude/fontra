@@ -1,4 +1,5 @@
 import { ObservableController } from "./observable-object.ts";
+import { formatString, setTranslatedTexts, translateText } from "./translate-text.js";
 
 // Don't edit this block, see scripts/rebuild_languages.py
 export const languages = [
@@ -84,6 +85,25 @@ const englishFallbackPromise = import(
     console.log("ERROR: could not load the English language strings", e);
   });
 
+// Languages that also have translations for texts that are their own key, see
+// translate-text.js
+const textFiles = {
+  fr: ["/lang/texts-fr.js", "/lang/texts-fr-guide.js", "/lang/texts-fr-advice.js"],
+};
+
+async function loadTexts(locale) {
+  const texts = {};
+  for (const path of textFiles[locale] || []) {
+    try {
+      const mod = await import(/*webpackIgnore: true*/ path + `?t=${importTimeStamp}`);
+      Object.assign(texts, mod.texts);
+    } catch (e) {
+      console.log(`ERROR: could not load the texts in ${path}`, e);
+    }
+  }
+  setTranslatedTexts(texts);
+}
+
 function languageChanged(locale) {
   // Do explicit .replace() because our cache busting mechanism is simplistic,
   // and backtick strings don't work.
@@ -97,7 +117,7 @@ function languageChanged(locale) {
       }
       // Don't announce the language as loaded before the English fallback is
       // in place: the first render would otherwise show raw keys.
-      await englishFallbackPromise;
+      await Promise.all([englishFallbackPromise, loadTexts(locale)]);
       resolveLanguageHasLoaded();
     })
     .catch((e) => {
@@ -121,17 +141,6 @@ languageController.addKeyListener("language", (event) => {
 
 languageChanged(languageController.model.language || "en");
 
-function formatString(template, ...args) {
-  return template.replace(/%\d+/g, (match) => {
-    const index = parseInt(match.substring(1), 10);
-
-    // Validation: Check that the index is a non-negative integer, and within bounds
-    return Number.isInteger(index) && index >= 0 && index < args.length
-      ? String(args[index])
-      : match;
-  });
-}
-
 /**
  * Translate the key to the corresponding value in the localizationData
  * @param {string} key - The key to translate
@@ -141,8 +150,13 @@ function formatString(template, ...args) {
 export function translate(key, ...args) {
   const translation = getTranslation(key);
 
-  if (typeof key !== "string" || translation === undefined || debugTranslation) {
+  if (typeof key !== "string" || debugTranslation) {
     return key;
+  }
+
+  if (translation === undefined) {
+    // Not a key: a text
+    return translateText(key, ...args);
   }
 
   return args.length > 0 ? formatString(translation, ...args) : translation;

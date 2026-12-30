@@ -16,20 +16,16 @@ import {
   summarizeMatches,
   toleranceFor,
 } from "./commonform-engine.js";
-import {
-  buildQuery,
-  collectCandidates,
-  selectContour,
-} from "./commonform-font.js";
+import { buildQuery, collectCandidates, selectContour } from "./commonform-font.js";
 import { state, clearSearch, tierEnabled } from "./commonform-state.js";
 import { el } from "../_shared/dom.js";
 import { Panel } from "../_shared/panel.js";
 import { addGlyphsToText } from "../_shared/scene.js";
+import { translate } from "./texts.js";
 
 // More rows than this are not read by anyone, and make the panel slow.
 const MAX_ROWS = 300;
 const MAX_GLYPHS_ON_CANVAS = 100;
-
 
 const div = (attrs, ...children) => el("div", attrs, children);
 const span = (attrs, ...children) => el("span", attrs, children);
@@ -99,9 +95,8 @@ export default class CommonformPanel extends Panel {
       this._noteEdit();
       this._scheduleQueryRefresh();
     });
-    sceneController?.sceneSettingsController?.addKeyListener?.(
-      "selection",
-      () => this._scheduleQueryRefresh()
+    sceneController?.sceneSettingsController?.addKeyListener?.("selection", () =>
+      this._scheduleQueryRefresh()
     );
   }
 
@@ -134,7 +129,7 @@ export default class CommonformPanel extends Panel {
     // contour -> { key, prepared }
     this._prepared = new WeakMap();
 
-    this._queryLabel = div({ class: "cf-hint" }, "No shape selected yet.");
+    this._queryLabel = div({ class: "cf-hint" }, translate("No shape selected yet."));
     // "cf-status" is a stable hook: the colour class is swapped on every
     // update, so the status line cannot be addressed by class alone.
     this._status = div({ class: "cf-status cf-hint" }, "");
@@ -157,17 +152,17 @@ export default class CommonformPanel extends Panel {
   // -------------------------------------------------------------------
 
   _buildQuerySection() {
-    const useButton = button({ type: "button" }, "Use the selection");
+    const useButton = button({ type: "button" }, translate("Use the selection"));
     useButton.addEventListener("click", () => this._refreshQuery());
 
     this._queryGlyphLabel = span({ class: "cf-tier" }, "");
     const queryRow = div({ class: "cf-row" }, [
-      label({ class: "cf-label" }, "Query"),
+      label({ class: "cf-label" }, translate("Query")),
       this._queryGlyphLabel,
     ]);
 
     return div({ class: "cf-section" }, [
-      div({ class: "cf-section-title" }, "Common form"),
+      div({ class: "cf-section-title" }, translate("Common form")),
       queryRow,
       this._queryLabel,
       div({ class: "cf-actions" }, [useButton]),
@@ -207,7 +202,10 @@ export default class CommonformPanel extends Panel {
       this._updateToleranceHint();
     });
 
-    this._scaleInvariantInput = input({ type: "checkbox", checked: state.scaleInvariant });
+    this._scaleInvariantInput = input({
+      type: "checkbox",
+      checked: state.scaleInvariant,
+    });
     this._scaleInvariantInput.addEventListener("change", () => {
       state.scaleInvariant = this._scaleInvariantInput.checked;
     });
@@ -219,34 +217,34 @@ export default class CommonformPanel extends Panel {
 
     this._toleranceHint = div({ class: "cf-hint" }, "");
 
-    const title = div({ class: "cf-section-title" }, "Settings");
+    const title = div({ class: "cf-section-title" }, translate("Settings"));
 
     return div({ class: "cf-section" }, [
       title,
       div({ class: "cf-row" }, [
-        label({ class: "cf-label" }, "Tolerance floor (units)"),
+        label({ class: "cf-label" }, translate("Tolerance floor (units)")),
         this._floorInput,
       ]),
       div({ class: "cf-row" }, [
-        label({ class: "cf-label" }, "Tolerance (% of size)"),
+        label({ class: "cf-label" }, translate("Tolerance (% of size)")),
         this._factorInput,
       ]),
       this._toleranceHint,
       div({ class: "cf-row" }, [
-        label({ class: "cf-label" }, "Ignore size"),
+        label({ class: "cf-label" }, translate("Ignore size")),
         this._scaleInvariantInput,
       ]),
       div({ class: "cf-row" }, [
-        label({ class: "cf-label" }, "Allow mirrored"),
+        label({ class: "cf-label" }, translate("Allow mirrored")),
         this._mirroredInput,
       ]),
     ]);
   }
 
   _buildSearchSection() {
-    const title = div({ class: "cf-section-title" }, "Search");
+    const title = div({ class: "cf-section-title" }, translate("Search"));
 
-    this._searchButton = button({ type: "button" }, "Find in font");
+    this._searchButton = button({ type: "button" }, translate("Find in font"));
     this._searchButton.addEventListener("click", () => {
       if (this._busy) {
         this._cancelled = true;
@@ -273,7 +271,7 @@ export default class CommonformPanel extends Panel {
     return div({ class: "cf-section" }, [
       title,
       div({ class: "cf-row" }, [
-        label({ class: "cf-label" }, "Compare directions"),
+        label({ class: "cf-label" }, translate("Compare directions")),
         this._signatureInput,
       ]),
       div({ class: "cf-actions" }, [this._searchButton]),
@@ -283,12 +281,12 @@ export default class CommonformPanel extends Panel {
   }
 
   _buildResultsSection() {
-    const title = div({ class: "cf-section-title" }, "Results");
+    const title = div({ class: "cf-section-title" }, translate("Results"));
 
     const tierToggles = [
-      { key: "showIdentical", label: "Show identical" },
-      { key: "showSame", label: "Show same" },
-      { key: "showNear", label: "Show near" },
+      { key: "showIdentical", label: translate("Show identical") },
+      { key: "showSame", label: translate("Show same") },
+      { key: "showNear", label: translate("Show near") },
     ].map(({ key, label: text }) => {
       const chk = input({ type: "checkbox", checked: state[key] });
       chk.addEventListener("change", () => {
@@ -299,10 +297,10 @@ export default class CommonformPanel extends Panel {
       return div({ class: "cf-row" }, [label({ class: "cf-label" }, text), chk]);
     });
 
-    this._showButton = button({ type: "button" }, "Show on canvas");
-    this._showButton.title = "Add the glyphs of these results to the text";
+    this._showButton = button({ type: "button" }, translate("Show on canvas"));
+    this._showButton.title = translate("Add the glyphs of these results to the text");
     this._showButton.addEventListener("click", () => this._showOnCanvas());
-    this._clearButton = button({ type: "button" }, "Clear results");
+    this._clearButton = button({ type: "button" }, translate("Clear results"));
     this._clearButton.addEventListener("click", () => {
       clearSearch();
       this._resultsFor = null;
@@ -383,10 +381,14 @@ export default class CommonformPanel extends Panel {
       : 0;
 
     this._queryGlyphLabel.textContent = query.glyphName || "";
-    this._queryLabel.textContent =
-      `${query.contours.length} contour(s) from "${query.glyphName}"` +
-      (query.source === "component" ? " (component)" : "") +
-      `, ${total} point(s), size ${formatNumber(size)} units.`;
+    this._queryLabel.textContent = translate(
+      '%0 contour(s) from "%1"%2, %3 point(s), size %4 units.',
+      query.contours.length,
+      query.glyphName,
+      query.source === "component" ? " (component)" : "",
+      total,
+      formatNumber(size)
+    );
     this._updateToleranceHint();
   }
 
@@ -394,11 +396,13 @@ export default class CommonformPanel extends Panel {
     const size = this._querySize();
     const options = this._searchOptions();
     const tolerance = toleranceFor(size, options);
-    this._toleranceHint.textContent = `Same-shape threshold: ${formatNumber(
-      tolerance
-    )} units (max(${options.toleranceFloor}, ${formatNumber(
-      size
-    )} × ${(options.toleranceFactor * 100).toFixed(1)}%)).`;
+    this._toleranceHint.textContent = translate(
+      "Same-shape threshold: %0 units (max(%1, %2 × %3%)).",
+      formatNumber(tolerance),
+      options.toleranceFloor,
+      formatNumber(size),
+      (options.toleranceFactor * 100).toFixed(1)
+    );
   }
 
   _querySize() {
@@ -427,7 +431,7 @@ export default class CommonformPanel extends Panel {
     }
     await this._refreshQuery();
     if (!state.query) {
-      this._setStatus(state.queryError || "Select a shape first.", "error");
+      this._setStatus(state.queryError || translate("Select a shape first."), "error");
       return;
     }
     // The selection can change while the search runs.
@@ -435,9 +439,9 @@ export default class CommonformPanel extends Panel {
     const options = this._searchOptions();
     this._busy = true;
     this._cancelled = false;
-    this._searchButton.textContent = "Cancel";
+    this._searchButton.textContent = translate("Cancel");
     this._progressFill.style.width = "0%";
-    this._setStatus("Searching…", "hint");
+    this._setStatus(translate("Searching…"), "hint");
 
     try {
       // --- the query ---------------------------------------------------
@@ -461,7 +465,7 @@ export default class CommonformPanel extends Panel {
 
       if (this._cancelled) {
         this._progressFill.style.width = "0%";
-        this._setStatus("Search cancelled.", "hint");
+        this._setStatus(translate("Search cancelled."), "hint");
         return;
       }
 
@@ -478,7 +482,11 @@ export default class CommonformPanel extends Panel {
       state.summary = summarizeMatches(matches, options);
       this._updateResults();
       this._setStatus(
-        `Found ${matches.length} common form(s) in ${candidates.length} contour(s).`,
+        translate(
+          "Found %0 common form(s) in %1 contour(s).",
+          matches.length,
+          candidates.length
+        ),
         matches.length ? "ok" : "hint"
       );
     } catch (e) {
@@ -486,7 +494,7 @@ export default class CommonformPanel extends Panel {
     } finally {
       this._busy = false;
       state.isSearching = false;
-      this._searchButton.textContent = "Find in font";
+      this._searchButton.textContent = translate("Find in font");
       this.editorController.canvasController?.requestUpdate();
     }
   }
@@ -503,11 +511,11 @@ export default class CommonformPanel extends Panel {
     this._showButton.disabled = this._clearButton.disabled = !matches.length;
     if (!matches.length) {
       this._summary.textContent = this._resultsFor
-        ? `No common forms found for the shape in "${this._resultsFor}".`
+        ? translate('No common forms found for the shape in "%0".', this._resultsFor)
         : "";
       this._resultsTable.replaceChildren(
         thead({}),
-        tbody({}, [tr({}, [td({ colspan: "4" }, "No results yet.")])])
+        tbody({}, [tr({}, [td({ colspan: "4" }, translate("No results yet."))])])
       );
       return;
     }
@@ -515,38 +523,41 @@ export default class CommonformPanel extends Panel {
     const worst = summary.worst;
     const recurrences = summary.identical + summary.same;
     const parts = [
-      `The shape in "${this._resultsFor}": `,
-      `${summary.count} other shape(s) in the font: `,
-      `${summary.identical} identical, ${summary.same} the same, `,
-      `${summary.near} near.`,
+      translate('The shape in "%0": ', this._resultsFor),
+      translate("%0 other shape(s) in the font: ", summary.count),
+      translate("%0 identical, %1 the same, ", summary.identical, summary.same),
+      translate("%0 near.", summary.near),
     ];
     if (summary.turned) {
-      parts.push(` ${summary.turned} of them are turned or mirrored.`);
+      parts.push(translate(" %0 of them are turned or mirrored.", summary.turned));
     }
     let text = parts.join("");
     if (recurrences) {
-      text +=
-        `\nThe copies of this shape differ by up to ` +
-        `${formatNumber(worst.distance)} units (worst: "${worst.glyphName}").`;
+      text += translate(
+        '\nThe copies of this shape differ by up to %0 units (worst: "%1").',
+        formatNumber(worst.distance),
+        worst.glyphName
+      );
     } else {
-      text +=
-        `\nNone of them is within the tolerance, so at this tolerance the ` +
-        `shape does not recur; the closest is ` +
-        `${formatNumber(summary.closest?.distance ?? worst.distance)} units ` +
-        `away ("${summary.closest?.glyphName ?? worst.glyphName}").`;
+      text += translate(
+        '\nNone of them is within the tolerance, so at this tolerance the shape does not recur; the closest is %0 units away ("%1").',
+        formatNumber(summary.closest?.distance ?? worst.distance),
+        summary.closest?.glyphName ?? worst.glyphName
+      );
     }
     if (this._editedGlyphs.size) {
-      text +=
-        `\nEdited since this search: ${[...this._editedGlyphs].join(", ")}. ` +
-        `Search again to measure them.`;
+      text += translate(
+        "\nEdited since this search: %0. Search again to measure them.",
+        [...this._editedGlyphs].join(", ")
+      );
     }
     this._summary.textContent = text;
 
     const head = tr({}, [
-      th({}, "Glyph"),
+      th({}, translate("Glyph")),
       th({}, "Δ"),
       th({}, ""),
-      th({}, "Nodes"),
+      th({}, translate("Nodes")),
     ]);
     const visible = matches.filter(tierEnabled);
     const rows = visible.slice(0, MAX_ROWS).map((match) => {
@@ -562,19 +573,18 @@ export default class CommonformPanel extends Panel {
         match.orientation && match.orientation !== "as-drawn"
           ? ` · ${match.orientation}`
           : "";
-      return tr(
-        { class: match.tier.startsWith("near") ? "cf-near" : "" },
-        [
-          td({}, [glyphButton]),
-          td({}, formatNumber(match.distance)),
-          td({}, [span({ class: "cf-tier" }, tier + orientation)]),
-          td({}, match.sameNodes ? "same" : "—"),
-        ]
-      );
+      return tr({ class: match.tier.startsWith("near") ? "cf-near" : "" }, [
+        td({}, [glyphButton]),
+        td({}, formatNumber(match.distance)),
+        td({}, [span({ class: "cf-tier" }, tier + orientation)]),
+        td({}, match.sameNodes ? translate("same") : "—"),
+      ]);
     });
     if (visible.length > MAX_ROWS) {
       rows.push(
-        tr({}, [td({ colspan: "4" }, `… and ${visible.length - MAX_ROWS} more`)])
+        tr({}, [
+          td({ colspan: "4" }, translate("… and %0 more", visible.length - MAX_ROWS)),
+        ])
       );
     }
     this._resultsTable.replaceChildren(thead({}, [head]), tbody({}, rows));
@@ -590,7 +600,7 @@ export default class CommonformPanel extends Panel {
       await addGlyphsToText(this.editorController, shown);
       if (shown.length < names.size) {
         this._setStatus(
-          `Showing the best ${shown.length} of ${names.size} glyphs.`,
+          translate("Showing the best %0 of %1 glyphs.", shown.length, names.size),
           "hint"
         );
       }
@@ -607,7 +617,7 @@ export default class CommonformPanel extends Panel {
         match.contourIndex
       );
       if (!ok) {
-        this._setStatus(`Could not open "${match.glyphName}".`, "error");
+        this._setStatus(translate('Could not open "%0".', match.glyphName), "error");
       }
     } catch (e) {
       this._setStatus(e.message, "error");
@@ -623,10 +633,10 @@ export default class CommonformPanel extends Panel {
       kind === "error"
         ? "cf-error"
         : kind === "warning"
-        ? "cf-warning"
-        : kind === "ok"
-        ? "cf-ok"
-        : "cf-hint";
+          ? "cf-warning"
+          : kind === "ok"
+            ? "cf-ok"
+            : "cf-hint";
     this._status.className = `cf-status ${colourClass}`;
   }
 }

@@ -154,6 +154,12 @@ QPushButton#primaryButton, QPushButton:default {
     font-weight: 600;
 }
 
+QPushButton#primaryButton:disabled {
+    color: @muted;
+    background-color: @field;
+    border-color: @border;
+}
+
 QLineEdit, QPlainTextEdit {
     color: @foreground;
     background-color: @field;
@@ -196,6 +202,25 @@ QScrollBar::add-line, QScrollBar::sub-line {
 
 QScrollBar::add-page, QScrollBar::sub-page {
     background: transparent;
+}
+
+#folderList {
+    color: @foreground;
+    background-color: @field;
+    border: 1px solid @border;
+    border-radius: @radius;
+    padding: @4px;
+    outline: none;
+}
+
+#folderList::item {
+    padding: @3px;
+    border-radius: @radius;
+}
+
+#folderList::item:selected {
+    color: @accentForeground;
+    background-color: @accent;
 }
 
 /* === Home === */

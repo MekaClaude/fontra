@@ -44,6 +44,8 @@ import {
   withCheck,
   withLessonDone,
 } from "./course.js";
+import { getLanguage, makeTranslator } from "../_shared/translate.js";
+import { translate, translateDocument } from "./texts.js";
 
 const STYLE = `
 :host {
@@ -113,6 +115,21 @@ li { margin: .15em 0; line-height: 1.35; }
 
 // The knowledge base that already ships with Fontra. It is fetched lazily:
 // the course must work even if it is not there.
+// The app itself has the translations of the knowledge base
+async function translateKnowledgeBase(document) {
+  const language = getLanguage();
+  if (language === "en") {
+    return document;
+  }
+  try {
+    const { texts } = await import(`/lang/texts-${language}-advice.js`);
+    return makeTranslator(texts).translateDocument(document);
+  } catch {
+    // No translation in this language
+    return document;
+  }
+}
+
 let knowledgeBase = null;
 let knowledgeBasePromise = null;
 
@@ -126,7 +143,7 @@ async function loadKnowledgeBase() {
       if (!response.ok) {
         throw new Error(`HTTP ${response.status}`);
       }
-      knowledgeBase = await response.json();
+      knowledgeBase = await translateKnowledgeBase(await response.json());
     } catch (e) {
       console.warn(
         "Type Design School: could not load the type design knowledge base.",
@@ -226,7 +243,7 @@ export class TypeDesignCoursePanel extends HTMLElement {
       if (!response.ok) {
         throw new Error(`HTTP ${response.status}`);
       }
-      this.course = await response.json();
+      this.course = translateDocument(await response.json());
       const { ok, errors } = validateCourse(this.course);
       if (!ok) {
         this.courseError = errors.join(" ");
@@ -266,16 +283,16 @@ export class TypeDesignCoursePanel extends HTMLElement {
   render() {
     if (this.courseError) {
       this.wrap.replaceChildren(
-        el("h2", {}, "Type Design School"),
-        el("p", { class: "intro" }, "The course could not be loaded."),
+        el("h2", {}, translate("Type Design School")),
+        el("p", { class: "intro" }, translate("The course could not be loaded.")),
         el("p", { class: "empty" }, this.courseError)
       );
       return;
     }
     if (!this.course) {
       this.wrap.replaceChildren(
-        el("h2", {}, "Type Design School"),
-        el("p", { class: "intro" }, "Loading the course…")
+        el("h2", {}, translate("Type Design School")),
+        el("p", { class: "intro" }, translate("Loading the course…"))
       );
       return;
     }
@@ -330,7 +347,7 @@ export class TypeDesignCoursePanel extends HTMLElement {
     const search = el("input", {
       class: "search",
       type: "search",
-      placeholder: "search the lessons",
+      placeholder: translate("search the lessons"),
     });
     const list = el("div", {}, ...phaseRows);
     search.addEventListener("input", () => {
@@ -342,19 +359,19 @@ export class TypeDesignCoursePanel extends HTMLElement {
       list.replaceChildren(
         ...(found.length
           ? found.map(({ phase, lesson }) => this._lessonRow(phase, lesson))
-          : [el("p", { class: "empty" }, "No lesson mentions that.")])
+          : [el("p", { class: "empty" }, translate("No lesson mentions that."))])
       );
     });
 
     return [
-      el("p", { class: "eyebrow" }, "A course in type design"),
-      el("h2", {}, meta.title || "Type Design School"),
+      el("p", { class: "eyebrow" }, translate("A course in type design")),
+      el("h2", {}, meta.title || translate("Type Design School")),
       el("p", { class: "intro" }, meta.tagline || ""),
       el("div", { class: "bar" }, el("i", { style: `width:${progress.percent}%` })),
       el(
         "p",
         { class: "progress-line" },
-        `${progress.done} of ${progress.total} lessons done`
+        translate("%0 of %1 lessons done", progress.done, progress.total)
       ),
       resume
         ? el(
@@ -371,7 +388,7 @@ export class TypeDesignCoursePanel extends HTMLElement {
                     lessonId: resume.lesson.id,
                   }),
               },
-              progress.done ? "Continue →" : "Start the course →"
+              progress.done ? translate("Continue →") : translate("Start the course →")
             )
           )
         : null,
@@ -388,7 +405,7 @@ export class TypeDesignCoursePanel extends HTMLElement {
             type: "button",
             onclick: () => this._setView({ kind: "glossary" }),
           },
-          "Glossary"
+          translate("Glossary")
         ),
         el(
           "button",
@@ -396,28 +413,36 @@ export class TypeDesignCoursePanel extends HTMLElement {
             type: "button",
             onclick: () => this._setView({ kind: "letters" }),
           },
-          "Letter audit"
+          translate("Letter audit")
         ),
         el(
           "button",
           {
             type: "button",
-            title: "From the preset to a QA-checked export, one step at a time",
+            title: translate(
+              "From the preset to a QA-checked export, one step at a time"
+            ),
             onclick: () => this._setView({ kind: "studio" }),
           },
-          `Guided studio (${studioProgress(this._sharedProgress()).done}/${
+          translate(
+            "Guided studio (%0/%1)",
+            studioProgress(this._sharedProgress()).done,
             LATIN_TEXT_PRESET.steps.length
-          })`
+          )
         ),
         el(
           "button",
           {
             type: "button",
-            title: "Forget every tick: the course starts from the beginning again",
+            title: translate(
+              "Forget every tick: the course starts from the beginning again"
+            ),
             onclick: () => {
               if (
                 !window.confirm(
-                  "Forget every lesson and check you ticked?\n\nThis cannot be undone."
+                  translate(
+                    "Forget every lesson and check you ticked?\n\nThis cannot be undone."
+                  )
                 )
               ) {
                 return;
@@ -427,7 +452,7 @@ export class TypeDesignCoursePanel extends HTMLElement {
               this.render();
             },
           },
-          "Start over"
+          translate("Start over")
         )
       ),
     ];
@@ -446,7 +471,7 @@ export class TypeDesignCoursePanel extends HTMLElement {
   async _copyText(text, label) {
     try {
       await navigator.clipboard.writeText(text);
-      this.notice = `${label} copied to the clipboard.`;
+      this.notice = translate("%0 copied to the clipboard.", label);
     } catch (e) {
       // The clipboard can be refused (no focus, no permission): show the
       // text so it can still be copied by hand.
@@ -462,10 +487,10 @@ export class TypeDesignCoursePanel extends HTMLElement {
     const source = this.studioSource.trim() || "MyFont.fontra";
 
     const sourceInput = el("input", {
-      "type": "text",
-      "value": this.studioSource,
-      "spellcheck": false,
-      title: "The .fontra, .designspace or .ufo the workflow reads",
+      type: "text",
+      value: this.studioSource,
+      spellcheck: false,
+      title: translate("The .fontra, .designspace or .ufo the workflow reads"),
     });
     sourceInput.addEventListener("change", () => {
       this.studioSource = sourceInput.value;
@@ -488,7 +513,7 @@ export class TypeDesignCoursePanel extends HTMLElement {
                 lessonId: entry.lesson.id,
               }),
           },
-          `Lesson: ${entry.lesson.title}`
+          translate("Lesson: %0", entry.lesson.title)
         )
       );
     };
@@ -500,24 +525,26 @@ export class TypeDesignCoursePanel extends HTMLElement {
               "button",
               {
                 type: "button",
-                title: "The workflow config that runs automation, export and QA",
+                title: translate(
+                  "The workflow config that runs automation, export and QA"
+                ),
                 onclick: () =>
                   this._copyText(
                     workflowConfigText(preset, { source }),
                     "workflow.json"
                   ),
               },
-              "Copy workflow.json"
+              translate("Copy workflow.json")
             ),
             el(
               "button",
               {
                 type: "button",
-                title: "Run it from the folder that holds workflow.json",
+                title: translate("Run it from the folder that holds workflow.json"),
                 onclick: () =>
-                  this._copyText(workflowCommand({ source }), "The command"),
+                  this._copyText(workflowCommand({ source }), translate("The command")),
               },
-              "Copy command"
+              translate("Copy command")
             ),
           ]
         : [];
@@ -557,26 +584,32 @@ export class TypeDesignCoursePanel extends HTMLElement {
           "← Course"
         )
       ),
-      el("p", { class: "eyebrow" }, "Guided studio"),
+      el("p", { class: "eyebrow" }, translate("Guided studio")),
       el("h2", {}, preset.name),
       el(
         "p",
         { class: "intro" },
-        "Preset, design, automation, QA, export: tick each step when it is done. " +
-          "The workflow buttons give you the exact config and command to run."
+        translate(
+          "Preset, design, automation, QA, export: tick each step when it is done. The workflow buttons give you the exact config and command to run."
+        )
       ),
       el("div", { class: "bar" }, el("i", { style: `width:${state.percent}%` })),
       el(
         "p",
         { class: "progress-line" },
         next
-          ? `${state.done} of ${state.total} steps done. Next: ${next.step.title}.`
-          : `All ${state.total} steps done.`
+          ? translate(
+              "%0 of %1 steps done. Next: %2.",
+              state.done,
+              state.total,
+              next.step.title
+            )
+          : translate("All %0 steps done.", state.total)
       ),
       el(
         "label",
         { class: "studio-source" },
-        el("span", {}, "Font source"),
+        el("span", {}, translate("Font source")),
         sourceInput
       ),
       this.notice ? el("p", { class: "copied" }, this.notice) : null,
@@ -593,11 +626,7 @@ export class TypeDesignCoursePanel extends HTMLElement {
         onclick: () =>
           this._setView({ kind: "lesson", phaseId: phase.id, lessonId: lesson.id }),
       },
-      el(
-        "span",
-        { class: "mark" },
-        isLessonDone(this.progress, lesson.id) ? "✓" : ""
-      ),
+      el("span", { class: "mark" }, isLessonDone(this.progress, lesson.id) ? "✓" : ""),
       el(
         "span",
         { class: "text" },
@@ -618,13 +647,15 @@ export class TypeDesignCoursePanel extends HTMLElement {
     try {
       const added = await addGlyphsToText(this.editorController, names);
       this.notice = [
-        added.length ? `On the canvas: ${added.join(", ")}.` : "",
-        missing.length ? `Not in this font yet: ${missing.join(", ")}.` : "",
+        added.length ? translate("On the canvas: %0.", added.join(", ")) : "",
+        missing.length
+          ? translate("Not in this font yet: %0.", missing.join(", "))
+          : "",
       ]
         .filter(Boolean)
         .join(" ");
     } catch (e) {
-      this.notice = `Could not show the glyphs: ${e.message}`;
+      this.notice = translate("Could not show the glyphs: %0", e.message);
     }
     this.render();
   }
@@ -643,7 +674,11 @@ export class TypeDesignCoursePanel extends HTMLElement {
     );
 
     return [
-      el("p", { class: "eyebrow" }, `Phase ${phase.number} · ${done}/${total} done`),
+      el(
+        "p",
+        { class: "eyebrow" },
+        translate("Phase %0 · %1/%2 done", phase.number, done, total)
+      ),
       el("h2", {}, phase.title),
       el("p", { class: "intro" }, phase.goal),
       phase.why ? el("p", {}, phase.why) : null,
@@ -653,7 +688,7 @@ export class TypeDesignCoursePanel extends HTMLElement {
         ? el(
             "div",
             { class: "coach" },
-            el("b", {}, "You are done with this phase when…"),
+            el("b", {}, translate("You are done with this phase when…")),
             el("p", {}, phase.milestone)
           )
         : null,
@@ -663,7 +698,7 @@ export class TypeDesignCoursePanel extends HTMLElement {
         el(
           "button",
           { type: "button", onclick: () => this._setView({ kind: "overview" }) },
-          "← All phases"
+          translate("← All phases")
         )
       ),
     ];
@@ -693,7 +728,7 @@ export class TypeDesignCoursePanel extends HTMLElement {
       ? el(
           "div",
           {},
-          el("h3", {}, "Do this"),
+          el("h3", {}, translate("Do this")),
           el("ul", {}, ...lesson.practice.map((step) => el("li", {}, step)))
         )
       : null;
@@ -702,7 +737,7 @@ export class TypeDesignCoursePanel extends HTMLElement {
       ? el(
           "div",
           {},
-          el("h3", {}, "Before you move on"),
+          el("h3", {}, translate("Before you move on")),
           ...lesson.checklist.map((item, index) => {
             const checkId = `${lesson.id}:${index}`;
             const checked = isCheckDone(this.progress, checkId);
@@ -733,7 +768,7 @@ export class TypeDesignCoursePanel extends HTMLElement {
       ? el(
           "div",
           {},
-          el("h3", {}, "Watch out for"),
+          el("h3", {}, translate("Watch out for")),
           ...lesson.pitfalls.map((trap) => el("div", { class: "pitfall" }, trap))
         )
       : null;
@@ -742,7 +777,7 @@ export class TypeDesignCoursePanel extends HTMLElement {
       ? el(
           "div",
           {},
-          el("h3", {}, "In Fontra"),
+          el("h3", {}, translate("In Fontra")),
           el("ul", {}, ...lesson.fontra.map((pointer) => el("li", {}, pointer)))
         )
       : null;
@@ -757,7 +792,11 @@ export class TypeDesignCoursePanel extends HTMLElement {
       .filter(Boolean);
 
     return [
-      el("p", { class: "eyebrow" }, `Phase ${phase.number} · ${phase.title}`),
+      el(
+        "p",
+        { class: "eyebrow" },
+        translate("Phase %0 · %1", phase.number, phase.title)
+      ),
       el("h2", {}, lesson.title),
       el("p", { class: "intro" }, lesson.objective),
       el("hr"),
@@ -766,9 +805,9 @@ export class TypeDesignCoursePanel extends HTMLElement {
       checkList,
       pitfallList,
       fontraList,
-      selectedCard ? el("h3", {}, "The glyph you are on") : null,
+      selectedCard ? el("h3", {}, translate("The glyph you are on")) : null,
       selectedCard,
-      lessonGlyphs.length ? el("h3", {}, "The glyphs of this lesson") : null,
+      lessonGlyphs.length ? el("h3", {}, translate("The glyphs of this lesson")) : null,
       lessonGlyphs.length
         ? el(
             "div",
@@ -777,10 +816,10 @@ export class TypeDesignCoursePanel extends HTMLElement {
               "button",
               {
                 type: "button",
-                title: "Add these glyphs to the text on the canvas",
+                title: translate("Add these glyphs to the text on the canvas"),
                 onclick: () => this._practise(lessonGlyphs),
               },
-              `Practise ${lessonGlyphs.join(" ")} →`
+              translate("Practise %0 →", lessonGlyphs.join(" "))
             )
           )
         : null,
@@ -800,7 +839,7 @@ export class TypeDesignCoursePanel extends HTMLElement {
               this.render();
             },
           },
-          done ? "Mark as not done" : "Mark this lesson done ✓"
+          done ? translate("Mark as not done") : translate("Mark this lesson done ✓")
         ),
         successor
           ? el(
@@ -814,7 +853,7 @@ export class TypeDesignCoursePanel extends HTMLElement {
                     lessonId: successor.lesson.id,
                   }),
               },
-              "Next lesson →"
+              translate("Next lesson →")
             )
           : null,
         predecessor
@@ -829,7 +868,7 @@ export class TypeDesignCoursePanel extends HTMLElement {
                     lessonId: predecessor.lesson.id,
                   }),
               },
-              "← Previous"
+              translate("← Previous")
             )
           : null
       ),
@@ -837,7 +876,7 @@ export class TypeDesignCoursePanel extends HTMLElement {
         ? el(
             "p",
             { class: "progress-line" },
-            `${checks.done} of ${checks.total} checklist items ticked`
+            translate("%0 of %1 checklist items ticked", checks.done, checks.total)
           )
         : null,
       el(
@@ -849,7 +888,7 @@ export class TypeDesignCoursePanel extends HTMLElement {
             type: "button",
             onclick: () => this._setView({ kind: "phase", phaseId: phase.id }),
           },
-          "Back to the phase"
+          translate("Back to the phase")
         )
       ),
     ];
@@ -871,10 +910,16 @@ export class TypeDesignCoursePanel extends HTMLElement {
       el(
         "p",
         { class: "meta" },
-        `Phase ${entry.phase || "?"} · ${entry.dna_role || "glyph"}`
+        translate(
+          "Phase %0 · %1",
+          entry.phase || "?",
+          translate(entry.dna_role?.replaceAll("_", " ") || "glyph")
+        )
       ),
       tip ? el("p", {}, tip) : null,
-      mistake ? el("p", { class: "meta" }, `Common mistake: ${mistake}`) : null,
+      mistake
+        ? el("p", { class: "meta" }, translate("Common mistake: %0", mistake))
+        : null,
       el(
         "div",
         { class: "row" },
@@ -882,7 +927,7 @@ export class TypeDesignCoursePanel extends HTMLElement {
           "button",
           {
             type: "button",
-            title: "Open the Glyph Advisor panel",
+            title: translate("Open the Glyph Advisor panel"),
             onclick: () => {
               try {
                 this.editorController?.actionExecutor?.doPerformAction?.(
@@ -896,7 +941,7 @@ export class TypeDesignCoursePanel extends HTMLElement {
               }
             },
           },
-          "Glyph Advisor →"
+          translate("Glyph Advisor →")
         )
       )
     );
@@ -924,19 +969,21 @@ export class TypeDesignCoursePanel extends HTMLElement {
         this.render();
       });
       return [
-        el("p", { class: "eyebrow" }, "Letter audit"),
+        el("p", { class: "eyebrow" }, translate("Letter audit")),
         el("h2", {}, entry.letter),
         el(
           "p",
           { class: "intro" },
-          "Check your capital against these, one at a time. A check you cannot answer is a thing to go and look at."
+          translate(
+            "Check your capital against these, one at a time. A check you cannot answer is a thing to go and look at."
+          )
         ),
         el("ul", {}, ...entry.checks.map((text) => el("li", {}, text))),
         el(
           "label",
           { class: `check${checked ? " checked" : ""}` },
           box,
-          el("span", {}, "I have checked this letter")
+          el("span", {}, translate("I have checked this letter"))
         ),
         el("hr"),
         el(
@@ -948,13 +995,13 @@ export class TypeDesignCoursePanel extends HTMLElement {
               type: "button",
               onclick: () => this._setView({ kind: "letters" }),
             },
-            "← All letters"
+            translate("← All letters")
           ),
           el(
             "button",
             {
               type: "button",
-              title: "Open the Glyph Advisor panel",
+              title: translate("Open the Glyph Advisor panel"),
               onclick: () => {
                 try {
                   this.editorController?.actionExecutor?.doPerformAction?.(
@@ -968,7 +1015,7 @@ export class TypeDesignCoursePanel extends HTMLElement {
                 }
               },
             },
-            "Glyph Advisor →"
+            translate("Glyph Advisor →")
           )
         ),
       ];
@@ -995,12 +1042,14 @@ export class TypeDesignCoursePanel extends HTMLElement {
     });
 
     return [
-      el("p", { class: "eyebrow" }, "Reference"),
-      el("h2", {}, "Letter audit"),
+      el("p", { class: "eyebrow" }, translate("Reference")),
+      el("h2", {}, translate("Letter audit")),
       el(
         "p",
         { class: "intro" },
-        "Twenty-six capitals, each with a handful of checks. They are comparisons rather than measurements: the bar of the H is compared with the centre of the letter, the leg of the L with the arm of the E."
+        translate(
+          "Twenty-six capitals, each with a handful of checks. They are comparisons rather than measurements: the bar of the H is compared with the centre of the letter, the leg of the L with the arm of the E."
+        )
       ),
       ...rows,
       el("hr"),
@@ -1010,7 +1059,7 @@ export class TypeDesignCoursePanel extends HTMLElement {
         el(
           "button",
           { type: "button", onclick: () => this._setView({ kind: "overview" }) },
-          "← Back to the course"
+          translate("← Back to the course")
         )
       ),
     ];
@@ -1021,7 +1070,7 @@ export class TypeDesignCoursePanel extends HTMLElement {
     const search = el("input", {
       class: "search",
       type: "search",
-      placeholder: "search the glossary",
+      placeholder: translate("search the glossary"),
     });
     const list = el("dl", { class: "glossary" });
 
@@ -1044,13 +1093,19 @@ export class TypeDesignCoursePanel extends HTMLElement {
             {},
             entry.definition,
             entry.also?.length
-              ? el("span", { class: "also" }, ` (also: ${entry.also.join(", ")})`)
+              ? el(
+                  "span",
+                  { class: "also" },
+                  translate(" (also: %0)", entry.also.join(", "))
+                )
               : null
           ),
         ])
       );
       if (!matching.length) {
-        list.replaceChildren(el("dd", { class: "empty" }, "Nothing matches that."));
+        list.replaceChildren(
+          el("dd", { class: "empty" }, translate("Nothing matches that."))
+        );
       }
     };
 
@@ -1058,8 +1113,8 @@ export class TypeDesignCoursePanel extends HTMLElement {
     draw();
 
     return [
-      el("p", { class: "eyebrow" }, "Reference"),
-      el("h2", {}, "Glossary"),
+      el("p", { class: "eyebrow" }, translate("Reference")),
+      el("h2", {}, translate("Glossary")),
       search,
       list,
       el("hr"),
@@ -1069,7 +1124,7 @@ export class TypeDesignCoursePanel extends HTMLElement {
         el(
           "button",
           { type: "button", onclick: () => this._setView({ kind: "overview" }) },
-          "← Back to the course"
+          translate("← Back to the course")
         )
       ),
     ];

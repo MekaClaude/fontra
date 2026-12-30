@@ -6,6 +6,7 @@
 // differ in coordinates.
 
 import { VarPackedPath } from "./var-path.js";
+import { translateText } from "./translate-text.js";
 
 const TYPE_MASK = VarPackedPath.POINT_TYPE_MASK;
 
@@ -235,7 +236,12 @@ function compareContourPair(
       referenceLayerName,
       contourIndex: targetIndex,
       referenceContourIndex: refIndex,
-      message: `contour ${refIndex} is ${refDescriptor.isClosed ? "closed" : "open"} in the reference layer but ${targetDescriptor.isClosed ? "closed" : "open"} in this layer`,
+      message: translateText(
+        "contour %0 is %1 in the reference layer but %2 in this layer",
+        refIndex,
+        refDescriptor.isClosed ? translateText("closed") : translateText("open"),
+        targetDescriptor.isClosed ? translateText("closed") : translateText("open")
+      ),
     });
     return;
   }
@@ -248,7 +254,12 @@ function compareContourPair(
       referenceContourIndex: refIndex,
       referencePointCount: refDescriptor.types.length,
       targetPointCount: targetDescriptor.types.length,
-      message: `contour ${refIndex} has ${targetDescriptor.types.length} points instead of ${refDescriptor.types.length}`,
+      message: translateText(
+        "contour %0 has %1 points instead of %2",
+        refIndex,
+        targetDescriptor.types.length,
+        refDescriptor.types.length
+      ),
     });
     return;
   }
@@ -264,7 +275,11 @@ function compareContourPair(
       contourIndex: targetIndex,
       referenceContourIndex: refIndex,
       offset,
-      message: `contour ${refIndex} has a different start point (rotation offset ${offset})`,
+      message: translateText(
+        "contour %0 has a different start point (rotation offset %1)",
+        refIndex,
+        offset
+      ),
     });
   } else {
     issues.push({
@@ -273,7 +288,7 @@ function compareContourPair(
       referenceLayerName,
       contourIndex: targetIndex,
       referenceContourIndex: refIndex,
-      message: `contour ${refIndex} has incompatible point types`,
+      message: translateText("contour %0 has incompatible point types", refIndex),
     });
   }
 }
@@ -286,7 +301,11 @@ function comparePaths(refPath, targetPath, layerName, referenceLayerName, issues
       kind: "contours",
       layerName,
       referenceLayerName,
-      message: `contour count differs: ${targetContourCount} instead of ${refContourCount}`,
+      message: translateText(
+        "contour count differs: %0 instead of %1",
+        targetContourCount,
+        refContourCount
+      ),
     });
     return;
   }
@@ -311,7 +330,7 @@ function comparePaths(refPath, targetPath, layerName, referenceLayerName, issues
         kind: "contour-order",
         layerName,
         referenceLayerName,
-        message: "contour order differs from the reference layer",
+        message: translateText("contour order differs from the reference layer"),
       });
     }
     for (const refDescriptor of refDescriptors) {
@@ -352,7 +371,11 @@ function compareComponents(
       kind: "components",
       layerName,
       referenceLayerName,
-      message: `component count differs: ${targetComponents.length} instead of ${refComponents.length}`,
+      message: translateText(
+        "component count differs: %0 instead of %1",
+        targetComponents.length,
+        refComponents.length
+      ),
     });
     return;
   }
@@ -363,7 +386,12 @@ function compareComponents(
         layerName,
         referenceLayerName,
         componentIndex: i,
-        message: `component ${i} is "${targetComponents[i].name}" instead of "${refComponents[i].name}"`,
+        message: translateText(
+          'component %0 is "%1" instead of "%2"',
+          i,
+          targetComponents[i].name,
+          refComponents[i].name
+        ),
       });
       return;
     }
@@ -388,7 +416,11 @@ function compareAnchors(refGlyph, targetGlyph, layerName, referenceLayerName, is
       kind: "anchors",
       layerName,
       referenceLayerName,
-      message: `anchor names differ: [${targetNames.join(", ")}] instead of [${refNames.join(", ")}]`,
+      message: translateText(
+        "anchor names differ: [%0] instead of [%1]",
+        targetNames.join(", "),
+        refNames.join(", ")
+      ),
     });
   }
 }

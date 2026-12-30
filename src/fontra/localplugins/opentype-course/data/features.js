@@ -3,18 +3,20 @@
 // `on` says whether programs normally apply the feature by themselves.
 // `suffix` is the glyph-name ending the app's own generator understands.
 
-export const FEATURE_GROUPS = [
+import { translateDocument } from "../texts.js";
+
+export const FEATURE_GROUPS = translateDocument([
   "Letters",
   "Figures",
   "Context",
   "Languages and accents",
   "Position",
   "Joined scripts",
-];
+]);
 
 const f = (group, tag, name, what, more = {}) => ({ group, tag, name, what, ...more });
 
-export const FEATURES = [
+export const FEATURES = translateDocument([
   f(
     "Letters",
     "liga",
@@ -352,10 +354,10 @@ export const FEATURES = [
       lesson: "languages.mark",
     }
   ),
-];
+]);
 
 // Places to read further. Links only.
-export const FURTHER_READING = [
+export const FURTHER_READING = translateDocument([
   {
     title: "Registered features",
     by: "Microsoft, OpenType specification",
@@ -386,4 +388,4 @@ export const FURTHER_READING = [
     url: "https://developer.mozilla.org/en-US/docs/Web/CSS/Guides/Fonts/OpenType_fonts",
     why: "How web pages switch features on.",
   },
-];
+]);

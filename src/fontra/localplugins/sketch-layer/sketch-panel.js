@@ -4,6 +4,7 @@
 import { el } from "../_shared/dom.js";
 import { Panel } from "../_shared/panel.js";
 import { getPersistError, getStoreUsage, savePenSettings } from "./sketch-store.js";
+import { translate } from "./texts.js";
 
 const div = (attrs, ...children) => el("div", attrs, children);
 const span = (attrs, ...children) => el("span", attrs, children);
@@ -133,23 +134,33 @@ export default class SketchLayerPanel extends Panel {
       return element;
     };
     this._toolButtons = {
-      pen: toolButton("Pen", "Draw (E)", () => this.plugin.setTool("pen")),
-      eraser: toolButton("Eraser", "Remove whole strokes (E)", () =>
-        this.plugin.setTool("eraser")
+      pen: toolButton(translate("Pen"), translate("Draw (E)"), () =>
+        this.plugin.setTool("pen")
+      ),
+      eraser: toolButton(
+        translate("Eraser"),
+        translate("Remove whole strokes (E)"),
+        () => this.plugin.setTool("eraser")
       ),
     };
-    this._undoButton = toolButton("Undo", "Undo the last sketch change", () =>
-      this.plugin.undoRedo(false)
+    this._undoButton = toolButton(
+      translate("Undo"),
+      translate("Undo the last sketch change"),
+      () => this.plugin.undoRedo(false)
     );
-    this._redoButton = toolButton("Redo", "Redo the last sketch change", () =>
-      this.plugin.undoRedo(true)
+    this._redoButton = toolButton(
+      translate("Redo"),
+      translate("Redo the last sketch change"),
+      () => this.plugin.undoRedo(true)
     );
-    this._exportButton = toolButton("Export…", "Save all sketches to a file", () =>
-      this.plugin.exportSketches()
+    this._exportButton = toolButton(
+      translate("Export…"),
+      translate("Save all sketches to a file"),
+      () => this.plugin.exportSketches()
     );
     this._importButton = toolButton(
-      "Import…",
-      "Add the sketches of an exported file",
+      translate("Import…"),
+      translate("Add the sketches of an exported file"),
       () => this.plugin.importSketches()
     );
     this.updateTool();
@@ -172,7 +183,7 @@ export default class SketchLayerPanel extends Panel {
 
     const clearGlyphButton = button(
       { class: "sk-button", type: "button" },
-      "Clear glyph"
+      translate("Clear glyph")
     );
     clearGlyphButton.addEventListener("click", () => {
       this.plugin.clearGlyph();
@@ -181,14 +192,16 @@ export default class SketchLayerPanel extends Panel {
 
     const clearAllButton = button(
       { class: "sk-button", type: "button" },
-      "Clear all (project)"
+      translate("Clear all (project)")
     );
     clearAllButton.addEventListener("click", () => {
       // "Clear all" can be undone, but only until the page is reloaded: ask
       // first.
       if (
         !window.confirm(
-          "Clear every sketch in this project?\n\nYou can undo this until you reload the page."
+          translate(
+            "Clear every sketch in this project?\n\nYou can undo this until you reload the page."
+          )
         )
       ) {
         return;
@@ -219,16 +232,18 @@ export default class SketchLayerPanel extends Panel {
       this._buildStatusSection(),
       div(
         { class: "sk-hint" },
-        "Draw on the canvas while drawing mode is on. Toggle it with the S key, exit with Esc. E switches between pen and eraser, Ctrl/Cmd+Z undoes. Sketches are saved per project in this browser; export them to keep a copy or move them to another one."
+        translate(
+          "Draw on the canvas while drawing mode is on. Toggle it with the S key, exit with Esc. E switches between pen and eraser, Ctrl/Cmd+Z undoes. Sketches are saved per project in this browser; export them to keep a copy or move them to another one."
+        )
       ),
     ]);
   }
 
   _buildModeSection() {
     return div({ class: "sk-section" }, [
-      div({ class: "sk-section-title" }, "Sketch"),
+      div({ class: "sk-section-title" }, translate("Sketch")),
       div({ class: "sk-row" }, [
-        label({ class: "sk-label" }, "Drawing mode"),
+        label({ class: "sk-label" }, translate("Drawing mode")),
         this._modeCheckbox,
       ]),
       div({ class: "sk-row" }, [this._toolButtons.pen, this._toolButtons.eraser]),
@@ -238,18 +253,18 @@ export default class SketchLayerPanel extends Panel {
 
   _buildPenSection(clearGlyphButton, clearAllButton) {
     return div({ class: "sk-section" }, [
-      div({ class: "sk-section-title" }, "Pen"),
+      div({ class: "sk-section-title" }, translate("Pen")),
       div({ class: "sk-row" }, [
-        label({ class: "sk-label" }, "Color"),
+        label({ class: "sk-label" }, translate("Color")),
         div({ class: "sk-swatches" }, this._swatches),
       ]),
       div({ class: "sk-row" }, [
-        label({ class: "sk-label" }, "Width"),
+        label({ class: "sk-label" }, translate("Width")),
         this._widthSlider,
         this._widthValue,
       ]),
       div({ class: "sk-row" }, [
-        label({ class: "sk-label" }, "Opacity"),
+        label({ class: "sk-label" }, translate("Opacity")),
         this._opacitySlider,
         this._opacityValue,
       ]),
@@ -307,17 +322,20 @@ export default class SketchLayerPanel extends Panel {
     if (!projectId) {
       text = "";
     } else if (!glyphName) {
-      text = "No glyph selected";
+      text = translate("No glyph selected");
     } else {
       const count = this.plugin.strokeCount(projectId, glyphName);
       text =
         count === 1
-          ? `1 stroke on ${glyphName}`
-          : `${count} strokes on ${glyphName}`;
+          ? translate("1 stroke on %0", glyphName)
+          : translate("%0 strokes on %1", count, glyphName);
     }
     const usage = getStoreUsage();
     if (usage > 0.8) {
-      text += ` · storage ${Math.round(usage * 100)}% full, export a copy soon`;
+      text += translate(
+        " · storage %0% full, export a copy soon",
+        Math.round(usage * 100)
+      );
     }
     this._status.textContent = text;
   }

@@ -1,6 +1,7 @@
 // parts-view.js — draws the Key parts tab from what parts.js has measured.
 
 import { analyseHarmony } from "./parts.js";
+import { translate } from "./texts.js";
 
 const round = Math.round;
 
@@ -33,7 +34,12 @@ export function driftText({ part }, member) {
   return `${member.letter} is ${amount} ${part.words[member.difference > 0 ? 0 : 1]}`;
 }
 
-const STATUS = { pass: "Shared", look: "Look", alone: "Alone", missing: "Not drawn" };
+const STATUS = {
+  pass: translate("Shared"),
+  look: translate("Look"),
+  alone: translate("Alone"),
+  missing: translate("Not drawn"),
+};
 
 function partCard(entry, source, { el, btn, showText }) {
   const { part, leader, members, drifting, status } = entry;
@@ -41,7 +47,7 @@ function partCard(entry, source, { el, btn, showText }) {
     return el(
       "p",
       { class: "soft" },
-      `${part.title}: draw the ${part.letters[0][0]} to find it.`
+      translate("%0: draw the %1 to find it.", part.title, part.letters[0][0])
     );
   }
   const picture = el("div", { class: "picture" });
@@ -59,20 +65,29 @@ function partCard(entry, source, { el, btn, showText }) {
         "div",
         { class: `check ${status}` },
         el("span", { class: "m" }, STATUS[status]),
-        el("span", {}, `${round(leader.value)} units, from the ${leader.letter}`)
+        el(
+          "span",
+          {},
+          translate("%0 units, from the %1", round(leader.value), leader.letter)
+        )
       ),
       el("p", { class: "soft" }, part.why),
       sharing.length
-        ? el("p", {}, `Shared by ${sharing.map((m) => m.letter).join(" ")}`)
+        ? el("p", {}, translate("Shared by %0", sharing.map((m) => m.letter).join(" ")))
         : null,
       drifting.length
         ? el(
             "p",
             {},
-            `Drifting: ${drifting.map((m) => driftText(entry, m)).join(", ")}`
+            translate(
+              "Drifting: %0",
+              drifting.map((m) => driftText(entry, m)).join(", ")
+            )
           )
         : null,
-      btn("Show in the editor", () => showText(members.map((m) => m.letter).join("")))
+      btn(translate("Show in the editor"), () =>
+        showText(members.map((m) => m.letter).join(""))
+      )
     )
   );
 }
@@ -82,7 +97,11 @@ function harmonyRows(parts, { el }) {
     el(
       "div",
       { class: `check ${relation.status}` },
-      el("span", { class: "m" }, relation.status === "pass" ? "Usual" : "Look"),
+      el(
+        "span",
+        { class: "m" },
+        relation.status === "pass" ? translate("Usual") : translate("Look")
+      ),
       el(
         "span",
         {},
@@ -109,7 +128,7 @@ function familyTable(analyses, { el }) {
       el(
         "tr",
         {},
-        el("th", {}, "Part"),
+        el("th", {}, translate("Part")),
         ...analyses.map(({ source }) => el("th", {}, source.name))
       ),
       ...ids.map((part) =>
@@ -134,23 +153,28 @@ function familyTable(analyses, { el }) {
 export function renderParts(analyses, current, tools) {
   const { el, btn, choose, openLesson } = tools;
   const intro = [
-    el("h2", {}, "Key parts"),
+    el("h2", {}, translate("Key parts")),
     el(
       "p",
       {},
-      "Every typeface is built from a few parts that come back in letter after letter. " +
-        "Find them, decide them once, and the whole family belongs together."
+      translate(
+        "Every typeface is built from a few parts that come back in letter after letter. Find them, decide them once, and the whole family belongs together."
+      )
     ),
     el(
       "p",
       { class: "soft" },
-      "The first letter of each part leads and the others are compared with it. " +
-        "A drift may be a mistake or a decision. Your eyes have the last word."
+      translate(
+        "The first letter of each part leads and the others are compared with it. A drift may be a mistake or a decision. Your eyes have the last word."
+      )
     ),
   ];
   const { source, parts } = current;
   if (parts.every((entry) => entry.status === "missing")) {
-    return [...intro, el("p", { class: "notice" }, "Draw an n and an o to begin.")];
+    return [
+      ...intro,
+      el("p", { class: "notice" }, translate("Draw an n and an o to begin.")),
+    ];
   }
 
   let picker = null;
@@ -167,7 +191,7 @@ export function renderParts(analyses, current, tools) {
     picker = el(
       "label",
       { class: "field" },
-      el("span", {}, "Show the parts of"),
+      el("span", {}, translate("Show the parts of")),
       select
     );
   }
@@ -178,7 +202,13 @@ export function renderParts(analyses, current, tools) {
   const group = (name) => {
     const entries = parts.filter((entry) => entry.part.group === name);
     return entries.every((entry) => entry.status === "missing")
-      ? [el("p", { class: "soft" }, "No letters of this kind are drawn yet.")]
+      ? [
+          el(
+            "p",
+            { class: "soft" },
+            translate("No letters of this kind are drawn yet.")
+          ),
+        ]
       : entries.map((entry) => partCard(entry, source, tools));
   };
 
@@ -192,33 +222,39 @@ export function renderParts(analyses, current, tools) {
           el(
             "b",
             {},
-            `${compared - drifting} of ${compared} parts are shared by all their letters.`
+            translate(
+              "%0 of %1 parts are shared by all their letters.",
+              compared - drifting,
+              compared
+            )
           )
         )
       : null,
-    harmony.length ? el("h3", {}, "How the parts relate") : null,
+    harmony.length ? el("h3", {}, translate("How the parts relate")) : null,
     ...harmony,
-    analyses.length > 1 ? el("h3", {}, "Across the family") : null,
+    analyses.length > 1 ? el("h3", {}, translate("Across the family")) : null,
     analyses.length > 1
       ? el(
           "p",
           { class: "soft" },
-          "The parts should grow together from one weight to the next. A part that jumps, " +
-            "or stays behind, is where a family falls apart."
+          translate(
+            "The parts should grow together from one weight to the next. A part that jumps, or stays behind, is where a family falls apart."
+          )
         )
       : null,
     analyses.length > 1 ? familyTable(analyses, tools) : null,
-    el("h3", {}, "Lowercase"),
+    el("h3", {}, translate("Lowercase")),
     ...group("lowercase"),
-    el("h3", {}, "Capitals"),
+    el("h3", {}, translate("Capitals")),
     ...group("capitals"),
-    el("h3", {}, "Draw a part once"),
+    el("h3", {}, translate("Draw a part once")),
     el(
       "p",
       {},
-      "A part that comes back in many letters can be one drawing with sliders of its own. " +
-        "Change the drawing, and every letter that uses it follows."
+      translate(
+        "A part that comes back in many letters can be one drawing with sliders of its own. Change the drawing, and every letter that uses it follows."
+      )
     ),
-    btn("Learn about variable components", openLesson),
+    btn(translate("Learn about variable components"), openLesson),
   ];
 }

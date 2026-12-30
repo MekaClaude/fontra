@@ -4,7 +4,7 @@ import logging
 import pathlib
 import shutil
 from collections.abc import Callable
-from contextlib import aclosing, asynccontextmanager
+from contextlib import aclosing, asynccontextmanager, nullcontext
 
 from ..core.classes import VariableGlyph
 from ..core.protocols import (
@@ -14,6 +14,7 @@ from ..core.protocols import (
     WriteBackgroundImage,
 )
 from . import getFileSystemBackend, newFileSystemBackend
+from .sourceimages import copySourceImages
 
 logger = logging.getLogger(__name__)
 
@@ -74,33 +75,38 @@ async def _copyFont(
     glyphNamesToCopy = sorted(glyphMap)
     glyphNamesCopied: set[str] = set()
 
-    tasks = [
-        asyncio.create_task(
-            copyGlyphs(
-                sourceBackend,
-                destBackend,
-                glyphMap,
-                glyphNamesToCopy,
-                glyphNamesCopied,
-                progressInterval,
-                continueOnError,
-                processGlyph,
+    # Backends that can, postpone the bookkeeping that is needed after each written
+    # glyph until all glyphs are written.
+    batchGlyphWrites = getattr(destBackend, "batchGlyphWrites", nullcontext)
+
+    with batchGlyphWrites():
+        tasks = [
+            asyncio.create_task(
+                copyGlyphs(
+                    sourceBackend,
+                    destBackend,
+                    glyphMap,
+                    glyphNamesToCopy,
+                    glyphNamesCopied,
+                    progressInterval,
+                    continueOnError,
+                    processGlyph,
+                )
             )
-        )
-        for i in range(numTasks)
-    ]
-    done, pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_EXCEPTION)
-    for task in pending:
-        task.cancel()
-    exceptions: list[BaseException | None] = [
-        task.exception() for task in done if task.exception()
-    ]
-    if exceptions:
-        if len(exceptions) > 1:
-            logger.error(f"Multiple exceptions were raised: {exceptions}")
-        e = exceptions[0]
-        assert e is not None
-        raise e
+            for i in range(numTasks)
+        ]
+        done, pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_EXCEPTION)
+        for task in pending:
+            task.cancel()
+        exceptions: list[BaseException | None] = [
+            task.exception() for task in done if task.exception()
+        ]
+        if exceptions:
+            if len(exceptions) > 1:
+                logger.error(f"Multiple exceptions were raised: {exceptions}")
+            e = exceptions[0]
+            assert e is not None
+            raise e
 
     backgroundImageIdentifiers = [info for t in done for info in t.result()]
     if not isinstance(destBackend, WriteBackgroundImage):
@@ -116,6 +122,10 @@ async def _copyFont(
                 imageData = await sourceBackend.getBackgroundImage(imageIdentifier)
                 if imageData is not None:
                     await destBackend.putBackgroundImage(imageIdentifier, imageData)
+
+    await copySourceImages(
+        sourceBackend, destBackend, await sourceBackend.getCustomData(), notes
+    )
 
     # Must write features before kerning, as some backends depend on the features
     # to do the correct RTL/LTR kerning shuffle.

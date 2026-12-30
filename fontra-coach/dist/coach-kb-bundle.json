@@ -982,7 +982,7 @@
           "Copy the capital O and scale it down to x-height — but do not just shrink it. Scaling reduces stroke width proportionally, so you must manually compensate by expanding the outer shape or tightening the counter.",
           "The o must have overshoot: its top curve extends above the x-height and its bottom extends below the baseline. Without this, o will appear shorter than n in text.",
           "The stress axis (the angle through the thinnest points) must be decided here and held consistent through all curved letters. Vertical axis = sans/geometric; tilted ~10–15° = humanist/oldstyle.",
-          "Use your measuring stick component to verify that the curve stroke widths match the horizontal crossbar weight of n — they should be the same in a low-contrast design.",
+          "Use your measuring stick component to verify that the curve stroke widths agree with the stem of n. In a low-contrast design they should be nearly the same.",
           "The counter of o should feel open and breathing — if it starts to look like a closed pill, the counter is too small.",
           "Side bearings for o: use ~20% of the outer width (slightly less than n's 25%) because the curves of o provide visual padding."
         ],
@@ -1347,7 +1347,7 @@
           "Single-story g: Start from q (bowl + descender stem), then add a spur on the right from the c or s terminal vocabulary.",
           "Double-story g: Start from the o bowl for the upper half, borrow curves from s for the lower loop, add an ear at top-right.",
           "The ear of g (top-right terminal) should use the same vocabulary as your r arm and c terminal — it is the same visual family.",
-          "The link (horizontal bar connecting upper bowl to lower loop in double-story) must be carefully balanced — it sits at approximately x-height.",
+          "The link (the stroke connecting the upper bowl to the lower loop in double-story) must be carefully balanced. It sits near the baseline, between the bowl and the loop.",
           "The descender loop should have similar proportional depth to your other descenders (p, q, j, y).",
           "The hardest part of double-story g is the junction between the link and both bowls — both must be smooth, invisible connections."
         ],
@@ -1446,7 +1446,7 @@
           "The upper arm is thin (upstroke direction), the lower leg is thick (downstroke direction) — this is calligraphic stroke logic.",
           "The junction at the stem: open junction (no touching, modern look) or touching junction (traditional) is a key design decision. Both are valid.",
           "The three white counter spaces around the junction should feel visually equal in area — this is the hardest optical balance to achieve in k.",
-          "The lower leg nearly always needs to be thicker than it feels right — diagonal strokes thin out optically. Measure at small sizes.",
+          "The lower leg is the thick stroke, but keep it slightly thinner than the stem: a diagonal looks heavier than a vertical of the same width. Check at small sizes.",
           "Diagonal angles must match your z, v, and x family for consistency across the font."
         ],
         "related_cards": [
@@ -1490,11 +1490,11 @@
           "widest"
         ],
         "verbosity": "learner",
-        "body": "w = doubled v. The center junction (peak or valley) is the key design decision. Manage width carefully — w is naturally the widest lowercase letter.",
+        "body": "w = doubled v. The center junction (peak or valley) is the key design decision. Manage width carefully: with m, w is one of the widest lowercase letters.",
         "tips": [
           "Duplicate v and join them — the simplest approach to building w.",
           "Center junction: raised peak between two Vs (more geometric) or overlapping V shapes creating a valley (more traditional). Decide early.",
-          "Width must be controlled — w is already the widest lowercase letter. Narrowing the center slightly is acceptable.",
+          "Width must be controlled: w is already very wide. Narrowing the center slightly is acceptable.",
           "The two inner strokes may merge into a single shared thin stroke in some designs — a space-saving and elegant solution.",
           "Outer strokes must use the same angle as your v. All five strokes should feel visually balanced.",
           "Preview in text: w can feel heavy or dominant if not carefully weighted."
@@ -1512,12 +1512,12 @@
           "junction"
         ],
         "verbosity": "learner",
-        "body": "Two diagonals crossing — the crossing point sits slightly ABOVE vertical center for optical balance. The thick stroke runs top-right to bottom-left.",
+        "body": "Two diagonals crossing: the crossing point sits slightly ABOVE vertical center for optical balance. The thick stroke runs top-left to bottom-right.",
         "tips": [
           "Borrow diagonal shapes from v and z — x is constructed from those two diagonal vocabularies.",
           "The crossing point must be slightly above the mathematical center of the x-height. If it sits at center, it will read as too low.",
           "At the crossing zone, strokes thin slightly — this is intentional optical correction to prevent a heavy ink buildup appearance.",
-          "The top-right to bottom-left stroke is thick (downstroke in calligraphic logic); top-left to bottom-right is thin.",
+          "The top-left to bottom-right stroke is thick (downstroke in calligraphic logic); the other one, top-right to bottom-left, is thin.",
           "Consider ink traps at the crossing — small notches cut into the junction to prevent fill at small sizes.",
           "Four counters around the center must feel visually balanced. Check all four — not just the two obvious ones."
         ],
@@ -1564,7 +1564,7 @@
         "body": "z provides the diagonal angle DNA for k, v, x, and all uppercase diagonal letters. Draw z before drawing k and v.",
         "tips": [
           "Three strokes: top horizontal, diagonal, bottom horizontal. The diagonal is the thick stroke (downstroke direction).",
-          "The diagonal requires significant thickening beyond what looks right — optical thinning on diagonals is severe. Check at small sizes.",
+          "Keep the diagonal slightly thinner than your vertical stems: at the same width it looks heavier. Check at small sizes.",
           "Terminal style at the corners (where diagonal meets horizontals) should match your C and S terminal family.",
           "The three white spaces (above-left, the diagonal counter, below-right) should feel balanced in visual area.",
           "Consider ink traps at the diagonal/horizontal junctions — these corners accumulate ink and can fill at small sizes.",
@@ -1617,7 +1617,7 @@
           "Overshoot is essential: O extends above cap-height and below baseline. Without overshoot, O looks shorter than H.",
           "The stress axis must match your lowercase o — they should share the same angle.",
           "O is noticeably wider than H — this is correct, not an error. Width ratio is a fundamental design decision.",
-          "Use a measuring tool to verify that curve stroke weights match the crossbar of H — they should be equal in a low-contrast design.",
+          "Use a measuring tool to verify that the sides of the curve agree with the stems of H, and its thin top and bottom with the crossbar of H.",
           "The counter of O should feel generous — if it starts to look like a closed pill, the counter is too tight.",
           "Copy O directly when constructing C, G, Q — do not redraw the bowl from scratch."
         ],
@@ -1956,12 +1956,12 @@
           "diagonal"
         ],
         "verbosity": "learner",
-        "body": "M = two H uprights + two diagonals meeting at a center point. Typically the widest uppercase letter.",
+        "body": "M = two H uprights + two diagonals meeting at a center point. Typically one of the widest uppercase letters, with W.",
         "tips": [
           "Four strokes: two outer uprights + two inner diagonals meeting at the center.",
           "Center valley can be deep (pointing to baseline) or shallow (stopping partway) — two very different personalities.",
-          "M is often the widest letter — manage width so it does not feel out of proportion.",
-          "The thick/thin logic applies to outer diagonals: outer strokes go thin at top, thick going down.",
+          "M is often one of the widest letters. Manage its width so it does not feel out of proportion.",
+          "Thick and thin follow the pen: the left stem is thin, the first diagonal thick, the second diagonal thin and the right stem thick.",
           "All four foot serifs must be consistent — M has the most serif detail of any simple uppercase letter.",
           "The center apex or valley depth defines the counter proportions — check all three counters."
         ],
@@ -1984,7 +1984,7 @@
           "H left stem + upper thin arm + lower thick leg meeting near the stem center.",
           "Open junction (not touching stem) = modern; closed junction (touching) = classical. Major personality decision.",
           "Three white counter spaces must feel visually equal in area — hardest optical balance in K.",
-          "Lower leg needs thickening — diagonal strokes thin out optically, especially at cap scale.",
+          "The lower leg is the thick stroke, but keep it slightly thinner than the stem: a diagonal looks heavier than a vertical of the same width.",
           "Diagonal angles must match your N, V, and Z diagonal family.",
           "The junction height (where both diagonals meet) should be slightly above cap-height midpoint."
         ],
@@ -2100,7 +2100,7 @@
         "verbosity": "learner",
         "body": "X = two crossing diagonals. The crossing point sits slightly ABOVE cap-height center. Optical thinning at the crossing zone is essential.",
         "tips": [
-          "Heavy stroke: top-right to bottom-left (downstroke direction).",
+          "Heavy stroke: top-left to bottom-right (downstroke direction).",
           "The crossing point must be above mathematical center — if centered, it reads too low.",
           "The crossing zone thins out — this is deliberate to prevent heavy ink buildup appearance.",
           "Consider ink traps at the crossing.",
@@ -2146,14 +2146,14 @@
           "diagonal"
         ],
         "verbosity": "learner",
-        "body": "Z = same three-stroke construction as lowercase z, at cap height. Diagonal must be heavily thickened to compensate for optical thinning.",
+        "body": "Z = same three-stroke construction as lowercase z, at cap height. The diagonal is the thick stroke, slightly thinner than a stem.",
         "tips": [
           "Three strokes: top horizontal (at cap height), diagonal, bottom horizontal (at baseline).",
           "The diagonal is the thick stroke — same downstroke logic as N diagonal.",
           "Terminal style at corners should match C and S terminal family.",
           "Three white spaces must be balanced in visual area.",
           "Consider ink traps at diagonal/horizontal corners — these accumulate ink.",
-          "Diagonal needs significant thickening beyond what feels right — check at small sizes."
+          "Keep the diagonal slightly thinner than your vertical stems: at the same width it looks heavier. Check at small sizes."
         ],
         "related_cards": [
           "uc-S-001",
@@ -2174,10 +2174,10 @@
         "body": "A = inverted V + crossbar. Apex treatment (sharp, flat, rounded) and crossbar position are the key design decisions.",
         "tips": [
           "Borrow V (inverted) for the two diagonal strokes.",
-          "The left stroke is thick (downstroke), the right is thin (upstroke) — calligraphic logic.",
-          "Crossbar sits slightly below vertical center — optical stability, same logic as E's middle bar.",
+          "The left stroke is thin (upstroke), the right is thick (downstroke): calligraphic logic, the reverse of V.",
+          "Crossbar sits slightly below vertical center, to balance the small triangle above it. This is the opposite of H and E, whose middle bars sit slightly above center.",
           "The apex at the top can be pointed, flat (truncated), or rounded — a major personality choice.",
-          "The crossbar creates two enclosed counter spaces — they should feel visually balanced.",
+          "The crossbar creates two white spaces, one closed above and one open below. They should feel visually balanced.",
           "Serifs at the feet carry significant character — match your V feet."
         ],
         "related_cards": [

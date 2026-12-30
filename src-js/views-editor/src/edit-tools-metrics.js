@@ -276,7 +276,7 @@ class MetricsBaseTool extends BaseTool {
     const info = this.undoStack.getTopUndoRedoRecord(isRedo)?.info;
     return (
       (isRedo ? translate("action.redo") : translate("action.undo")) +
-      (info ? " " + info.label : "")
+      (info ? " " + translate(info.label) : "")
     );
   }
 
@@ -552,7 +552,7 @@ class SidebearingTool extends MetricsBaseTool {
     this._draggingSelector = metricHandle.selectedSelector;
     this._prevousMetricCenter = this.getPositionedMetricCenter(this._draggingSelector);
 
-    const undoLabel = "edit sidebearings";
+    const undoLabel = translate("edit sidebearings");
     const changes = await editContext.editContinuous(
       this.generateDeltasFromEventStream(eventStream, initialEvent),
       undoLabel,
@@ -578,7 +578,7 @@ class SidebearingTool extends MetricsBaseTool {
 
     this.updateScrollAdjustBehavior();
 
-    const undoLabel = "edit sidebearings";
+    const undoLabel = translate("edit sidebearings");
     const changes = await editContext.edit(deltaX, undoLabel, event);
     this.pushUndoItem(changes, undoLabel);
   }
@@ -1116,7 +1116,7 @@ class KerningTool extends MetricsBaseTool {
       }
     }
 
-    const undoLabel = "edit kerning";
+    const undoLabel = translate("edit kerning");
     const changes = await editContext.editContinuous(
       generateValues(
         this.generateDeltasFromEventStream(eventStream, initialEvent),
@@ -1145,7 +1145,7 @@ class KerningTool extends MetricsBaseTool {
     this.updateScrollAdjustBehavior();
 
     const newValues = values.map((v) => v + deltaX);
-    const undoLabel = "edit kerning";
+    const undoLabel = translate("edit kerning");
     const changes = await editContext.edit(newValues, undoLabel, event);
     this.pushUndoItem(changes, undoLabel);
   }
@@ -1423,8 +1423,15 @@ class KerningTool extends MetricsBaseTool {
       if (!leftException) {
         contextMenuItems.push(MenuItemDivider);
       } else {
-        const suffix = sourceIdentifier ? "for this source" : "for all sources";
-        const label = `make kerning exception ${leftException} ${rightException} ${suffix}`;
+        const suffix = sourceIdentifier
+          ? translate("for this source")
+          : translate("for all sources");
+        const label = translate(
+          "make kerning exception %0 %1 %2",
+          leftException,
+          rightException,
+          suffix
+        );
         contextMenuItems.push({
           title: capitalizeFirstLetter(label),
           callback: (event) =>
@@ -1607,17 +1614,20 @@ function metricSelectionSet(selector) {
 }
 
 function getDeleteKerningPairLabel(numPairs, forThisSource) {
-  const suffix = forThisSource ? "for this source" : "for all sources";
-  const plural_s = numPairs > 1 ? "s" : "";
-  return `delete kerning pair${plural_s} ${suffix}`;
+  const suffix = forThisSource
+    ? translate("for this source")
+    : translate("for all sources");
+  return numPairs > 1
+    ? translate("delete kerning pairs %0", suffix)
+    : translate("delete kerning pair %0", suffix);
 }
 
 function messageCantEditMetricsFontReadOnly() {
-  message("Can't edit metrics", translate("dialog.cant-edit-glyph.content"));
+  message(translate("Can't edit metrics"), translate("dialog.cant-edit-glyph.content"));
 }
 
 function messageCantEditKerningFontReadOnly() {
-  message("Can't edit kerning", translate("dialog.cant-edit-glyph.content"));
+  message(translate("Can't edit kerning"), translate("dialog.cant-edit-glyph.content"));
 }
 
 function messageCantEditMetricsSomeGlyphsAreLocked(lockedGlyphNames) {
@@ -1626,9 +1636,9 @@ function messageCantEditMetricsSomeGlyphsAreLocked(lockedGlyphNames) {
     .join(", ");
 
   message(
-    "Can't edit metrics",
+    translate("Can't edit metrics"),
     lockedGlyphNames.length == 1
-      ? `Glyph '${lockedGlyphNames[0]}' is locked.`
-      : `Some glyphs are locked: ${formattedGlyphNames}`
+      ? translate("Glyph '%0' is locked.", lockedGlyphNames[0])
+      : translate("Some glyphs are locked: %0", formattedGlyphNames)
   );
 }

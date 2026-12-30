@@ -339,17 +339,23 @@ export default class CurveTrajectoryPanel extends Panel {
 
     this._displayRows = {};
     const displaySection = div({ class: "ct-section" }, [
-      div({ class: "ct-section-title" }, translate("sidebar.curve-trajectory-panel.display")),
-      div({ class: "ct-rows" }, [
-        ["showTrajectory", "trajectory", "t"],
-        ["showCircle", "circle", "c"],
-        ["showRibbon", "ribbon", "r"],
-        ["showHandles", "handles", "h"],
-        ["showRings", "rings", "n"],
-        ["showLabels", "labels", "l"],
-      ].map(([key, labelKey, shortcut]) =>
-        this._buildCheckbox(key, labelKey, shortcut)
-      )),
+      div(
+        { class: "ct-section-title" },
+        translate("sidebar.curve-trajectory-panel.display")
+      ),
+      div(
+        { class: "ct-rows" },
+        [
+          ["showTrajectory", "trajectory", "t"],
+          ["showCircle", "circle", "c"],
+          ["showRibbon", "ribbon", "r"],
+          ["showHandles", "handles", "h"],
+          ["showRings", "rings", "n"],
+          ["showLabels", "labels", "l"],
+        ].map(([key, labelKey, shortcut]) =>
+          this._buildCheckbox(key, labelKey, shortcut)
+        )
+      ),
       this._buildCheckbox(
         "onlySelected",
         "sidebar.curve-trajectory-panel.only-selected",
@@ -375,11 +381,7 @@ export default class CurveTrajectoryPanel extends Panel {
     });
     this._fixSelectedButton.addEventListener("click", () => this._fixSelected());
 
-    this._root.appendChild(
-      div({ class: "ct-section" }, [
-        this._toggleButton,
-      ])
-    );
+    this._root.appendChild(div({ class: "ct-section" }, [this._toggleButton]));
 
     this._root.appendChild(
       div({ class: "ct-section" }, [
@@ -438,10 +440,7 @@ export default class CurveTrajectoryPanel extends Panel {
         ),
         this._summary,
         this._findingsList,
-        div({ class: "ct-actions" }, [
-          this._fixSelectedButton,
-          this._fixAllButton,
-        ]),
+        div({ class: "ct-actions" }, [this._fixSelectedButton, this._fixAllButton]),
         this._fixMessage,
       ])
     );
@@ -464,9 +463,7 @@ export default class CurveTrajectoryPanel extends Panel {
       "positionedLines",
       () => this._updateFindings()
     );
-    this.editorController.fontController.addEditListener(() =>
-      this._updateFindings()
-    );
+    this.editorController.fontController.addEditListener(() => this._updateFindings());
     this.editorController.visualizationLayersSettings.addKeyListener(
       CURVE_TRAJECTORY_IDENTIFIER,
       (event) => this._updateEnabledState()
@@ -573,9 +570,10 @@ export default class CurveTrajectoryPanel extends Panel {
   }
 
   _updateEnabledState() {
-    const enabled = !!this.editorController.visualizationLayersSettings.model[
-      CURVE_TRAJECTORY_IDENTIFIER
-    ];
+    const enabled =
+      !!this.editorController.visualizationLayersSettings.model[
+        CURVE_TRAJECTORY_IDENTIFIER
+      ];
     this._toggleButton.classList.toggle("on", enabled);
     this._toggleButton.classList.toggle("off", !enabled);
     this._toggleButton.value = enabled
@@ -670,11 +668,11 @@ export default class CurveTrajectoryPanel extends Panel {
     for (const issue of this._findings) {
       const severity = SEVERITY_COLORS[issue.severity] || "ok";
       const segment = issue.segment;
-      const id = segment
-        ? `c${segment.contourIndex}·s${segment.segmentIndex}`
-        : "";
+      const id = segment ? `c${segment.contourIndex}·s${segment.segmentIndex}` : "";
 
-      const children = [span({ class: "ct-dot " + severity, style: "margin-top: 4px;" })];
+      const children = [
+        span({ class: "ct-dot " + severity, style: "margin-top: 4px;" }),
+      ];
       if (showGlyphNames) {
         children.push(span({ class: "ct-finding-glyph" }, [issue.glyphName]));
       }
@@ -683,7 +681,7 @@ export default class CurveTrajectoryPanel extends Panel {
         span({ class: "ct-finding-text" }, [
           issue.message,
           span({ class: "ct-finding-rule" }, [
-            RULE_LABELS[issue.rule] || issue.rule,
+            translate(RULE_LABELS[issue.rule] || issue.rule),
           ]),
         ])
       );

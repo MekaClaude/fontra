@@ -1,3 +1,4 @@
+import { translate } from "./texts.js";
 // demo-font.js — the practice font of the course.
 //
 // The examples need small capitals, old-style figures, swashes and the rest,
@@ -292,7 +293,7 @@ const glyphs = makeGlyphs();
 
 /** The practice font, in the shape that lab.js works with. */
 export const DEMO_FONT = Object.freeze({
-  name: "Practice font",
+  name: translate("Practice font"),
   unitsPerEm: 1000,
   ascender: 860,
   descender: -300,

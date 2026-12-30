@@ -60,6 +60,15 @@ To build a self-contained application, set up a Python 3.11 (or higher) virtual 
 
     pyinstaller FontraPak.spec -y
 
+## AI agents
+
+Fontra Pak Desktop also contains a small program without a window, `Fontra Pak MCP`
+(`FontraPakMCP.py`), that AI agents such as Claude use to work on fonts. It is the
+server in [`fontra-mcp`](../fontra-mcp/README.md). The person allows it, and chooses the
+folders, in the window of `aiagents.py`. To check a built one:
+
+    node scripts/check_mcp.mjs "dist/Fontra Pak Desktop/Fontra Pak MCP" ../test-common/fonts/MutatorSans.fontra checked
+
 ## How it works
 
 Drop a font file onto application icon, or launch the application, and drop a font file onto the drop area or use the "Open File..." button to choose one. Or use the "New font..." button to create a new font.

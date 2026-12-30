@@ -4,6 +4,9 @@
 #
 #   state              windows and tabs           texts           all texts, to read messages
 #   button|<regex>     press a native button      tab|<regex>     choose a tab
+#   openmenu|<regex>   click a native button that opens a menu
+#   menuitem|<regex>   choose from an open native menu
+#   check|<regex>      toggle a native checkbox
 #   savedialog|<path>  fill in "Save" and confirm shot|<name>     picture of the window
 #   rect               size, dpi, maximized       hit|x,y         what Windows sees there
 #   nc|x,y,msg,hit     title bar mouse message    wheel|x,y,delta real wheel message
@@ -17,6 +20,9 @@ using System; using System.Runtime.InteropServices;
 public class V {
   [StructLayout(LayoutKind.Sequential)] public struct R { public int l, t, r, b; }
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out R r);
+  [StructLayout(LayoutKind.Sequential)] public struct P { public int x, y; }
+  [DllImport("user32.dll")] public static extern bool ScreenToClient(IntPtr h, ref P p);
+  [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, int m, IntPtr w, IntPtr l);
   [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr h);
   [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
   [DllImport("user32.dll")] public static extern int GetDpiForWindow(IntPtr h);
@@ -55,6 +61,30 @@ function Invoke-Command2($verb, $arg) {
         if ($b) { Invoke-Element $b; return 'pressed' }
       }
       'no such button'
+    }
+    'check' {
+      foreach ($h in $windows) {
+        $b = Get-Elements $h $Type::CheckBox | Where-Object { $_.Current.Name -match $arg } | Select-Object -First 1
+        if ($b) { $p = $b.GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern); $p.Toggle(); return "now $($p.Current.ToggleState)" }
+      }
+      'no such checkbox'
+    }
+    'openmenu' {
+      # Invoke would wait until the menu is closed, so post a click to the window
+      $b = Get-Elements $main $Type::Button | Where-Object { $_.Current.Name -match $arg } | Select-Object -First 1
+      if (-not $b) { return 'no such button' }
+      $r = $b.Current.BoundingRectangle; $p = New-Object V+P
+      $p.x = [int]($r.X + $r.Width / 2); $p.y = [int]($r.Y + $r.Height / 2)
+      [void][V]::ScreenToClient($main, [ref]$p); $at = [IntPtr](($p.y -shl 16) -bor ($p.x -band 0xFFFF))
+      [void][V]::PostMessage($main, 0x200, $None, $at); [void][V]::PostMessage($main, 0x201, [IntPtr]1, $at); [void][V]::PostMessage($main, 0x202, $None, $at)
+      'clicked'
+    }
+    'menuitem' {
+      foreach ($h in $windows) {
+        $b = Get-Elements $h $Type::MenuItem | Where-Object { $_.Current.Name -match $arg } | Select-Object -First 1
+        if ($b) { Invoke-Element $b; return 'pressed' }
+      }
+      'no such menu item'
     }
     'tab' {
       foreach ($h in $windows) {

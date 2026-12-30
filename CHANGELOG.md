@@ -4,15 +4,34 @@
 
 ### New Features
 
+- Save versions of a font (ctrl/cmd-S), by name or automatically while you work. The "Version history" window in the File menu shows which glyphs changed since a version, and restores the whole font or only the selected glyphs. For .fontra, .ufo, .designspace and .rcjk.
+- Duplicate a font, or open a saved version as a copy, from the File menu.
 - [editor] Add a Shape Builder tool: drag across the pieces of overlapping shapes to merge them, or alt-drag to erase them.
+- [images] Add an Images page (Font menu): keep scans and sketches in the font, straighten and adjust them, crop letters with a rectangle, an ellipse or a pen path that stay editable, and place the crops in glyphs as background images. Works with .fontra, .designspace, .ufo and .rcjk.
+- [fontra-pak] Fontra Pak Desktop finds, downloads and installs new versions. It asks first, and opens your fonts again afterwards.
+- [fontra-pak] Fontra Pak Desktop comes with the MCP server for AI agents, so Claude can work on your fonts without installing Python. It is off until you allow it: choose Settings > AI Agents (File > AI Agents on macOS), pick the folders it can use, and add Fontra to Claude with one click.
+- [mcp] AI agents can look at pictures of the letters they make, build accented letters, set the spacing in all masters, check glyphs, and undo what they changed.
 
 ### Improvements
 
+- [mcp] A font can be open in Fontra while an agent works on it: edits of the person are kept. Questions about a whole font are answered much faster.
+- [export] Everything in a font survives exporting as .ufo, .designspace or .rcjk and opening the result in Fontra again: vertical kerning, sources that are switched off, custom line metrics, names of layers and axes, custom data, etc.
+- [fontra-pak] Dropping the folder of a variable font that was exported as UFO opens the font, and the message after an export has a button to open the result.
 - [export] Exporting a variable font as .ufo now writes a folder with a UFO for each source and a .designspace file, instead of failing.
+- [export] Exporting a font with many glyphs is much faster, except as .fontra and .rcjk. The previous export can be turned on in the preferences of Fontra Pak.
+- [export] Lines with a stroke weight are exported as shapes, so they no longer have to be converted first. The font itself keeps the lines, and so does an export as .fontra.
 - [export] Tell the user when the chosen format has no (standard) place for some of the font data.
 
 ### Fixes
 
+- The first shape that is drawn after the font was loaded again, for example because another program changed it, is no longer lost.
+- Edits are no longer lost when a font is closed right after them, or when they are made while a version is being saved.
+- On Windows, the first change after opening a .fontra font is no longer lost. Saving a version looked like a change from outside, so the font was loaded again.
+- [designspace backend] Write a background image to each UFO that uses it, instead of only to the first.
+- [designspace backend] Don't let layers with the same name replace each other, or turn a loose layer into a source. Keep background layers with the source they belong to.
+- [designspace backend] Keep the status of the sources of glyph axes, and keep groups that are not for kerning.
+- [ufo backend] Keep the alignment zones and locked guidelines when exporting.
+- [rcjk backend] Don't fail on anchors without a name, and keep the name of the default layer, so its background layers stay with it.
 - [rcjk backend] Keep kerning, conditional substitutions, glyph infos, background images, glyph guidelines, vertical metrics, stroke weights and component skew. These were dropped, or made the export fail.
 - [export] A failed or cancelled export no longer leaves an incomplete file behind, and leaves a previous export with the same name as it was.
 - [export] Keep the OS/2 weight and width class when exporting as .designspace, and keep glyphs whose sources share a layer.

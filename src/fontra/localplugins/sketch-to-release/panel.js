@@ -16,6 +16,7 @@ import {
 } from "./path.js";
 import { sketchSheetSVG } from "./sheet.js";
 import { readOutlines, takeSnapshot } from "./snapshot.js";
+import { translate, translateDocument } from "./texts.js";
 
 export const PANEL_ID = "sketch-to-release";
 const SCHOOL_PANEL_ID = "type-design-course";
@@ -23,8 +24,8 @@ const SCHOOL_PANEL_ID = "type-design-course";
 // The other courses this one links to. Each is a plug-in that may be off. Its
 // panel element is named after its id, and has an openLesson(lessonId) method.
 const COURSES = {
-  opentype: { id: "opentype-course", title: "OpenType Features" },
-  components: { id: "variable-components", title: "Variable Components" },
+  opentype: { id: "opentype-course", title: translate("OpenType Features") },
+  components: { id: "variable-components", title: translate("Variable Components") },
 };
 const REFRESH_DELAY = 600;
 
@@ -95,7 +96,11 @@ tr > :first-child { text-align: left; }
   border: 1px solid var(--accent-color); border-radius: var(--ui-radius-m); padding: .5em .7em; font-size: .9em; }
 `;
 
-const STATUS_WORDS = { pass: "Done", todo: "To do", look: "Look" };
+const STATUS_WORDS = {
+  pass: translate("Done"),
+  todo: translate("To do"),
+  look: translate("Look"),
+};
 const KINDS = [
   "course",
   "book",
@@ -108,7 +113,7 @@ const KINDS = [
 
 async function fetchDocument(url) {
   const response = await fetch(url);
-  if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
+  if (!response.ok) throw new Error(translate("%0: HTTP %1", url, response.status));
   return response.json();
 }
 
@@ -163,9 +168,13 @@ export class SketchToReleasePanel extends HTMLElement {
       ]);
       const errors = validatePath(path, library);
       if (errors.length) throw new Error(errors.join(" "));
-      this.path = path;
-      this.library = library.resources;
-      this.libraryNote = library.note;
+      this.path = translateDocument(path);
+      // The titles stay as they are, and the filters use the ids
+      this.library = library.resources.map((resource) => ({
+        ...resource,
+        why: translate(resource.why),
+      }));
+      this.libraryNote = translate(library.note);
       if (!this.stage) this.view = "path";
     } catch (error) {
       console.error("Sketch to Release: could not load the path.", error);
@@ -244,7 +253,7 @@ export class SketchToReleasePanel extends HTMLElement {
 
   _save() {
     if (!saveRecord(this.storage, this.projectId, this.record)) {
-      this.notice = "Your ticks could not be saved in this browser.";
+      this.notice = translate("Your ticks could not be saved in this browser.");
     }
   }
 
@@ -266,12 +275,12 @@ export class SketchToReleasePanel extends HTMLElement {
   actionLabel(action) {
     const [kind] = action.split(":");
     return {
-      text: "Show in the editor",
-      fontinfo: "Open font info",
-      export: "Export",
-      sheet: "Print a sketch sheet",
-      parts: "Find the key parts",
-      opentype: "Open the feature lesson",
+      text: translate("Show in the editor"),
+      fontinfo: translate("Open font info"),
+      export: translate("Export"),
+      sheet: translate("Print a sketch sheet"),
+      parts: translate("Find the key parts"),
+      opentype: translate("Open the feature lesson"),
     }[kind];
   }
 
@@ -330,9 +339,9 @@ export class SketchToReleasePanel extends HTMLElement {
     if (available) {
       actions.doPerformAction(available);
     } else {
-      this.notice =
-        "Export is not available here. Open the font in the desktop app and use " +
-        "File, Export as. You can also use the Guided Studio in the Type Design School.";
+      this.notice = translate(
+        "Export is not available here. Open the font in the desktop app and use File, Export as. You can also use the Guided Studio in the Type Design School."
+      );
     }
   }
 
@@ -346,7 +355,9 @@ export class SketchToReleasePanel extends HTMLElement {
     // sheet is saved as a file instead.
     if (!globalThis.open(url)) {
       el("a", { href: url, download: "sketch-sheet.svg" }).click();
-      this.notice = "The sheet was saved as sketch-sheet.svg. Print it at 100%.";
+      this.notice = translate(
+        "The sheet was saved as sketch-sheet.svg. Print it at 100%."
+      );
     }
     setTimeout(() => URL.revokeObjectURL(url), 60000);
   }
@@ -355,7 +366,9 @@ export class SketchToReleasePanel extends HTMLElement {
   openLesson(lessonId) {
     const school = document.querySelector("type-design-course-panel");
     if (!school) {
-      this.notice = "Turn on the Type Design School plug-in to open this lesson.";
+      this.notice = translate(
+        "Turn on the Type Design School plug-in to open this lesson."
+      );
       this.render();
       return;
     }
@@ -370,9 +383,9 @@ export class SketchToReleasePanel extends HTMLElement {
   _openCourseLesson({ id, title }, lessonId) {
     const course = document.querySelector(`${id}-panel`);
     if (!course) {
-      this.notice = `Turn on the ${title} plug-in to open this lesson.`;
+      this.notice = translate("Turn on the %0 plug-in to open this lesson.", title);
     } else if (!course.openLesson?.(lessonId)) {
-      this.notice = `The ${title} plug-in does not have this lesson.`;
+      this.notice = translate("The %0 plug-in does not have this lesson.", title);
     } else {
       this._showPanel(id);
     }
@@ -391,11 +404,13 @@ export class SketchToReleasePanel extends HTMLElement {
   render() {
     if (this.error || !this.path) {
       this.wrap.replaceChildren(
-        el("h2", {}, "Sketch to Release"),
+        el("h2", {}, translate("Sketch to Release")),
         el(
           "p",
           {},
-          this.error ? `The path could not be loaded. ${this.error}` : "Loading…"
+          this.error
+            ? translate("The path could not be loaded. %0", this.error)
+            : translate("Loading…")
         )
       );
       return;
@@ -416,9 +431,9 @@ export class SketchToReleasePanel extends HTMLElement {
       el(
         "div",
         { class: "tabs" },
-        tab("path", "Path"),
-        tab("parts", "Key parts"),
-        tab("library", "Library")
+        tab("path", translate("Path")),
+        tab("parts", translate("Key parts")),
+        tab("library", translate("Library"))
       ),
       ...(this.notice
         ? [el("p", { class: "notice", role: "status" }, this.notice)]
@@ -445,15 +460,27 @@ export class SketchToReleasePanel extends HTMLElement {
         { class: "bar" },
         el("i", { style: `width:${(finished / total) * 100}%` })
       ),
-      el("p", { class: "soft" }, `${finished} of ${total} stages done for this font`),
+      el(
+        "p",
+        { class: "soft" },
+        translate("%0 of %1 stages done for this font", finished, total)
+      ),
       next
         ? btn(
-            `${this.record.stageId ? "Continue" : "Start"}: ${next.title}`,
+            translate(
+              "%0: %1",
+              this.record.stageId ? translate("Continue") : translate("Start"),
+              next.title
+            ),
             () => this.open("stage", next.id),
             { class: "primary" }
           )
-        : el("p", {}, "Every stage is done. Congratulations on your release!"),
-      el("h3", {}, "All stages"),
+        : el(
+            "p",
+            {},
+            translate("Every stage is done. Congratulations on your release!")
+          ),
+      el("h3", {}, translate("All stages")),
       ...this.path.stages.map((stage, index) => {
         const { done, total: parts, complete } = status(stage);
         return el(
@@ -468,7 +495,7 @@ export class SketchToReleasePanel extends HTMLElement {
             "span",
             { class: "t" },
             stage.title + (stage.optional ? " (optional)" : ""),
-            el("small", {}, `${done} of ${parts} · ${stage.goal}`)
+            el("small", {}, `${translate("%0 of %1", done, parts)} · ${stage.goal}`)
           )
         );
       }),
@@ -478,11 +505,15 @@ export class SketchToReleasePanel extends HTMLElement {
   _checkRows(stage) {
     if (this.checkError) {
       return [
-        el("p", { class: "notice" }, `The font could not be read: ${this.checkError}`),
+        el(
+          "p",
+          { class: "notice" },
+          translate("The font could not be read: %0", this.checkError)
+        ),
       ];
     }
     const results = this.results[stage.id];
-    if (!results) return [el("p", { class: "soft" }, "Reading the font…")];
+    if (!results) return [el("p", { class: "soft" }, translate("Reading the font…"))];
     return results.map((result) =>
       el(
         "div",
@@ -541,30 +572,35 @@ export class SketchToReleasePanel extends HTMLElement {
       el(
         "p",
         { class: "soft" },
-        `Stage ${index + 1} of ${this.path.stages.length}${stage.optional ? ", optional" : ""}`
+        translate(
+          "Stage %0 of %1%2",
+          index + 1,
+          this.path.stages.length,
+          stage.optional ? translate(", optional") : ""
+        )
       ),
       el("h2", {}, stage.title),
       el("p", {}, stage.goal),
-      el("p", { class: "soft" }, `You will have: ${stage.result}`),
-      el("h3", {}, "What to know"),
+      el("p", { class: "soft" }, translate("You will have: %0", stage.result)),
+      el("h3", {}, translate("What to know")),
       ...stage.ideas.map((text) => el("p", {}, text)),
       stage.id === "brief" ? this._renderBrief() : null,
-      el("h3", {}, "Do this"),
+      el("h3", {}, translate("Do this")),
       el("ol", {}, ...steps),
       el(
         "div",
         { class: "drill" },
-        el("b", {}, `${stage.drill.minutes}-minute drill`),
+        el("b", {}, translate("%0-minute drill", stage.drill.minutes)),
         el("p", {}, stage.drill.text)
       ),
-      stage.checks.length ? el("h3", {}, "What your font shows") : null,
+      stage.checks.length ? el("h3", {}, translate("What your font shows")) : null,
       stage.checks.length ? this.checkBox : null,
-      stage.checks.length ? btn("Check again", () => this.refresh()) : null,
-      el("h3", {}, "Before you move on"),
+      stage.checks.length ? btn(translate("Check again"), () => this.refresh()) : null,
+      el("h3", {}, translate("Before you move on")),
       ...selfChecks,
-      el("h3", {}, "Common mistakes"),
+      el("h3", {}, translate("Common mistakes")),
       el("ul", {}, ...stage.mistakes.map((text) => el("li", {}, text))),
-      el("h3", {}, "Go deeper in the Type Design School"),
+      el("h3", {}, translate("Go deeper in the Type Design School")),
       el(
         "div",
         { class: "row" },
@@ -572,15 +608,17 @@ export class SketchToReleasePanel extends HTMLElement {
           btn(this.path.schoolLessons[id], () => this.openLesson(id))
         )
       ),
-      el("h3", {}, "Books, courses and tutorials"),
+      el("h3", {}, translate("Books, courses and tutorials")),
       ...resources.map((item) => this._renderResource(item)),
       el(
         "div",
         { class: "row" },
         previous ? btn("← Previous", () => this.open("stage", previous.id)) : null,
-        btn("All stages", () => this.open("path")),
+        btn(translate("All stages"), () => this.open("path")),
         next
-          ? btn("Next stage →", () => this.open("stage", next.id), { class: "primary" })
+          ? btn(translate("Next stage →"), () => this.open("stage", next.id), {
+              class: "primary",
+            })
           : null
       ),
     ];
@@ -589,10 +627,15 @@ export class SketchToReleasePanel extends HTMLElement {
   _renderParts() {
     if (this.checkError) {
       return [
-        el("p", { class: "notice" }, `The font could not be read: ${this.checkError}`),
+        el(
+          "p",
+          { class: "notice" },
+          translate("The font could not be read: %0", this.checkError)
+        ),
       ];
     }
-    if (!this.analyses) return [el("p", { class: "soft" }, "Measuring the font…")];
+    if (!this.analyses)
+      return [el("p", { class: "soft" }, translate("Measuring the font…"))];
     const current =
       this.analyses.find(({ source }) => source.id === this.partsSourceId) ||
       this.analyses.find(({ source }) => source.isDefault) ||
@@ -613,7 +656,7 @@ export class SketchToReleasePanel extends HTMLElement {
     return el(
       "div",
       {},
-      el("h3", {}, "Your brief"),
+      el("h3", {}, translate("Your brief")),
       ...BRIEF_FIELDS.map(([key, label]) => {
         const area = el("textarea", { rows: 2, value: this.record.brief[key] || "" });
         area.addEventListener("input", () => {
@@ -626,7 +669,11 @@ export class SketchToReleasePanel extends HTMLElement {
   }
 
   _renderResource(item) {
-    const cost = { free: "Free", paid: "Paid", mixed: "Some free" }[item.cost];
+    const cost = {
+      free: translate("Free"),
+      paid: translate("Paid"),
+      mixed: translate("Some free"),
+    }[item.cost];
     return el(
       "div",
       { class: "item" },
@@ -636,7 +683,7 @@ export class SketchToReleasePanel extends HTMLElement {
         item.title
       ),
       el("br"),
-      el("small", {}, `${item.by} · ${item.kind} · ${cost}`),
+      el("small", {}, `${item.by} · ${translate(item.kind)} · ${cost}`),
       el("div", {}, item.why)
     );
   }
@@ -646,14 +693,18 @@ export class SketchToReleasePanel extends HTMLElement {
     const draw = () => {
       const found = filterResources(this.library, this.filter);
       results.replaceChildren(
-        el("p", { class: "soft" }, `${found.length} of ${this.library.length}`),
+        el(
+          "p",
+          { class: "soft" },
+          translate("%0 of %1", found.length, this.library.length)
+        ),
         ...found.map((item) => this._renderResource(item))
       );
     };
     const search = el("input", {
       type: "search",
-      placeholder: "Search",
-      ariaLabel: "Search the library",
+      placeholder: translate("Search"),
+      ariaLabel: translate("Search the library"),
       value: this.filter.query,
     });
     search.addEventListener("input", () => {
@@ -662,9 +713,9 @@ export class SketchToReleasePanel extends HTMLElement {
     });
     const kinds = el(
       "select",
-      { ariaLabel: "Kind" },
-      el("option", { value: "" }, "Everything"),
-      ...KINDS.map((kind) => el("option", { value: kind }, kind))
+      { ariaLabel: translate("Kind") },
+      el("option", { value: "" }, translate("Everything")),
+      ...KINDS.map((kind) => el("option", { value: kind }, translate(kind)))
     );
     kinds.value = this.filter.kind;
     kinds.addEventListener("change", () => {
@@ -681,9 +732,15 @@ export class SketchToReleasePanel extends HTMLElement {
     });
     draw();
     return [
-      el("h2", {}, "Library"),
+      el("h2", {}, translate("Library")),
       el("p", { class: "soft" }, this.libraryNote),
-      el("div", { class: "row" }, search, kinds, el("label", {}, free, " Free only")),
+      el(
+        "div",
+        { class: "row" },
+        search,
+        kinds,
+        el("label", {}, free, translate(" Free only"))
+      ),
       results,
     ];
   }

@@ -173,17 +173,28 @@ function getHelpMenu() {
             window.open("https://discord.gg/SeZWugEYzd", "fontra.discord");
           },
         },
+        // For developers. A web browser has its own command for this.
+        ...(window.fontraPak?.viewSource
+          ? [
+              MenuItemDivider,
+              {
+                title: translate("menubar.help.view-source"),
+                callback: () => window.fontraPak.viewSource(),
+              },
+            ]
+          : []),
       ];
     },
   };
 }
 
 // What the desktop app can do from any page
-function getDesktopFileMenuItems(exportItems) {
+function getDesktopFileMenuItems(versionItems, exportItems) {
   const { command } = window.fontraPak;
   return [
     { title: translate("menubar.file.new"), callback: () => command("new") },
     { title: translate("menubar.file.open"), callback: () => command("open") },
+    ...(versionItems.length ? [MenuItemDivider, ...versionItems] : []),
     ...(exportItems.length ? [MenuItemDivider, ...exportItems] : []),
     MenuItemDivider,
     { title: translate("menubar.file.quit"), callback: () => command("quit") },
@@ -203,11 +214,25 @@ function getFileMenuItems(viewController) {
         })),
     },
   ];
+  const versionItems = viewController.fontController?.canHaveVersions
+    ? [
+        { actionIdentifier: "action.save-version" },
+        { actionIdentifier: "action.version-history" },
+        { actionIdentifier: "action.duplicate-font" },
+      ]
+    : [];
   if (window.fontraPak?.command) {
-    return getDesktopFileMenuItems(exportFormats.length ? exportItems : []);
+    return getDesktopFileMenuItems(
+      versionItems,
+      exportFormats.length ? exportItems : []
+    );
   }
-  if (exportFormats.length > 0) {
-    return exportItems;
+  if (exportFormats.length > 0 || versionItems.length > 0) {
+    return [
+      ...versionItems,
+      ...(versionItems.length && exportFormats.length ? [MenuItemDivider] : []),
+      ...(exportFormats.length ? exportItems : []),
+    ];
   } else {
     return [
       {
@@ -255,6 +280,7 @@ const fontOverviewInfoKeys = [
 function getFontMenuItems(viewController) {
   const menuItems = [
     ["font-overview.title", null],
+    ["images.title", null, "images"],
     [undefined, undefined], // divider
     ["font-info.title", "#font-info-panel"],
     ["axes.title", "#axes-panel"],
@@ -264,11 +290,15 @@ function getFontMenuItems(viewController) {
     ["cross-axis-mapping.title", "#cross-axis-mapping-panel"],
     ["development-status-definitions.title", "#development-status-definitions-panel"],
   ];
-  return menuItems.map(([title, panelID]) =>
+  return menuItems.map(([title, panelID, page]) =>
     title
       ? {
           title: translate(title),
           callback: () => {
+            if (page) {
+              openPage(page, viewController.projectIdentifier);
+              return;
+            }
             const url = new URL(window.location);
             url.hash = "";
             const openNewTab = !url.pathname.includes("fontinfo") || !panelID;
@@ -311,11 +341,36 @@ function getGlyphMenuItems() {
   return [];
 }
 
+// A page about the whole font, in a tab of its own
+function openPage(page, projectIdentifier) {
+  const url = new URL(window.location);
+  if (url.pathname.endsWith(`/${page}.html`)) {
+    return;
+  }
+  url.hash = "";
+  url.pathname = rerouteViewPath(url.pathname, page);
+  window.open(url.toString(), `fontra.${page}.${projectIdentifier}`);
+}
+
 function rerouteViewPath(path, targetView) {
   return targetView + ".html";
 }
 
 // Default action infos
+
+{
+  const topic = "0020-action-topics.menu.file";
+
+  registerActionInfo("action.save-version", {
+    topic,
+    sortIndex: 0,
+    defaultShortCuts: [{ baseKey: "s", commandKey: true }],
+  });
+
+  registerActionInfo("action.version-history", { topic, sortIndex: 1 });
+
+  registerActionInfo("action.duplicate-font", { topic, sortIndex: 2 });
+}
 
 {
   const topic = "0030-action-topics.menu.edit";

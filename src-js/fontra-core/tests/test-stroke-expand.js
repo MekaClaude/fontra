@@ -12,6 +12,7 @@ import { recordChanges } from "@fontra/core/change-recorder.js";
 import { VarPackedPath } from "@fontra/core/var-path.js";
 import { Bezier } from "bezier-js";
 import { expect } from "chai";
+import { getTestData } from "./test-support.js";
 
 const line = (...coords) => ({
   isClosed: false,
@@ -264,6 +265,17 @@ describe("stroke-expand", () => {
     applyChange({ path }, setChanges.rollbackChange);
     expect(path.coordinates).to.deep.equal(original.coordinates);
     expect(getStrokedContourIndices(path)).to.deep.equal([]);
+  });
+
+  it("gives what the Python version for exporting is tested against", () => {
+    // If this is a wanted change: see scripts/rebuild-stroke-expand-test-data.mjs
+    for (const { contours, strokes, expected } of getTestData(
+      "stroke-expand-test-data.json"
+    )) {
+      const result = expandContours(contours, strokes);
+      // Through JSON, as that has no -0
+      expect(JSON.parse(JSON.stringify(result))).to.deep.equal(expected);
+    }
   });
 
   it("is fast enough to redraw on every frame", () => {

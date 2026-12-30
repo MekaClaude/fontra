@@ -6,12 +6,13 @@
 
 import { installLayer } from "../_shared/layer.js";
 import { state, strokesFor } from "./sketch-store.js";
+import { translate } from "./texts.js";
 
 export const LAYER_IDENTIFIER = "com.fontra.plugins.sketch-layer.overlay";
 
 export const layerDef = {
   identifier: LAYER_IDENTIFIER,
-  name: "Sketch layer",
+  name: translate("Sketch layer"),
   selectionFunc: (visContext) => visContext.glyphsBySelectionMode?.all || [],
   userSwitchable: true,
   defaultOn: true,
@@ -20,7 +21,7 @@ export const layerDef = {
 };
 
 export function registerLayer(editor) {
-  installLayer(editor, layerDef, "Sketch Layer");
+  installLayer(editor, layerDef, translate("Sketch Layer"));
 }
 
 export function drawSketches({ context, positionedGlyph }) {

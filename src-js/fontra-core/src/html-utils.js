@@ -202,6 +202,9 @@ export const section = createDomElement.bind(null, "section");
 export const input = createDomElement.bind(null, "input");
 export const label = createDomElement.bind(null, "label");
 export const span = createDomElement.bind(null, "span");
+export const h1 = createDomElement.bind(null, "h1");
+export const h2 = createDomElement.bind(null, "h2");
+export const h3 = createDomElement.bind(null, "h3");
 export const hr = createDomElement.bind(null, "hr");
 export const link = createDomElement.bind(null, "link");
 export const select = createDomElement.bind(null, "select");
@@ -211,5 +214,6 @@ export const details = createDomElement.bind(null, "details");
 export const summary = createDomElement.bind(null, "summary");
 export const b = createDomElement.bind(null, "b");
 export const i = createDomElement.bind(null, "i");
+export const p = createDomElement.bind(null, "p");
 export const pre = createDomElement.bind(null, "pre");
 // Let's add more once needed

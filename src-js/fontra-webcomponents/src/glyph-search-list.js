@@ -11,6 +11,7 @@ import {
 } from "@fontra/core/utils.ts";
 import { GlyphSearchField } from "./glyph-search-field.js";
 import { UIList } from "./ui-list.js";
+import { translateText } from "@fontra/core/translate-text.js";
 
 export class GlyphSearchList extends SimpleElement {
   static styles = `
@@ -56,24 +57,21 @@ export class GlyphSearchList extends SimpleElement {
       },
       {
         key: "glyphName",
-        title: "glyph name",
-        width: "clamp(6em, 100cqw - 11em, 16em)",
+        title: translateText("glyph name"),
+        width: "clamp(4.9em, 0.55 * var(--list-width) - 3.7em, 16em)",
         isIdentifierKey: true,
         get: (item) => item.glyphName,
         cellFactory: (item, description) => this._cellFactory(item, description),
       },
       {
         key: "unicode",
-        width: "fit-content",
+        flexible: true,
         get: (item) => item.codePoints.map(makeUPlusStringFromCodePoint).join(","),
         cellFactory: (item, description) => this._cellFactory(item, description),
       },
     ];
     const glyphNamesList = new UIList();
     glyphNamesList.appendStyle(`
-      :host {
-        container-type: inline-size;
-      }
       .dimmed {
         color: #999;
       }
@@ -124,7 +122,7 @@ export class GlyphSearchList extends SimpleElement {
         html.span(
           {
             class: `glyph-part-badge ${partKind}`,
-            title: `Non-exporting ${partKind} glyph`,
+            title: translateText("Non-exporting %0 glyph", partKind),
           },
           [partKind]
         ),

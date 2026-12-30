@@ -12,24 +12,42 @@
 import * as html from "@fontra/core/html-utils.js";
 import "@fontra/core/theme-settings.js";
 import {
-  FEATURE_CATEGORIES,
-  FEATURE_GUIDE,
+  FEATURE_CATEGORIES as CATEGORIES,
+  FEATURE_GUIDE as GUIDE,
   FEATURE_GUIDE_VERSION,
 } from "./feature-guide-data.js";
 import {
   FEATURE_TUTORIALS,
   TUTORIAL_CHANNEL,
   TUTORIAL_PROGRESS_KEY,
-  getTutorial,
+  getTutorial as getEnglishTutorial,
   readTutorialProgress,
   resumeStep,
   runsInEditor,
   setPendingTutorial,
   writeTutorialProgress,
 } from "./feature-tutorials.js";
+import { ensureLanguageHasLoaded } from "@fontra/core/localization.js";
+import { translateDocument, translateText } from "@fontra/core/translate-text.js";
+
+// The statuses and the ids are also English words: translate the texts only
+await ensureLanguageHasLoaded;
+document.title = translateText("Fontra Feature Guide");
+const FEATURE_CATEGORIES = CATEGORIES.map((category) => translateText(category));
+const FEATURE_GUIDE = GUIDE.map((entry) => ({
+  ...translateDocument(entry),
+  id: entry.id,
+  status: entry.status,
+  related: entry.related,
+}));
+const getTutorial = (id) => translateDocument(getEnglishTutorial(id));
 
 const STATUSES = ["new", "beta", "stable"];
-const STATUS_LABELS = { new: "New", beta: "Beta", stable: "Stable" };
+const STATUS_LABELS = {
+  new: translateText("New"),
+  beta: translateText("Beta"),
+  stable: translateText("Stable"),
+};
 
 const state = {
   search: "",
@@ -112,16 +130,20 @@ function buildHeader() {
 
   headerElement.append(
     html.div({ class: "guide-title-row" }, [
-      html.createDomElement("h1", { class: "guide-title" }, ["Fontra Feature Guide"]),
-      html.span({ class: "guide-version" }, [`as of ${FEATURE_GUIDE_VERSION}`]),
+      html.createDomElement("h1", { class: "guide-title" }, [
+        translateText("Fontra Feature Guide"),
+      ]),
+      html.span({ class: "guide-version" }, [
+        translateText("as of %0", FEATURE_GUIDE_VERSION),
+      ]),
       html.span({ class: "guide-progress", id: "guide-progress" }),
     ]),
     html.input({
       "class": "guide-search",
       "id": "guide-search",
       "type": "search",
-      "aria-label": "Search features",
-      "placeholder": "Search features, tools, UI locations…",
+      "aria-label": translateText("Search features"),
+      "placeholder": translateText("Search features, tools, UI locations…"),
       "oninput": (event) => {
         state.search = event.target.value;
         update();
@@ -130,7 +152,7 @@ function buildHeader() {
     html.div({ class: "guide-filters" }, [
       ...["all", ...STATUSES].map((status) =>
         chip(
-          status === "all" ? "All statuses" : STATUS_LABELS[status],
+          status === "all" ? translateText("All statuses") : STATUS_LABELS[status],
           () => state.status === status,
           () => {
             state.status = status;
@@ -140,7 +162,7 @@ function buildHeader() {
         )
       ),
       chip(
-        "With a mini tutorial",
+        translateText("With a mini tutorial"),
         () => state.tutorialsOnly,
         () => {
           state.tutorialsOnly = !state.tutorialsOnly;
@@ -152,7 +174,7 @@ function buildHeader() {
         {
           "class": "guide-chip",
           "id": "guide-category",
-          "aria-label": "Category",
+          "aria-label": translateText("Category"),
           "onchange": (event) => {
             state.category = event.target.value;
             state.search = "";
@@ -160,7 +182,7 @@ function buildHeader() {
           },
         },
         [
-          html.option({ value: "all" }, ["All categories"]),
+          html.option({ value: "all" }, [translateText("All categories")]),
           ...FEATURE_CATEGORIES.map((category) =>
             html.option({ value: category }, [category])
           ),
@@ -180,8 +202,10 @@ function updateHeader() {
   for (const chip of headerElement.querySelectorAll("button.guide-chip")) {
     chip.updateSelected();
   }
-  document.getElementById("guide-count").textContent =
-    `${visibleEntries().length} shown`;
+  document.getElementById("guide-count").textContent = translateText(
+    "%0 shown",
+    visibleEntries().length
+  );
   updateTutorialProgress();
 }
 
@@ -198,17 +222,22 @@ function updateTutorialProgress() {
   const progress = readTutorialProgress();
   const ids = Object.keys(FEATURE_TUTORIALS);
   const numDone = ids.filter((id) => progress[id]?.done).length;
-  document.getElementById("guide-progress").textContent =
-    `${numDone} of ${ids.length} mini tutorials done`;
+  document.getElementById("guide-progress").textContent = translateText(
+    "%0 of %1 mini tutorials done",
+    numDone,
+    ids.length
+  );
   for (const element of mainElement.querySelectorAll("[data-tutorial-mark]")) {
     const isDone = !!progress[element.dataset.tutorialMark]?.done;
-    element.textContent = isDone ? "✓ Tutorial done" : "Mini tutorial";
+    element.textContent = isDone
+      ? translateText("✓ Tutorial done")
+      : translateText("Mini tutorial");
     element.classList.toggle("done", isDone);
   }
   for (const element of mainElement.querySelectorAll("[data-tutorial-start]")) {
     element.textContent = resumeStep(element.dataset.tutorialStart)
-      ? "Continue in the editor"
-      : "Start in the editor";
+      ? translateText("Continue in the editor")
+      : translateText("Start in the editor");
   }
   for (const element of mainElement.querySelectorAll("[data-tutorial-done]")) {
     element.checked = !!progress[element.dataset.tutorialDone]?.done;
@@ -228,7 +257,7 @@ function makeTutorial(entry) {
       html.createDomElement("li", {}, [
         step.text,
         ...(step.tip
-          ? [html.div({ class: "tutorial-tip" }, [`Tip: ${step.tip}`])]
+          ? [html.div({ class: "tutorial-tip" }, [translateText("Tip: %0", step.tip)])]
           : []),
       ])
     )
@@ -242,34 +271,39 @@ function makeTutorial(entry) {
         updateTutorialProgress();
       },
     }),
-    "I did this tutorial",
+    translateText("I did this tutorial"),
   ]);
 
   const inEditor = runsInEditor(tutorial);
-  return html.section({ "class": "tutorial", "aria-label": "Mini tutorial" }, [
-    html.createDomElement("h4", { class: "tutorial-title" }, [
-      `Mini tutorial, about ${tutorial.minutes} min`,
-    ]),
-    html.createDomElement("p", { class: "tutorial-goal" }, [tutorial.goal]),
-    ...(inEditor
-      ? [
-          html.div({}, [
-            html.button({
-              "class": "tutorial-start",
-              "type": "button",
-              "data-tutorialStart": entry.id,
-              "onclick": () => startInEditor(entry.id, message),
-            }),
-          ]),
-          message,
-        ]
-      : []),
-    html.details({ open: inEditor ? undefined : true }, [
-      html.summary({}, [`Read the ${tutorial.steps.length} steps here`]),
-      steps,
-      doneLabel,
-    ]),
-  ]);
+  return html.section(
+    { "class": "tutorial", "aria-label": translateText("Mini tutorial") },
+    [
+      html.createDomElement("h4", { class: "tutorial-title" }, [
+        translateText("Mini tutorial, about %0 min", tutorial.minutes),
+      ]),
+      html.createDomElement("p", { class: "tutorial-goal" }, [tutorial.goal]),
+      ...(inEditor
+        ? [
+            html.div({}, [
+              html.button({
+                "class": "tutorial-start",
+                "type": "button",
+                "data-tutorialStart": entry.id,
+                "onclick": () => startInEditor(entry.id, message),
+              }),
+            ]),
+            message,
+          ]
+        : []),
+      html.details({ open: inEditor ? undefined : true }, [
+        html.summary({}, [
+          translateText("Read the %0 steps here", tutorial.steps.length),
+        ]),
+        steps,
+        doneLabel,
+      ]),
+    ]
+  );
 }
 
 const tutorialChannel = new BroadcastChannel(TUTORIAL_CHANNEL);
@@ -295,11 +329,15 @@ async function startInEditor(id, messageElement) {
   if (editors.length) {
     editors.sort((a, b) => b.lastFocus - a.lastFocus);
     tutorialChannel.postMessage({ type: "start", id, windowId: editors[0].windowId });
-    messageElement.textContent = `Started in the window “${editors[0].title}”. Switch to it to follow the steps.`;
+    messageElement.textContent = translateText(
+      "Started in the window “%0”. Switch to it to follow the steps.",
+      editors[0].title
+    );
   } else {
     setPendingTutorial(id);
-    messageElement.textContent =
-      "No font is open in the editor. Open one within half an hour, and the tutorial starts there.";
+    messageElement.textContent = translateText(
+      "No font is open in the editor. Open one within half an hour, and the tutorial starts there."
+    );
   }
 }
 
@@ -340,7 +378,7 @@ function makeCard(entry, { withId = true } = {}) {
         ...(entry.howToUse
           ? [
               html.createDomElement("h4", { class: "feature-subheading" }, [
-                "How to use",
+                translateText("How to use"),
               ]),
               html.createDomElement(
                 "ol",
@@ -352,7 +390,7 @@ function makeCard(entry, { withId = true } = {}) {
         ...(entry.intention
           ? [
               html.createDomElement("h4", { class: "feature-subheading" }, [
-                "Intention",
+                translateText("Intention"),
               ]),
               html.createDomElement("p", {}, [entry.intention]),
             ]
@@ -360,7 +398,7 @@ function makeCard(entry, { withId = true } = {}) {
         ...(entry.usefulFor
           ? [
               html.createDomElement("h4", { class: "feature-subheading" }, [
-                "Useful for",
+                translateText("Useful for"),
               ]),
               html.createDomElement(
                 "ul",
@@ -371,7 +409,9 @@ function makeCard(entry, { withId = true } = {}) {
           : []),
         ...(entry.where
           ? [
-              html.createDomElement("h4", { class: "feature-subheading" }, ["Where"]),
+              html.createDomElement("h4", { class: "feature-subheading" }, [
+                translateText("Where"),
+              ]),
               html.createDomElement(
                 "ul",
                 { class: "feature-where" },
@@ -381,7 +421,9 @@ function makeCard(entry, { withId = true } = {}) {
           : []),
         ...(entry.related?.length
           ? [
-              html.createDomElement("h4", { class: "feature-subheading" }, ["Related"]),
+              html.createDomElement("h4", { class: "feature-subheading" }, [
+                translateText("Related"),
+              ]),
               html.div(
                 { class: "feature-related" },
                 entry.related.map((id) => {
@@ -443,7 +485,7 @@ function renderMain() {
     );
     if (newEntries.length) {
       const whatsNew = html.section({ class: "guide-whats-new" }, [
-        html.div({ class: "guide-section-title" }, ["What's new"]),
+        html.div({ class: "guide-section-title" }, [translateText("What's new")]),
         ...newEntries.map((entry) => makeCard(entry, { withId: false })),
       ]);
       mainElement.append(whatsNew);
@@ -452,7 +494,9 @@ function renderMain() {
 
   if (!entries.length) {
     mainElement.append(
-      html.div({ class: "guide-empty" }, ["No feature matches your search."])
+      html.div({ class: "guide-empty" }, [
+        translateText("No feature matches your search."),
+      ])
     );
     return;
   }

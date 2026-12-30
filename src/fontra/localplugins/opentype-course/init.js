@@ -7,6 +7,7 @@
 // Loaded by Fontra from plugin.json: init(editor, pluginPath, internals).
 
 import { OpenTypeCoursePanel, PANEL_ID, registerPanelClass } from "./panel.js";
+import { translate } from "./texts.js";
 
 export function init(editor, pluginPath, internals) {
   registerPanelClass();
@@ -14,6 +15,6 @@ export function init(editor, pluginPath, internals) {
   editor.addSidebarPanel(panel, "right");
   const tab = document.querySelector(`.sidebar-tab[data-sidebar-name="${PANEL_ID}"]`);
   if (tab) {
-    tab.title = "OpenType Features";
+    tab.title = translate("OpenType Features");
   }
 }

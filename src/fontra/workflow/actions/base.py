@@ -186,6 +186,10 @@ class BaseFilter(ReadableBaseBackend):
         imageData = await self.validatedInput.getBackgroundImage(imageIdentifier)
         return await self.processBackgroundImage(imageData)
 
+    async def getSourceImage(self, imageIdentifier: str) -> ImageData | None:
+        getSourceImage = getattr(self.validatedInput, "getSourceImage", None)
+        return None if getSourceImage is None else await getSourceImage(imageIdentifier)
+
     async def getGlyphInfos(self) -> dict[str, Any]:
         glyphInfos = await self.validatedInput.getGlyphInfos()
         return await self.processGlyphInfos(glyphInfos)

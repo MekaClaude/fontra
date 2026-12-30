@@ -56,6 +56,7 @@ def runFontraServer(
     exportFormats,
     parentWatchRead,
     parentWatchWrite,
+    fontsAreSaved,
 ):
     from fontra.core.server import FontraServer
     from fontra.filesystem.projectmanager import FileSystemProjectManager
@@ -69,7 +70,14 @@ def runFontraServer(
         datefmt="%Y-%m-%d %H:%M:%S",
     )
 
-    projectManager = FileSystemProjectManager(
+    class ProjectManager(FileSystemProjectManager):
+        async def aclose(self):
+            try:
+                await super().aclose()
+            finally:
+                fontsAreSaved.set()
+
+    projectManager = ProjectManager(
         None,
         exportManager=FontraPakExportManager(queue, exportFormats),
         projectOpenListener=ProjectOpenListener(queue),

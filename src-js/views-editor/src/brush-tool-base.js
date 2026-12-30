@@ -27,10 +27,26 @@ import { VarPackedPath } from "@fontra/core/var-path.js";
 import { Backend } from "@fontra/core/backend-api.js";
 import { constrainHorVerDiag } from "./edit-behavior.js";
 import { BaseTool, getToolKey } from "./edit-tools-base.js";
-import { glyphSelector, registerVisualizationLayerDefinition } from "./visualization-layer-definitions.js";
+import {
+  glyphSelector,
+  registerVisualizationLayerDefinition,
+} from "./visualization-layer-definitions.js";
 import { BrushEngine } from "@fontra/core/brush-engine.js";
-import { StrokeInput, adaptPreviewCap, PREVIEW_CAP_DEFAULT } from "@fontra/core/brush-stroke.js";
-import { BRUSH_SHARED_DEFAULTS, BRUSH_TOOL_BOUNDS, DEFAULT_BRUSH_SETTINGS, BRUSH_MODES, BRUSH_MODE_TO_TOOL_ID, BrushSettingsStore, ENGINE_SETTINGS, FLOAT_SETTINGS } from "@fontra/core/brush-settings.js";
+import {
+  StrokeInput,
+  adaptPreviewCap,
+  PREVIEW_CAP_DEFAULT,
+} from "@fontra/core/brush-stroke.js";
+import {
+  BRUSH_SHARED_DEFAULTS,
+  BRUSH_TOOL_BOUNDS,
+  DEFAULT_BRUSH_SETTINGS,
+  BRUSH_MODES,
+  BRUSH_MODE_TO_TOOL_ID,
+  BrushSettingsStore,
+  ENGINE_SETTINGS,
+  FLOAT_SETTINGS,
+} from "@fontra/core/brush-settings.js";
 import * as vector from "@fontra/core/vector.js";
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -110,7 +126,8 @@ export function registerBrushVisualizationLayers() {
       const hover = model.brushHoverPoint;
       if (!hover) return;
       const pt = { x: hover.x - positionedGlyph.x, y: hover.y - positionedGlyph.y };
-      if (controller.magnification !== undefined && controller.magnification < 0.3) return;
+      if (controller.magnification !== undefined && controller.magnification < 0.3)
+        return;
       const scale = controller.magnification ? 1 / controller.magnification : 1;
       const lineLen = 28 * scale;
       const rad = ((angle ?? 30) * Math.PI) / 180;
@@ -196,7 +213,13 @@ export function perpendicularDistance(point, lineStart, lineEnd) {
   const dy = lineEnd.y - lineStart.y;
   const len = Math.hypot(dx, dy);
   if (len === 0) return Math.hypot(point.x - lineStart.x, point.y - lineStart.y);
-  const t = Math.max(0, Math.min(1, ((point.x - lineStart.x) * dx + (point.y - lineStart.y) * dy) / (len * len)));
+  const t = Math.max(
+    0,
+    Math.min(
+      1,
+      ((point.x - lineStart.x) * dx + (point.y - lineStart.y) * dy) / (len * len)
+    )
+  );
   const projX = lineStart.x + t * dx;
   const projY = lineStart.y + t * dy;
   return Math.hypot(point.x - projX, point.y - projY);
@@ -225,7 +248,12 @@ export function snapshotSettings(tool) {
         usePressure: tool.brushEngine.usePressure,
       }
     : {};
-  return { ...s, simplify: tool.simplify ?? 0, autoUnion: tool.autoUnion ?? 0, eraserWidth: tool.eraserWidth ?? 32 };
+  return {
+    ...s,
+    simplify: tool.simplify ?? 0,
+    autoUnion: tool.autoUnion ?? 0,
+    eraserWidth: tool.eraserWidth ?? 32,
+  };
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -456,7 +484,10 @@ export class BrushStrokeToolBase extends BrushDrawingToolBase {
       const point = this.sceneController.selectedGlyphPoint(event);
       if (!point || point.x === undefined) continue;
 
-      const { x, y } = this._buildRawSample({ x: Math.round(point.x), y: Math.round(point.y) }, event);
+      const { x, y } = this._buildRawSample(
+        { x: Math.round(point.x), y: Math.round(point.y) },
+        event
+      );
       const dist = Math.hypot(x - this.lastPoint.x, y - this.lastPoint.y);
       if (dist < MIN_SAMPLE_DISTANCE && this.rawPoints.pointCount > 1) continue;
 
@@ -473,7 +504,7 @@ export class BrushStrokeToolBase extends BrushDrawingToolBase {
         const origin = this.rawPoints.firstPoint;
         const sdx = x - origin.x;
         const sdy = y - origin.y;
-        const angle = (((((Math.atan2(sdy, sdx) * 180) / Math.PI) % 180) + 180) % 180);
+        const angle = ((((Math.atan2(sdy, sdx) * 180) / Math.PI) % 180) + 180) % 180;
         const text = `${Math.round(angle)}° · ${Math.round(Math.hypot(sdx, sdy))}u`;
         this._showToast(text, text);
       }
@@ -568,7 +599,11 @@ export class BrushToolBase extends BrushStrokeToolBase {
     this.sceneModel.brushAngle = this.brushEngine.brushAngle;
     this.canvasController.requestUpdate();
     this._showToast(
-      `Anchor set at ${Math.round(this._pendingAnchor.x)}, ${Math.round(this._pendingAnchor.y)} — click again to commit line`,
+      translate(
+        "Anchor set at %0, %1 — click again to commit line",
+        Math.round(this._pendingAnchor.x),
+        Math.round(this._pendingAnchor.y)
+      ),
       "anchor"
     );
   }
@@ -589,12 +624,20 @@ export class BrushToolBase extends BrushStrokeToolBase {
         this._clearPendingAnchor();
         const pts = [
           { x: anchor.x, y: anchor.y, pressure: 0.5, timestamp: Date.now() },
-          { x: rawPoints[0].x, y: rawPoints[0].y, pressure: 0.5, timestamp: Date.now() },
+          {
+            x: rawPoints[0].x,
+            y: rawPoints[0].y,
+            pressure: 0.5,
+            timestamp: Date.now(),
+          },
         ];
         const contour = this._buildStrokeForCommit(pts);
         if (!contour) {
           this._resetStrokeState();
-          this._showToast(translate("edit-tools-brush.stroke-too-small"), "stroke-small");
+          this._showToast(
+            translate("edit-tools-brush.stroke-too-small"),
+            "stroke-small"
+          );
           return;
         }
         this._resetStrokeState();
@@ -633,7 +676,9 @@ export class BrushToolBase extends BrushStrokeToolBase {
       const contour = this.brushEngine.generateStrokeContour(rawPoints);
       if (!contour || contour.points.length < 4) return null;
       const anchors = new Set(
-        contour.points.filter((p) => !p.type).map((p) => `${Math.round(p.x)},${Math.round(p.y)}`)
+        contour.points
+          .filter((p) => !p.type)
+          .map((p) => `${Math.round(p.x)},${Math.round(p.y)}`)
       );
       if (anchors.size < 3) return null;
       return contour;
@@ -672,7 +717,8 @@ export class BrushToolBase extends BrushStrokeToolBase {
     try {
       const t0 = performance.now();
       const previewPts = this._previewSamples();
-      const { outlinePoints, centerlinePoints } = this.brushEngine.generateStroke(previewPts);
+      const { outlinePoints, centerlinePoints } =
+        this.brushEngine.generateStroke(previewPts);
       this.sceneModel.brushPreviewPath = path2DFromPolygon(outlinePoints);
       this.sceneModel.brushPreviewCenterline = path2DFromPoints(centerlinePoints);
       this.sceneModel.brushAngle = this.brushEngine.brushAngle;
@@ -707,7 +753,11 @@ export class BrushToolBase extends BrushStrokeToolBase {
       const delta = code === "BracketLeft" ? -KEY_STEP_THIN : KEY_STEP_THIN;
       this.applySettings({ minWidth: this.brushEngine.minWidth + delta });
       this._showToast(
-        `Thin ${Math.round(this.brushEngine.minWidth)} — Size ${Math.round(this.brushEngine.maxWidth)}`,
+        translate(
+          "Thin %0 — Size %1",
+          Math.round(this.brushEngine.minWidth),
+          Math.round(this.brushEngine.maxWidth)
+        ),
         "thin-size"
       );
       event.preventDefault();
@@ -725,12 +775,16 @@ export class BrushToolBase extends BrushStrokeToolBase {
         event.preventDefault();
         break;
       case ",":
-        this.applySettings({ brushAngle: this.brushEngine.brushAngle - KEY_STEP_ANGLE });
+        this.applySettings({
+          brushAngle: this.brushEngine.brushAngle - KEY_STEP_ANGLE,
+        });
         this._showToastSize();
         event.preventDefault();
         break;
       case ".":
-        this.applySettings({ brushAngle: this.brushEngine.brushAngle + KEY_STEP_ANGLE });
+        this.applySettings({
+          brushAngle: this.brushEngine.brushAngle + KEY_STEP_ANGLE,
+        });
         this._showToastSize();
         event.preventDefault();
         break;
@@ -745,7 +799,11 @@ export class BrushToolBase extends BrushStrokeToolBase {
 
   _showToastSize() {
     this._showToast(
-      `Size ${Math.round(this.brushEngine.maxWidth)} — Angle ${Math.round(this.brushEngine.brushAngle)}°`,
+      translate(
+        "Size %0 — Angle %1°",
+        Math.round(this.brushEngine.maxWidth),
+        Math.round(this.brushEngine.brushAngle)
+      ),
       `s${Math.round(this.brushEngine.maxWidth)}-a${Math.round(this.brushEngine.brushAngle)}`
     );
   }
@@ -753,9 +811,11 @@ export class BrushToolBase extends BrushStrokeToolBase {
   // ── Commit + auto-union (shared by calligraphic and straight) ──────────────
 
   async _appendContourToGlyph(unpackedContour, undoKey) {
-    const varPacked = VarPackedPath.fromUnpackedContours([unpackedContour]).roundCoordinates();
+    const varPacked = VarPackedPath.fromUnpackedContours([
+      unpackedContour,
+    ]).roundCoordinates();
     const bounds = varPacked.getControlBounds();
-    if (!bounds || bounds.xMax - bounds.xMin < 1 && bounds.yMax - bounds.yMin < 1) {
+    if (!bounds || (bounds.xMax - bounds.xMin < 1 && bounds.yMax - bounds.yMin < 1)) {
       this._showToast(translate("edit-tools-brush.stroke-too-small"), "stroke-small");
       return;
     }
@@ -767,9 +827,12 @@ export class BrushToolBase extends BrushStrokeToolBase {
     let unionFailed = false;
     if (useUnion) {
       try {
-        const positionedGlyph = this.sceneController.sceneModel.getSelectedPositionedGlyph?.();
+        const positionedGlyph =
+          this.sceneController.sceneModel.getSelectedPositionedGlyph?.();
         const layers = positionedGlyph
-          ? this.sceneController.getEditingLayerFromGlyphLayers(positionedGlyph.varGlyph.glyph.layers)
+          ? this.sceneController.getEditingLayerFromGlyphLayers(
+              positionedGlyph.varGlyph.glyph.layers
+            )
           : null;
         if (layers && Object.keys(layers).length) {
           unionLayerPaths = {};
@@ -797,7 +860,9 @@ export class BrushToolBase extends BrushStrokeToolBase {
 
     await this.sceneController.editGlyphAndRecordChanges(
       (glyph) => {
-        const editLayerGlyphs = this.sceneController.getEditingLayerFromGlyphLayers(glyph.layers);
+        const editLayerGlyphs = this.sceneController.getEditingLayerFromGlyphLayers(
+          glyph.layers
+        );
         if (useUnion && unionLayerPaths) {
           for (const [layerName, newPath] of Object.entries(unionLayerPaths)) {
             if (editLayerGlyphs[layerName]) editLayerGlyphs[layerName].path = newPath;
@@ -808,7 +873,8 @@ export class BrushToolBase extends BrushStrokeToolBase {
           if (useUnion) unionFailed = true;
           const primary = Object.values(editLayerGlyphs)[0];
           const firstIndex = primary ? primary.path.numPoints : 0;
-          for (const layerGlyph of Object.values(editLayerGlyphs)) layerGlyph.path.appendPath(varPacked);
+          for (const layerGlyph of Object.values(editLayerGlyphs))
+            layerGlyph.path.appendPath(varPacked);
           const newSel = new Set();
           for (let i = 0; i < varPacked.numPoints; i++) {
             const pt = varPacked.getPoint(i);
@@ -824,10 +890,17 @@ export class BrushToolBase extends BrushStrokeToolBase {
     this.canvasController.requestUpdate();
 
     if (useUnion && unionFailed) {
-      this._showToast(translate("edit-tools-brush.union-unavailable-fallback"), "union-fallback");
+      this._showToast(
+        translate("edit-tools-brush.union-unavailable-fallback"),
+        "union-fallback"
+      );
     }
     const { total, smooth } = countAnchors(unpackedContour);
-    if (total > 0) this._showToast(`Stroke: ${total} anchors (${smooth} smooth)`, `s${total}-${smooth}`);
+    if (total > 0)
+      this._showToast(
+        translate("Stroke: %0 anchors (%1 smooth)", total, smooth),
+        `s${total}-${smooth}`
+      );
   }
 
   activate() {
@@ -868,7 +941,8 @@ export function path2DFromPoints(points) {
 
 export function countAnchors(contour) {
   if (!contour?.points) return { total: 0, smooth: 0 };
-  let total = 0, smooth = 0;
+  let total = 0,
+    smooth = 0;
   for (const pt of contour.points) {
     if (!pt.type) {
       total++;
@@ -879,4 +953,9 @@ export function countAnchors(contour) {
 }
 
 // Re-exports for backward compatibility with downstream imports.
-export { BRUSH_SHARED_DEFAULTS, BRUSH_TOOL_BOUNDS, DEFAULT_BRUSH_SETTINGS, FLOAT_SETTINGS };
+export {
+  BRUSH_SHARED_DEFAULTS,
+  BRUSH_TOOL_BOUNDS,
+  DEFAULT_BRUSH_SETTINGS,
+  FLOAT_SETTINGS,
+};

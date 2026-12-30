@@ -27,6 +27,7 @@ import {
 import { DEFAULT_ON, createLab, readOpenFont } from "./lab.js";
 import { createPlayground } from "./playground.js";
 import { STYLE } from "./style.js";
+import { translate } from "./texts.js";
 
 export const PANEL_ID = "opentype-course";
 const FEATURE_CODE_PAGE = "opentype-feature-code-panel";
@@ -88,7 +89,7 @@ export class OpenTypeCoursePanel extends HTMLElement {
 
   _save() {
     if (!saveProgress(this.storage, this.progress)) {
-      this._say("Your progress could not be saved in this browser.");
+      this._say(translate("Your progress could not be saved in this browser."));
     }
   }
 
@@ -134,11 +135,11 @@ export class OpenTypeCoursePanel extends HTMLElement {
   actionLabel(action) {
     const [kind, tag] = action.split(":");
     return {
-      text: "Show in the editor",
-      try: `Try ${tag} in the editor`,
-      fontinfo: "Open the feature code",
-      myfont: "Look at my font",
-      reference: "Open the reference",
+      text: translate("Show in the editor"),
+      try: translate("Try %0 in the editor", tag),
+      fontinfo: translate("Open the feature code"),
+      myfont: translate("Look at my font"),
+      reference: translate("Open the reference"),
     }[kind];
   }
 
@@ -168,8 +169,14 @@ export class OpenTypeCoursePanel extends HTMLElement {
     const tags = await this._tagsInFont();
     this._say(
       tags.has(tag)
-        ? `${tag} is on in the editor. Switch it off again in the Text panel.`
-        : `Your font has no ${tag} feature yet, so the text looks the same. Add the code first.`
+        ? translate(
+            "%0 is on in the editor. Switch it off again in the Text panel.",
+            tag
+          )
+        : translate(
+            "Your font has no %0 feature yet, so the text looks the same. Add the code first.",
+            tag
+          )
     );
   }
 
@@ -187,7 +194,7 @@ export class OpenTypeCoursePanel extends HTMLElement {
   _openPanel(tagName, panelId, pluginName, go) {
     const panel = document.querySelector(tagName);
     if (!panel) {
-      this._say(`Turn on the ${pluginName} plug-in to open this.`);
+      this._say(translate("Turn on the %0 plug-in to open this.", pluginName));
       return;
     }
     go(panel);
@@ -203,7 +210,7 @@ export class OpenTypeCoursePanel extends HTMLElement {
     this._openPanel(
       "type-design-course-panel",
       "type-design-course",
-      "Type Design School",
+      translate("Type Design School"),
       (panel) => panel._setView?.({ kind: "lesson", phaseId, lessonId })
     );
   }
@@ -212,7 +219,7 @@ export class OpenTypeCoursePanel extends HTMLElement {
     this._openPanel(
       "sketch-to-release-panel",
       "sketch-to-release",
-      "Sketch to Release",
+      translate("Sketch to Release"),
       (panel) => panel.open?.("stage", stageId)
     );
   }
@@ -245,7 +252,9 @@ export class OpenTypeCoursePanel extends HTMLElement {
     const { fontController } = this.editorController;
     if (fontController.readOnly) {
       this._say(
-        "This font cannot be changed here. Save it as a .fontra or .ufo font first."
+        translate(
+          "This font cannot be changed here. Save it as a .fontra or .ufo font first."
+        )
       );
       return false;
     }
@@ -260,8 +269,12 @@ export class OpenTypeCoursePanel extends HTMLElement {
       ]);
       if (!old.shape) {
         this._say(
-          "The feature code of your font has an error already. Repair that first.",
-          btn("Open the feature code", () => this._openFontInfo(FEATURE_CODE_PAGE))
+          translate(
+            "The feature code of your font has an error already. Repair that first."
+          ),
+          btn(translate("Open the feature code"), () =>
+            this._openFontInfo(FEATURE_CODE_PAGE)
+          )
         );
         return false;
       }
@@ -271,10 +284,14 @@ export class OpenTypeCoursePanel extends HTMLElement {
         const problem = explainMessage(result.messages[0], source);
         this._say(
           missing.length
-            ? `Nothing was added yet. Your font still needs these glyphs: ${missing.join(", ")}.`
-            : `Nothing was added, because this code does not work in your font. ${
+            ? translate(
+                "Nothing was added yet. Your font still needs these glyphs: %0.",
+                missing.join(", ")
+              )
+            : translate(
+                "Nothing was added, because this code does not work in your font. %0",
                 problem.hint || problem.text
-              }`
+              )
         );
         return false;
       }
@@ -283,18 +300,25 @@ export class OpenTypeCoursePanel extends HTMLElement {
       const twice = tags.filter((tag) => known.has(tag));
       await this._writeCode(after);
       this._say(
-        `Added ${tags.join(", ")} to your font.${
+        translate(
+          "Added %0 to your font.%1",
+          tags.join(", "),
           twice.length
-            ? ` It already had ${twice.join(", ")}, so read both parts and keep what you need.`
+            ? translate(
+                " It already had %0, so read both parts and keep what you need.",
+                twice.join(", ")
+              )
             : ""
-        }`,
-        btn("Undo", () => this._undoAdd(before, after)),
-        btn("Open the feature code", () => this._openFontInfo(FEATURE_CODE_PAGE))
+        ),
+        btn(translate("Undo"), () => this._undoAdd(before, after)),
+        btn(translate("Open the feature code"), () =>
+          this._openFontInfo(FEATURE_CODE_PAGE)
+        )
       );
       return true;
     } catch (error) {
       console.error("OpenType Features: could not add the code.", error);
-      this._say(`The code could not be added. ${error.message || error}`);
+      this._say(translate("The code could not be added. %0", error.message || error));
       return false;
     }
   }
@@ -303,18 +327,22 @@ export class OpenTypeCoursePanel extends HTMLElement {
     const { text } = await this.editorController.fontController.getFeatures();
     if (text !== after) {
       this._say(
-        "The feature code has changed since. Remove the part you do not want by hand.",
-        btn("Open the feature code", () => this._openFontInfo(FEATURE_CODE_PAGE))
+        translate(
+          "The feature code has changed since. Remove the part you do not want by hand."
+        ),
+        btn(translate("Open the feature code"), () =>
+          this._openFontInfo(FEATURE_CODE_PAGE)
+        )
       );
       return;
     }
     await this._writeCode(before);
-    this._say("Taken out again. Your feature code is as it was.");
+    this._say(translate("Taken out again. Your feature code is as it was."));
   }
 
   async _writeCode(text) {
     await this.editorController.fontController.performEdit(
-      "edit OpenType feature code",
+      translate("edit OpenType feature code"),
       "features",
       (root) => {
         root.features.text = text;
@@ -343,9 +371,9 @@ export class OpenTypeCoursePanel extends HTMLElement {
       el(
         "div",
         { class: "tabs" },
-        tab("course", "Course"),
-        tab("reference", "Reference"),
-        tab("myfont", "My font")
+        tab("course", translate("Course")),
+        tab("reference", translate("Reference")),
+        tab("myfont", translate("My font"))
       ),
       this.noticeBox,
       ...body.filter(Boolean)
@@ -357,28 +385,40 @@ export class OpenTypeCoursePanel extends HTMLElement {
     const done = countDone(this.progress);
     const next = nextLesson(this.progress);
     return [
-      el("h2", {}, "OpenType Features"),
+      el("h2", {}, translate("OpenType Features")),
       el(
         "p",
         { class: "soft" },
-        "Ligatures, small capitals, alternates, fractions and kerning: what they are, how to draw them, and how to write the code. Every example runs, and you can change it."
+        translate(
+          "Ligatures, small capitals, alternates, fractions and kerning: what they are, how to draw them, and how to write the code. Every example runs, and you can change it."
+        )
       ),
       el(
         "div",
         { class: "bar" },
         el("i", { style: `width:${(done / LESSONS.length) * 100}%` })
       ),
-      el("p", { class: "soft" }, `${done} of ${LESSONS.length} lessons done`),
+      el(
+        "p",
+        { class: "soft" },
+        translate("%0 of %1 lessons done", done, LESSONS.length)
+      ),
       next
         ? btn(
-            `${done || this.progress.last ? "Continue" : "Start"}: ${next.title}`,
+            translate(
+              "%0: %1",
+              done || this.progress.last ? translate("Continue") : translate("Start"),
+              next.title
+            ),
             () => this.open("lesson", next.id),
             { class: "primary" }
           )
         : el(
             "p",
             {},
-            "You have done every lesson. Now give your font one feature it needs."
+            translate(
+              "You have done every lesson. Now give your font one feature it needs."
+            )
           ),
       ...UNITS.flatMap((unit) => [
         el("h3", {}, unit.title),
@@ -409,7 +449,7 @@ export class OpenTypeCoursePanel extends HTMLElement {
         element: el(
           "p",
           { class: "problem" },
-          "Live examples need a newer version of the app."
+          translate("Live examples need a newer version of the app.")
         ),
       };
     }
@@ -424,27 +464,29 @@ export class OpenTypeCoursePanel extends HTMLElement {
       el("h2", {}, lesson.title),
       el("p", {}, lesson.goal),
       ...lesson.ideas.map((text) => el("p", {}, text)),
-      el("h3", {}, "Try it"),
+      el("h3", {}, translate("Try it")),
       el("p", { class: "soft" }, example.note),
       this._renderExample(lesson),
-      el("h3", {}, "Do it in your font"),
+      el("h3", {}, translate("Do it in your font")),
       el("ol", {}, ...lesson.howto.map((step) => this._renderStep(step))),
       lesson.exercise ? this._renderExercise(lesson) : this._renderQuiz(lesson),
-      el("h3", {}, "Common mistakes"),
+      el("h3", {}, translate("Common mistakes")),
       el("ul", {}, ...lesson.mistakes.map((text) => el("li", {}, text))),
-      lesson.school ? el("h3", {}, "The design side") : null,
+      lesson.school ? el("h3", {}, translate("The design side")) : null,
       lesson.school
-        ? btn("Read more in the Type Design School", () =>
+        ? btn(translate("Read more in the Type Design School"), () =>
             this._openSchool(lesson.school)
           )
         : null,
       el(
         "div",
         { class: "row", style: "margin-top:1.6em" },
-        previous ? btn("← Previous", () => this.open("lesson", previous.id)) : null,
-        btn("All lessons", () => this.open("course")),
+        previous
+          ? btn(translate("← Previous"), () => this.open("lesson", previous.id))
+          : null,
+        btn(translate("All lessons"), () => this.open("course")),
         next
-          ? btn("Next lesson →", () => this.open("lesson", next.id), {
+          ? btn(translate("Next lesson →"), () => this.open("lesson", next.id), {
               class: "primary",
             })
           : null
@@ -454,7 +496,7 @@ export class OpenTypeCoursePanel extends HTMLElement {
 
   _renderStep(step) {
     const action = step.path
-      ? btn("Open Sketch to Release", () => this._openStage(step.path))
+      ? btn(translate("Open Sketch to Release"), () => this._openStage(step.path))
       : step.action
         ? btn(this.actionLabel(step.action), () => this.perform(step.action), {
             title: /^(text|try):/.test(step.action)
@@ -481,11 +523,16 @@ export class OpenTypeCoursePanel extends HTMLElement {
         await playground.setFont(font);
       } catch (error) {
         console.error("OpenType Features: could not read the font.", error);
-        status.textContent = `Your font could not be read. ${error.message || error}`;
+        status.textContent = translate(
+          "Your font could not be read. %0",
+          error.message || error
+        );
       }
     };
-    const demo = btn("Practice font", () => use(false), { ariaPressed: "true" });
-    const own = btn("My font", () => use(true), { ariaPressed: "false" });
+    const demo = btn(translate("Practice font"), () => use(false), {
+      ariaPressed: "true",
+    });
+    const own = btn(translate("My font"), () => use(true), { ariaPressed: "false" });
     return el(
       "div",
       {},
@@ -495,10 +542,10 @@ export class OpenTypeCoursePanel extends HTMLElement {
       el(
         "div",
         { class: "row" },
-        btn("Reset the code", () => playground.setCode(example.code)),
+        btn(translate("Reset the code"), () => playground.setCode(example.code)),
         lesson.id === "position.kern" || lesson.id === "languages.mark"
           ? null // the app makes these two by itself
-          : btn("Add this code to my font", () =>
+          : btn(translate("Add this code to my font"), () =>
               this.addToFont(playground.getCode(), lesson.title)
             )
       )
@@ -539,14 +586,14 @@ export class OpenTypeCoursePanel extends HTMLElement {
       );
       if (code !== playground.getCode()) return;
       if (messages.some(({ level }) => level !== "warning")) {
-        say(false, "The code has an error. Read the message under it.");
+        say(false, translate("The code has an error. Read the message under it."));
       } else if (passed && exercise.contains) {
         const { pattern, message } = exercise.contains;
         if (!new RegExp(pattern).test(code)) return say(false, message);
       }
       if (passed) {
         this._markDone(lesson);
-        say(true, "Correct. This lesson is done.");
+        say(true, translate("Correct. This lesson is done."));
       } else if (results.length) {
         say(false, ...results.filter((r) => !r.passed).map(describeFailure));
       }
@@ -554,17 +601,19 @@ export class OpenTypeCoursePanel extends HTMLElement {
     return el(
       "div",
       { class: "exercise" },
-      el("h3", {}, "Exercise"),
+      el("h3", {}, translate("Exercise")),
       el("p", {}, exercise.task),
       playground.element,
       playground.ready
         ? el(
             "div",
             { class: "row" },
-            btn("Check my code", check, { class: "primary" }),
-            btn("Hint", () => say(false, exercise.hint)),
-            btn("Show the solution", () => playground.setCode(exercise.solution)),
-            btn("Start again", () => playground.setCode(exercise.start))
+            btn(translate("Check my code"), check, { class: "primary" }),
+            btn(translate("Hint"), () => say(false, exercise.hint)),
+            btn(translate("Show the solution"), () =>
+              playground.setCode(exercise.solution)
+            ),
+            btn(translate("Start again"), () => playground.setCode(exercise.start))
           )
         : null,
       verdict
@@ -587,7 +636,7 @@ export class OpenTypeCoursePanel extends HTMLElement {
     return el(
       "div",
       { class: "exercise" },
-      el("h3", {}, "Check yourself"),
+      el("h3", {}, translate("Check yourself")),
       el("p", {}, lesson.quiz.question),
       el("div", { class: "row" }, ...buttons),
       verdict
@@ -609,13 +658,15 @@ export class OpenTypeCoursePanel extends HTMLElement {
             ? [el("h3", {}, group), ...members.map((f) => this._renderFeature(f))]
             : [];
         }),
-        ...(found.length ? [] : [el("p", {}, "No feature matches. Try another word.")])
+        ...(found.length
+          ? []
+          : [el("p", {}, translate("No feature matches. Try another word."))])
       );
     };
     const search = el("input", {
       type: "search",
-      placeholder: "Search, for example: figures",
-      ariaLabel: "Search the features",
+      placeholder: translate("Search, for example: figures"),
+      ariaLabel: translate("Search the features"),
       value: this.query,
     });
     search.addEventListener("input", () => {
@@ -627,15 +678,17 @@ export class OpenTypeCoursePanel extends HTMLElement {
     }
     draw();
     return [
-      el("h2", {}, "Feature reference"),
+      el("h2", {}, translate("Feature reference")),
       el(
         "p",
         { class: "soft" },
-        "The features a Latin type designer meets most often. “On” means that programs normally apply it without being asked."
+        translate(
+          "The features a Latin type designer meets most often. “On” means that programs normally apply it without being asked."
+        )
       ),
       search,
       results,
-      el("h3", {}, "Read further"),
+      el("h3", {}, translate("Read further")),
       ...FURTHER_READING.map((item) =>
         el(
           "div",
@@ -657,35 +710,47 @@ export class OpenTypeCoursePanel extends HTMLElement {
       "div",
       { class: "feature" },
       el("b", {}, el("code", {}, feature.tag), ` ${feature.name}`),
-      el("div", {}, `${feature.what} ${feature.on ? "On." : "Off until chosen."}`),
+      el(
+        "div",
+        {},
+        `${feature.what} ${feature.on ? translate("On.") : translate("Off until chosen.")}`
+      ),
       el("pre", {}, el("code", {}, feature.code)),
       feature.suffix
         ? el(
             "div",
             { class: "soft" },
-            `Glyph name for the generator: ${feature.suffix}`
+            translate("Glyph name for the generator: %0", feature.suffix)
           )
         : null,
-      feature.css ? el("div", { class: "soft" }, `On the web: ${feature.css}`) : null,
+      feature.css
+        ? el("div", { class: "soft" }, translate("On the web: %0", feature.css))
+        : null,
       el(
         "div",
         { class: "row" },
-        btn("Lesson", () => this.open("lesson", feature.lesson))
+        btn(translate("Lesson"), () => this.open("lesson", feature.lesson))
       )
     );
   }
 
   _renderMyFont() {
-    this.myFontBox = el("div", {}, el("p", { class: "soft" }, "Reading the font…"));
+    this.myFontBox = el(
+      "div",
+      {},
+      el("p", { class: "soft" }, translate("Reading the font…"))
+    );
     this._refreshMyFont();
     return [
-      el("h2", {}, "Features in my font"),
+      el("h2", {}, translate("Features in my font")),
       this.myFontBox,
       el(
         "div",
         { class: "row" },
-        btn("Look again", () => this._refreshMyFont()),
-        btn("Open the feature code", () => this._openFontInfo(FEATURE_CODE_PAGE))
+        btn(translate("Look again"), () => this._refreshMyFont()),
+        btn(translate("Open the feature code"), () =>
+          this._openFontInfo(FEATURE_CODE_PAGE)
+        )
       ),
     ];
   }
@@ -719,9 +784,13 @@ export class OpenTypeCoursePanel extends HTMLElement {
             "div",
             { class: "row" },
             inFont.has(tag) && !DEFAULT_ON.has(tag)
-              ? btn("Switch on in the editor", () => this._tryFeature(tag, ""))
+              ? btn(translate("Switch on in the editor"), () =>
+                  this._tryFeature(tag, "")
+                )
               : null,
-            known ? btn("Lesson", () => this.open("lesson", known.lesson)) : null
+            known
+              ? btn(translate("Lesson"), () => this.open("lesson", known.lesson))
+              : null
           )
         );
       };
@@ -730,33 +799,37 @@ export class OpenTypeCoursePanel extends HTMLElement {
           el(
             "p",
             { class: problem.isError ? "problem" : "problem warning" },
-            el("b", {}, `Line ${problem.line}: ${problem.text}`),
+            el("b", {}, translate("Line %0: %1", problem.line, problem.text)),
             ` ${problem.hint}`
           )
         ),
-        el("h3", {}, "Working now"),
+        el("h3", {}, translate("Working now")),
         ...(inFont.size
           ? [...inFont].sort().map((tag) => row(tag))
           : [
               el(
                 "p",
                 {},
-                "Your font has no features in its code yet. Kerning and accents that you made with the tools are added when you export."
+                translate(
+                  "Your font has no features in its code yet. Kerning and accents that you made with the tools are added when you export."
+                )
               ),
             ]),
-        el("h3", {}, "Drawn, but not switched on"),
+        el("h3", {}, translate("Drawn, but not switched on")),
         ...(waiting.length
           ? [
               el(
                 "p",
                 { class: "soft" },
-                "These glyphs have the right names, but no feature uses them. Open the feature code and press “Generate from glyph names”."
+                translate(
+                  "These glyphs have the right names, but no feature uses them. Open the feature code and press “Generate from glyph names”."
+                )
               ),
               ...waiting.map(([tag, names]) =>
                 row(
                   tag,
                   `${names.slice(0, 6).join(", ")}${
-                    names.length > 6 ? ` and ${names.length - 6} more` : ""
+                    names.length > 6 ? translate(" and %0 more", names.length - 6) : ""
                   }`
                 )
               ),
@@ -765,7 +838,9 @@ export class OpenTypeCoursePanel extends HTMLElement {
               el(
                 "p",
                 {},
-                "No forgotten glyphs. When you draw one with a name such as a.sc or f_i, it shows up here."
+                translate(
+                  "No forgotten glyphs. When you draw one with a name such as a.sc or f_i, it shows up here."
+                )
               ),
             ])
       );
@@ -775,7 +850,7 @@ export class OpenTypeCoursePanel extends HTMLElement {
         el(
           "p",
           { class: "problem" },
-          `The font could not be read. ${error.message || error}`
+          translate("The font could not be read. %0", error.message || error)
         )
       );
     }
@@ -787,7 +862,7 @@ function describeTag(tag) {
   if (!family) return FEATURES.find((feature) => feature.tag === tag);
   return {
     ...FEATURES.find((feature) => feature.tag === `${family}01`),
-    name: `${family === "ss" ? "Stylistic set" : "Character variant"} ${Number(number)}`,
+    name: `${family === "ss" ? translate("Stylistic set") : translate("Character variant")} ${Number(number)}`,
   };
 }
 
@@ -795,20 +870,34 @@ function describeFailure({ test, got, glyphs }) {
   const on = Object.entries(test.on)
     .filter(([, value]) => value)
     .map(([tag, value]) => (value > 1 ? `${tag} ${value}` : tag));
-  const situation = `“${test.text}”${on.length ? ` with ${on.join(" and ")} on` : ""}${
-    test.language ? ` in language ${test.language}` : ""
+  const situation = `“${test.text}”${on.length ? translate(" with %0 on", on.join(translate(" and "))) : ""}${
+    test.language ? translate(" in language %0", test.language) : ""
   }`;
   if (got.join(" ") !== test.expect.join(" ")) {
-    return `${situation} should give ${test.expect.join(" ")}. Yours gives ${got.join(" ")}.`;
+    return translate(
+      "%0 should give %1. Yours gives %2.",
+      situation,
+      test.expect.join(" "),
+      got.join(" ")
+    );
   }
   const wrong = Object.entries(test.advances || {}).find(
     ([index, value]) => glyphs[index].xAdvance !== value
   );
   if (wrong) {
     const [index, value] = wrong;
-    return `${situation}: ${got[index]} should be ${value} wide, and is ${glyphs[index].xAdvance}.`;
+    return translate(
+      "%0: %1 should be %2 wide, and is %3.",
+      situation,
+      got[index],
+      value,
+      glyphs[index].xAdvance
+    );
   }
-  return `${situation}: the glyphs are right, but not yet in the right place.`;
+  return translate(
+    "%0: the glyphs are right, but not yet in the right place.",
+    situation
+  );
 }
 
 export function registerPanelClass() {

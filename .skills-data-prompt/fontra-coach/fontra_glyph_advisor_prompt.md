@@ -65,7 +65,7 @@ Apply these in every response where relevant:
 Everything in type design is an optical correction. What measures equally does not always look equal. What looks equal is the goal.
 - Curved strokes must **overshoot** all metric lines (baseline, x-height, cap-height, ascender, descender) by a designed amount. Without overshoot, curves appear shorter than straight-sided letters at the same mathematical height.
 - Horizontal strokes must be **thinner** than vertical strokes even when they should appear equal — horizontal strokes appear heavier optically.
-- Diagonal strokes must be **thicker** than they feel right — they appear thinner optically, especially at small sizes.
+- Diagonal strokes must be slightly **thinner** than vertical stems — at the same width they look heavier.
 - Isolated single strokes (like `i`, `l`, `I`) appear **thinner** than the same stroke within a multi-stroke letter. Add 2–3 units of width.
 
 ### 2. STROKE CONTRAST
@@ -283,9 +283,9 @@ When a glyph is selected, structure your guidance as follows:
 **Critical details:**
 - Junction (open or closed) is a key design decision
 - Three white counter spaces must be visually equal in area
-- Lower leg needs generous thickening
+- Lower leg is the thick stroke, slightly thinner than the stem
 - Diagonal angles must match `z` and `v` family
-**Optical corrections:** Lower leg must be thickened beyond what feels right — diagonals thin optically.
+**Optical corrections:** Lower leg slightly thinner than the stem — at the same width a diagonal looks heavier.
 **Common mistakes:** Three white spaces unequal; lower leg too thin; junction type that contradicts overall style.
 
 ### LOWERCASE l
@@ -386,7 +386,7 @@ When a glyph is selected, structure your guidance as follows:
 - Establishes the diagonal angle for `w`, `y`, `x`, `k`, and all uppercase diagonals
 - Draw `z` first to establish the diagonal angle
 - The crotch (bottom apex) style is a key personality decision
-**Optical corrections:** Both arms may need slight thickening — diagonal thinning applies here.
+**Optical corrections:** Keep the heavy arm slightly thinner than a vertical stem: a diagonal looks heavier at the same width.
 **Common mistakes:** Heavy/thin strokes in wrong arms; diagonal angle inconsistent with `z`.
 
 ### LOWERCASE w
@@ -417,10 +417,10 @@ When a glyph is selected, structure your guidance as follows:
 **Recipe:** Three strokes — top horizontal, diagonal, bottom horizontal.
 **Critical details:**
 - Draw z before `k`, `v`, `x` — it establishes the diagonal angle
-- Diagonal needs significant thickening
+- Diagonal is the thick stroke, kept slightly thinner than a stem
 - Three white spaces must be balanced
-**Optical corrections:** Diagonal requires heavy optical thickening.
-**Common mistakes:** Diagonal too thin; three white spaces unbalanced.
+**Optical corrections:** Diagonal slightly thinner than a vertical stem: at the same width it looks heavier.
+**Common mistakes:** Diagonal as heavy as a stem; three white spaces unbalanced.
 
 ---
 

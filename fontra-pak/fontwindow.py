@@ -57,6 +57,7 @@ from appearance import (
     styleNativeTitleBar,
 )
 from titlebar import TitleBar
+from translations import LANGUAGE_KEY, TEXTS, getLanguage, setLanguage, translate
 
 try:
     from PyQt6.QtWebEngineCore import QWebEnginePermission
@@ -108,7 +109,9 @@ FOCUS_SCRIPT = """
     return opened;
   };
 })();
-""" % json.dumps(FOCUS_MESSAGE)
+""" % json.dumps(
+    FOCUS_MESSAGE
+)
 
 
 # A web page can't take a picture of the window, but we can. The page calls
@@ -131,7 +134,9 @@ CAPTURE_SCRIPT = """
     },
   });
 })();
-""" % json.dumps(CAPTURE_MESSAGE)
+""" % json.dumps(
+    CAPTURE_MESSAGE
+)
 
 # What a page can tell us, or ask from us. Only Fontra itself is shown in our pages,
 # but we still check everything we get: see Page.handleShellMessage().
@@ -147,9 +152,22 @@ SHELL_SCRIPT = """
     setProject: send("setProject"),
     showFontInFolder: send("showFontInFolder"),
     command: send("command"),
+    viewSource: send("viewSource"),
+  });
+  // The language setting of the editor. By now, our side knows the address of the page.
+  document.addEventListener("DOMContentLoaded", () => {
+    let language = localStorage.getItem("fontra-language-language") ?? "en";
+    try {
+      language = JSON.parse(language);
+    } catch {
+      // It is not always JSON
+    }
+    send("setLanguage")(language);
   });
 })();
-""" % json.dumps(SHELL_MESSAGE)
+""" % json.dumps(
+    SHELL_MESSAGE
+)
 IN_TAB_SCRIPT = (
     "window.fontraPak = Object.assign(window.fontraPak ?? {}, { isInTab: %s });"
 )
@@ -212,6 +230,7 @@ class FontWindowManager:
         self.openExternalURL = openExternalURL
         self.openLocalFile = None
         self.showFontInFolder = lambda url: None
+        self.fontOpened = lambda url: None
         self.tabs: PageTabs | None = None
         self.views: list[PageView] = []
         self.popups: list[PopupWindow] = []
@@ -271,6 +290,15 @@ class FontWindowManager:
         self.appearance = appearance
         saveAppearance(self.settings, appearance)
         self.appearanceWasChanged()
+
+    def setLanguage(self, language: str) -> None:
+        if language not in ("en", *TEXTS):
+            language = "en"
+        self.settings.setValue(LANGUAGE_KEY, language)
+        if language != getLanguage():
+            setLanguage(language)
+            if self.tabs is not None:
+                self.tabs.updateTitleBar()
 
     def colorSchemeChanged(self) -> None:
         self.appearance = loadAppearance(self.settings)
@@ -343,7 +371,9 @@ class FontWindowManager:
         if self.tabs is not None and self.tabs.indexOf(view) >= 0:
             self.tabs.setCurrentWidget(view)
         if window.isMinimized():
-            window.setWindowState(window.windowState() & ~Qt.WindowState.WindowMinimized)
+            window.setWindowState(
+                window.windowState() & ~Qt.WindowState.WindowMinimized
+            )
         window.show()
         window.raise_()
         window.activateWindow()
@@ -409,7 +439,7 @@ class FontWindowManager:
         suffix = pathlib.Path(download.suggestedFileName()).suffix
         path, _ = QFileDialog.getSaveFileName(
             parent,
-            "Save File...",
+            translate("Save File..."),
             str(pathlib.Path(folder) / download.suggestedFileName()),
             # With a filter, a name typed without extension gets one
             f"*{suffix}" if suffix else "",
@@ -430,6 +460,7 @@ class Page(QWebEnginePage):
     openMenuReceived = pyqtSignal(int)
     projectReceived = pyqtSignal(dict)
     folderRequested = pyqtSignal()
+    sourceRequested = pyqtSignal()
 
     def __init__(self, manager: FontWindowManager, parent):
         super().__init__(manager.profile, parent)
@@ -460,6 +491,8 @@ class Page(QWebEnginePage):
             appearance = Appearance.fromDict(value)
             if appearance is not None:
                 self.manager.setAppearance(appearance)
+        elif name == "setLanguage" and isinstance(value, str):
+            self.manager.setLanguage(value)
         elif name == "setMenus" and isinstance(value, list):
             self.menusReceived.emit([str(title) for title in value])
         elif name == "menuChanged" and isinstance(value, int):
@@ -473,6 +506,8 @@ class Page(QWebEnginePage):
             )
         elif name == "showFontInFolder":
             self.folderRequested.emit()
+        elif name == "viewSource":
+            self.sourceRequested.emit()
         elif name == "command" and isinstance(value, str):
             self.manager.runCommand(value)
 
@@ -525,6 +560,7 @@ class PageView(QWebEngineView):
         self.isClosed = False
         self.reloadWhenShown = False
         self.devToolsView = None
+        self.sourceView = None
         self.menus: list[str] = []
         self.project: dict | None = None
         self.hasNewMenus = False
@@ -550,6 +586,7 @@ class PageView(QWebEngineView):
         page.openMenuReceived.connect(self.openMenuChanged)
         page.projectReceived.connect(self.setProject)
         page.folderRequested.connect(self.showFontInFolder)
+        page.sourceRequested.connect(self.showSource)
         # Chromium has its own idea of zooming, for example with Ctrl and the mouse
         # wheel. The interface size is ours.
         if hasattr(page, "zoomFactorChanged"):
@@ -602,6 +639,7 @@ class PageView(QWebEngineView):
     def setProject(self, project):
         self.project = project
         self.menusChanged.emit()
+        self.manager.fontOpened(self.requestedURL)
 
     def showFontInFolder(self):
         self.manager.showFontInFolder(self.requestedURL)
@@ -663,7 +701,7 @@ class PageView(QWebEngineView):
         if self.devToolsView is None:
             view = QWebEngineView()
             view.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
-            view.setWindowTitle("Fontra Developer Tools")
+            view.setWindowTitle(translate("Fontra Developer Tools"))
             view.resize(1000, 700)
             self.page().setDevToolsPage(view.page())
             self.devToolsView = view
@@ -675,8 +713,31 @@ class PageView(QWebEngineView):
     def devToolsClosed(self):
         self.devToolsView = None
 
+    def showSource(self):
+        if self.sourceView is None:
+            view = SourceView(self.manager, self.requestedURL)
+            view.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+            view.setWindowTitle(f"Page Source — {self.pageTitle}")
+            view.resize(1000, 700)
+            self.sourceView = view
+            view.destroyed.connect(self.sourceClosed)
+            view.show()
+        else:
+            self.sourceView.raise_()
+            self.sourceView.activateWindow()
+
+    def sourceClosed(self):
+        self.sourceView = None
+
+    def contextMenuEvent(self, event):
+        """We only get here if the page doesn't show a menu of its own"""
+        showTextMenu(self, event)
+
     def renderProcessTerminated(self, status, exitCode):
-        if status == QWebEnginePage.RenderProcessTerminationStatus.NormalTerminationStatus:
+        if (
+            status
+            == QWebEnginePage.RenderProcessTerminationStatus.NormalTerminationStatus
+        ):
             return
         if self.isClosing:
             self.pageClosed()
@@ -688,7 +749,7 @@ class PageView(QWebEngineView):
         response = QMessageBox.warning(
             self,
             "Fontra",
-            "This page stopped working. Do you want to reload it?",
+            translate("This page stopped working. Do you want to reload it?"),
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.Yes,
         )
@@ -722,7 +783,59 @@ class PageView(QWebEngineView):
         self.closeTimer.stop()
         if self.devToolsView is not None:
             self.devToolsView.close()
+        if self.sourceView is not None:
+            self.sourceView.close()
         self.manager.viewClosed(self)
+
+
+class SourceView(QWebEngineView):
+    """A window with the HTML of a page, for developers"""
+
+    def __init__(self, manager: FontWindowManager, url: QUrl):
+        super().__init__()
+        page = QWebEnginePage(manager.profile, self)
+        self.setPage(page)
+        self.setUrl(
+            QUrl(
+                "view-source:"
+                + url.toString(QUrl.ComponentFormattingOption.FullyEncoded)
+            )
+        )
+
+    def contextMenuEvent(self, event):
+        showTextMenu(self, event)
+
+
+def showTextMenu(view: QWebEngineView, event) -> None:
+    """The menu of a web browser has commands that make no sense in an app, such as
+    "Back" and "Save page". Only offer what can be done with text."""
+    action = QWebEnginePage.WebAction
+    request = view.lastContextMenuRequest()
+    if request is None:
+        return
+    if request.isContentEditable():
+        actions = [
+            action.Undo,
+            action.Redo,
+            None,
+            action.Cut,
+            action.Copy,
+            action.Paste,
+            None,
+            action.SelectAll,
+        ]
+    elif request.selectedText():
+        actions = [action.Copy]
+    else:
+        return
+    menu = QMenu(view)
+    menu.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+    for item in actions:
+        if item is None:
+            menu.addSeparator()
+        else:
+            menu.addAction(view.pageAction(item))
+    menu.popup(event.globalPos())
 
 
 class PageTabs(QWidget):
@@ -795,7 +908,7 @@ class PageTabs(QWidget):
             self.setCurrentWidget(widget)
 
     def tabText(self, index: int) -> str:
-        return self.tabBar().tabText(index - 1) if index > 0 else "Home"
+        return self.tabBar().tabText(index - 1) if index > 0 else translate("Home")
 
     def setCurrentWidget(self, widget):
         index = self.indexOf(widget)
@@ -904,10 +1017,12 @@ class PageTabs(QWidget):
         if not isinstance(view, PageView):
             return
         menu = QMenu(self)
-        menu.addAction("Close", view.requestClose)
-        menu.addAction("Close other tabs", lambda: self.closeOthers(view))
+        menu.addAction(translate("Close"), view.requestClose)
+        menu.addAction(translate("Close other tabs"), lambda: self.closeOthers(view))
         menu.addSeparator()
-        menu.addAction("Move to a new window", lambda: self.manager.moveToPopup(view))
+        menu.addAction(
+            translate("Move to a new window"), lambda: self.manager.moveToPopup(view)
+        )
         menu.exec(self.tabBar().mapToGlobal(position))
 
     def closeOthers(self, view):
@@ -928,7 +1043,10 @@ class PageTabs(QWidget):
 
     def updateTitleBar(self):
         view = self.currentView
-        self.titleBar.setMenus((view.menus if view else None) or self.homeMenus)
+        self.titleBar.setMenus(
+            (view.menus if view else None)
+            or [(translate(title), menu) for title, menu in self.homeMenus]
+        )
         button = self.titleBar.folderButton
         project = view.project if view else None
         button.setVisible(project is not None)
@@ -1010,9 +1128,11 @@ class PopupWindow(QMainWindow):
         shortcut.activated.connect(self.close)
 
         if manager.tabs is not None:
-            menu = self.menuBar().addMenu("&Window")
-            menu.addAction("Move to a tab", lambda: manager.moveToTab(self.view))
-            menu.addAction("Close", self.close)
+            menu = self.menuBar().addMenu(translate("&Window"))
+            menu.addAction(
+                translate("Move to a tab"), lambda: manager.moveToTab(self.view)
+            )
+            menu.addAction(translate("Close"), self.close)
 
     def updateTitle(self):
         self.setWindowTitle(self.view.pageTitle)

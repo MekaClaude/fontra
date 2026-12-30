@@ -12,7 +12,10 @@ const colors = {
   "row-border-color": ["var(--ui-border-color)", "var(--ui-border-color)"],
   "row-foreground-color": ["var(--ui-foreground-color)", "var(--ui-foreground-color)"],
   "row-background-color": ["var(--ui-list-color)", "var(--ui-list-color)"],
-  "row-selected-background-color": ["var(--accent-soft-color)", "var(--accent-soft-color)"],
+  "row-selected-background-color": [
+    "var(--accent-soft-color)",
+    "var(--accent-soft-color)",
+  ],
 };
 
 export class UIList extends UnlitElement {
@@ -22,6 +25,7 @@ export class UIList extends UnlitElement {
     :host {
       --column-header-divider-thickness: 1px;
       --column-header-divider-right-margin: 2px;
+      --list-width: 300px; /* the room for a row, see _updateListWidth() */
       display: grid;
       grid-template-rows: auto 1fr;
       gap: 0.2em;
@@ -222,6 +226,9 @@ export class UIList extends UnlitElement {
       (event) => this._keyUpHandler(event),
       false
     );
+    // This also notices when the vertical scroll bar comes and goes
+    new ResizeObserver(() => this._updateListWidth()).observe(this.rowsContainer);
+    this.rowsElement.addEventListener("mouseover", showFullTextInTooltip);
     this.selectedItemIndices = new Set();
     this.allowEmptySelection = true;
     this.hiddenRowProperty = "hidden";
@@ -264,8 +271,10 @@ export class UIList extends UnlitElement {
     this.itemEqualFunc = (a, b) => getters.every((getter) => getter(a) === getter(b));
 
     for (const colDesc of columnDescriptions) {
-      if (colDesc.width) {
-        this.setColumnWidth(colDesc.key, colDesc.width);
+      const width =
+        colDesc.width || getFlexibleColumnWidth(colDesc, columnDescriptions);
+      if (width) {
+        this.setColumnWidth(colDesc.key, width);
       }
     }
 
@@ -274,11 +283,24 @@ export class UIList extends UnlitElement {
     this.requestUpdate();
   }
 
+  _updateListWidth() {
+    const width = this.rowsContainer.clientWidth;
+    if (width) {
+      this.style.setProperty("--list-width", `${width}px`);
+    }
+  }
+
+  // Column descriptions can use var(--list-width) in their width. A column that has
+  // `flexible: true` instead of a width takes the room that the others leave, and at
+  // least `minWidth` pixels. It can be made narrower, not wider.
   setColumnWidth(key, width, store = false) {
-    this.style.setProperty(
-      columnWidthProperty(key),
-      typeof width == "number" ? `${width}px` : width
-    );
+    let cssWidth = typeof width == "number" ? `${width}px` : width;
+    const colDesc = this.columnDescriptions.find((desc) => desc.key === key);
+    if (colDesc?.flexible && typeof width == "number") {
+      const available = getFlexibleColumnWidth(colDesc, this.columnDescriptions);
+      cssWidth = `min(${cssWidth}, ${available})`;
+    }
+    this.style.setProperty(columnWidthProperty(key), cssWidth);
     this.columnWidths[key] = width;
     if (store) {
       this.storeSettings();
@@ -413,7 +435,9 @@ export class UIList extends UnlitElement {
           cell = html.div(
             {
               class: "list-cell",
-              style: colDesc.width ? `display: flex; width: ${colDesc.width};` : "",
+              style: hasWidth(colDesc)
+                ? `display: flex; width: var(${columnWidthProperty(colDesc.key)});`
+                : "",
             },
             [colDesc.cellFactory(item, colDesc)]
           );
@@ -438,7 +462,7 @@ export class UIList extends UnlitElement {
           } else {
             cell = html.div({ class: classString }, [formattedValue]);
           }
-          if (colDesc.width) {
+          if (hasWidth(colDesc)) {
             cell.style.width = `var(${columnWidthProperty(colDesc.key)})`;
           }
         }
@@ -451,20 +475,20 @@ export class UIList extends UnlitElement {
   }
 
   _makeHeader() {
-    const header = html.div({ class: "header" });
+    const header = html.div({ class: "header", onmouseover: showFullTextInTooltip });
 
     for (const colDesc of this.columnDescriptions) {
       const cell = html.div({ class: "text-cell-header header-cell " + colDesc.key });
       if (colDesc.align) {
         cell.classList.add(colDesc.align);
       }
-      if (colDesc.width) {
+      if (hasWidth(colDesc)) {
         cell.style.width = colDesc.minWidth
           ? `calc(var(${columnWidthProperty(
               colDesc.key
             )}) - var(--column-header-divider-thickness)
                 - var(--column-header-divider-right-margin))`
-          : `var(${columnWidthProperty(colDesc.key)}`;
+          : `var(${columnWidthProperty(colDesc.key)})`;
       }
       const value = colDesc.title || colDesc.key;
       cell.append(value);
@@ -848,6 +872,29 @@ export class UIList extends UnlitElement {
 
 function columnWidthProperty(key) {
   return `--column-${key}-width`;
+}
+
+const hasWidth = (colDesc) => colDesc.width || colDesc.flexible;
+
+// The room that the other columns leave. This counts the padding of the cells and of
+// the row, see the styles above.
+function getFlexibleColumnWidth(colDesc, columnDescriptions) {
+  if (!colDesc.flexible) {
+    return undefined;
+  }
+  const others = columnDescriptions
+    .filter((desc) => desc !== colDesc)
+    .map((desc) => ` - var(${columnWidthProperty(desc.key)})`);
+  const padding = (0.3 * columnDescriptions.length + 1).toFixed(1);
+  return `max(${colDesc.minWidth ?? 0}px, var(--list-width) - ${padding}em${others.join("")})`;
+}
+
+function showFullTextInTooltip(event) {
+  const cell = event.target.closest?.(".text-cell, .list-cell, .text-cell-header");
+  if (cell && !cell.classList.contains("editing")) {
+    const isCut = cell.scrollWidth > cell.clientWidth;
+    cell.title = isCut ? (cell.value ?? cell.textContent) : "";
+  }
 }
 
 customElements.define("ui-list", UIList);

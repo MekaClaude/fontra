@@ -99,6 +99,11 @@ jobs:
           & $tools\stop-app.ps1 -Out checked\smoke
           exit $code
 
+      - name: Connect to the server for AI agents
+        run: |
+          node fontra-pak\scripts\check_mcp.mjs "$(Split-Path $env:APP)\Fontra Pak MCP.exe" test-common\fonts\MutatorSans.fontra checked\mcp
+          exit $LASTEXITCODE
+
       - name: Export to every format
         run: |
           $tools = '.claude\skills\fontra-test-app\tools'
@@ -217,6 +222,12 @@ jobs:
             "/Applications/Fontra Pak Desktop.app/Contents/MacOS/Fontra Pak Desktop" \
             test-common/fonts/MutatorSans.fontra checked
 
+      - name: Connect to the server for AI agents
+        run: |
+          node fontra-pak/scripts/check_mcp.mjs \
+            "/Applications/Fontra Pak Desktop.app/Contents/MacOS/Fontra Pak MCP" \
+            test-common/fonts/MutatorSans.fontra checked
+
       - uses: actions/upload-artifact@v7
         if: always()
         with: { name: "check-macOS-${{ matrix.name }}", path: checked }
@@ -261,9 +272,9 @@ jobs:
           path: fontra-pak/dist/*.deb
           if-no-files-found: error
 
-      - name: Test the window with tabs
+      - name: Test the window with tabs, updates and AI agents
         working-directory: fontra-pak
-        run: python -m pytest -q tests/test_fontwindow.py
+        run: python -m pytest -q tests/test_fontwindow.py tests/test_updater.py tests/test_updatedialog.py tests/test_aiagents.py
 
   debian-check:
     name: Check on ${{ matrix.system }}
@@ -298,6 +309,7 @@ jobs:
           EOF
           cat > run.sh <<'EOF'
           openbox & sleep 1
+          node fontra-pak/scripts/check_mcp.mjs "/opt/fontra-pak-desktop/Fontra Pak MCP" test-common/fonts/MutatorSans.fontra checked &&
           node fontra-pak/scripts/check_app.mjs /usr/bin/fontra-pak-desktop test-common/fonts/MutatorSans.fontra checked
           EOF
           if [ "${{ matrix.system }}" = ubuntu:24.04 ]; then

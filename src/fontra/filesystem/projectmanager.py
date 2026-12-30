@@ -1,4 +1,5 @@
 import argparse
+import asyncio
 import logging
 import pathlib
 from importlib import resources
@@ -11,6 +12,7 @@ from aiohttp import web
 
 from ..backends import getFileSystemBackend
 from ..core.fonthandler import FontHandler
+from ..core.fontversionhandler import FontVersionHandler
 from ..core.protocols import ExportManager, ProjectManager, ProjectOpenListener
 from ..core.security import validateProjectIdentifier
 
@@ -72,12 +74,21 @@ class FileSystemProjectManager:
             self.singleFilePath = self.rootPath
             self.rootPath = self.rootPath.parent
         self.fontHandlers: dict[str, FontHandler] = {}
+        self._closingFonts: dict[str, asyncio.Event] = {}
         self.exportManager = exportManager
         self.projectOpenListener = projectOpenListener
 
     async def aclose(self) -> None:
-        for fontHandler in self.fontHandlers.values():
-            await fontHandler.aclose()
+        # Fonts can also close by themselves now, because their connections are closed
+        while self.fontHandlers:
+            projectIdentifier, fontHandler = self.fontHandlers.popitem()
+            try:
+                await fontHandler.aclose()
+            except Exception as e:
+                # The other fonts still have to be saved
+                logger.exception("error while closing '%s': %r", projectIdentifier, e)
+        for closed in list(self._closingFonts.values()):
+            await closed.wait()
 
     async def authorize(self, request: web.Request) -> str:
         return "yes"  # arbitrary non-false string token
@@ -96,6 +107,9 @@ class FileSystemProjectManager:
         # The font handler is shared by all connections to the project, so the
         # `readOnly` request of a single connection is not applied here: it is
         # enforced per connection by the font handler.
+        while (closed := self._closingFonts.get(projectIdentifier)) is not None:
+            # The last edits are still being written
+            await closed.wait()
         fontHandler = self.fontHandlers.get(projectIdentifier)
         if fontHandler is None:
             projectPath = self._getProjectPath(projectIdentifier)
@@ -105,9 +119,15 @@ class FileSystemProjectManager:
 
             async def closeFontHandler():
                 logger.info(f"closing FontHandler for '{projectIdentifier}'")
-                del self.fontHandlers[projectIdentifier]
+                if self.fontHandlers.pop(projectIdentifier, None) is None:
+                    return  # aclose() does it
                 assert fontHandler is not None
-                await fontHandler.aclose()
+                closed = self._closingFonts[projectIdentifier] = asyncio.Event()
+                try:
+                    await fontHandler.aclose()
+                finally:
+                    del self._closingFonts[projectIdentifier]
+                    closed.set()
                 if self.projectOpenListener is not None:
                     self.projectOpenListener.projectClosed(projectIdentifier)
 
@@ -119,6 +139,9 @@ class FileSystemProjectManager:
                 exportManager=self.exportManager,
                 readOnly=self.readOnly,
                 allConnectionsClosedCallback=closeFontHandler,
+                versionHandler=(
+                    None if self.readOnly else FontVersionHandler.forFont(projectPath)
+                ),
             )
             await fontHandler.startTasks()
             self.fontHandlers[projectIdentifier] = fontHandler

@@ -13,6 +13,10 @@
  * once, and takes every structural decision (curve subdivision, join type,
  * corner trimming) for all of them together. The results therefore have the
  * same point structure, and keep interpolating.
+ *
+ * Exporting a font uses the Python version of this, src/fontra/core/strokeexpand.py.
+ * After changing the geometry here, change it there too, and run
+ * scripts/rebuild-stroke-expand-test-data.mjs.
  */
 import { VarPackedPath } from "./var-path.js";
 

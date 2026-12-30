@@ -2,15 +2,16 @@
 // has done. No DOM here, so all of it runs under plain Node in the tests.
 
 import { CHECK_TYPES } from "./checks.js";
+import { translate } from "./texts.js";
 
 export const STORAGE_KEY = "fontra.sketch-to-release.v1";
 
 export const BRIEF_FIELDS = Object.freeze([
-  ["name", "Working name"],
-  ["use", "What it is for, and at what size"],
-  ["idea", "The one idea, in a sentence"],
-  ["reference", "What it starts from (a sign, a book, your hand…)"],
-  ["not", "What it will not be"],
+  ["name", translate("Working name")],
+  ["use", translate("What it is for, and at what size")],
+  ["idea", translate("The one idea, in a sentence")],
+  ["reference", translate("What it starts from (a sign, a book, your hand…)")],
+  ["not", translate("What it will not be")],
 ]);
 
 /** The problems in the two documents, as a list of sentences. */

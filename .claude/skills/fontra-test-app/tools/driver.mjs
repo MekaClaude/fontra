@@ -217,7 +217,8 @@ class Editor extends Page {
       window[chunks].push([[Symbol()], {}, (r) => { load = r; }]);
       const find = (name) => {
         for (const m of Object.values(load.c ?? {})) if (m.exports && name in m.exports) return m.exports;
-        for (const id in load.m) { try { const m = load(id); if (m && typeof m === "object" && name in m) return m; } catch {} }
+        // Only load what defines this name: loading everything starts other pages in here
+        for (const id in load.m) { if (!String(load.m[id]).includes(name + ":()=>")) continue; try { const m = load(id); if (m && typeof m === "object" && name in m) return m; } catch {} }
       };
       const ec = window.editorController;
       window.__test = {

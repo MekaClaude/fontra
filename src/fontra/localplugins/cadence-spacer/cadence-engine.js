@@ -1,3 +1,4 @@
+import { translate } from "./texts.js";
 // cadence-engine.js
 //
 // The measurement and spacing math for the Cadence Spacer plugin.
@@ -157,7 +158,10 @@ export function parseCust(text) {
     const eqIndex = line.indexOf("=");
     if (eqIndex === -1) {
       errors.push(
-        `Line ${lineNo}: expected "GlyphName=SIDEDEF,left,right,beam" — no "=" found.`
+        translate(
+          'Line %0: expected "GlyphName=SIDEDEF,left,right,beam" — no "=" found.',
+          lineNo
+        )
       );
       return;
     }
@@ -168,12 +172,16 @@ export function parseCust(text) {
       .map((s) => s.trim());
 
     if (!glyphKey) {
-      errors.push(`Line ${lineNo}: missing glyph name before "=".`);
+      errors.push(translate('Line %0: missing glyph name before "=".', lineNo));
       return;
     }
     if (fields.length !== 4) {
       errors.push(
-        `Line ${lineNo}: expected 4 comma-separated fields (SIDEDEF,left,right,beam), got ${fields.length}.`
+        translate(
+          "Line %0: expected 4 comma-separated fields (SIDEDEF,left,right,beam), got %1.",
+          lineNo,
+          fields.length
+        )
       );
       return;
     }
@@ -182,14 +190,19 @@ export function parseCust(text) {
     const sideDef = sideDefRaw.toUpperCase();
     if (!SIDE_DEFS.includes(sideDef)) {
       errors.push(
-        `Line ${lineNo}: unknown side definition "${sideDefRaw}" (expected one of ${SIDE_DEFS.join(", ")}).`
+        translate(
+          'Line %0: unknown side definition "%1" (expected one of %2).',
+          lineNo,
+          sideDefRaw,
+          SIDE_DEFS.join(", ")
+        )
       );
       return;
     }
     const left = parseFloat(leftStr);
     const right = parseFloat(rightStr);
     if (!Number.isFinite(left) || !Number.isFinite(right)) {
-      errors.push(`Line ${lineNo}: "left" and "right" must be numbers.`);
+      errors.push(translate('Line %0: "left" and "right" must be numbers.', lineNo));
       return;
     }
     let beam;
@@ -198,14 +211,20 @@ export function parseCust(text) {
     } else {
       beam = parseFloat(beamStr);
       if (!Number.isFinite(beam)) {
-        errors.push(`Line ${lineNo}: "beam" must be the word "Beam" or a number.`);
+        errors.push(
+          translate('Line %0: "beam" must be the word "Beam" or a number.', lineNo)
+        );
         return;
       }
     }
 
     if (entries.has(glyphKey)) {
       errors.push(
-        `Line ${lineNo}: duplicate entry for "${glyphKey}" — later entry wins.`
+        translate(
+          'Line %0: duplicate entry for "%1" — later entry wins.',
+          lineNo,
+          glyphKey
+        )
       );
     } else {
       order.push(glyphKey);
@@ -215,7 +234,9 @@ export function parseCust(text) {
 
   // Enforce the documented contract: `tabular` requires `tabularWidth`.
   if (meta.tabular.length && meta.tabularWidth == null) {
-    errors.push("tabular= is present but tabularWidth= is missing (required).");
+    errors.push(
+      translate("tabular= is present but tabularWidth= is missing (required).")
+    );
   }
   return { meta, entries, order, errors, activeVariant: {} };
 }
@@ -242,7 +263,11 @@ export function loadCustText(text, sourceName = "table") {
   const cust = parseCust(text);
   if (cust.errors.length) {
     throw new CadenceError(
-      `Could not read the spacing table (${sourceName}):\n${cust.errors.join("\n")}`
+      translate(
+        "Could not read the spacing table (%0):\n%1",
+        sourceName,
+        cust.errors.join("\n")
+      )
     );
   }
   return cust;
@@ -251,18 +276,22 @@ export function loadCustText(text, sourceName = "table") {
 export function setCustEntry(cust, key, values) {
   const trimmed = String(key || "").trim();
   if (!trimmed) {
-    throw new CadenceError("A spacing-table entry needs a glyph name.");
+    throw new CadenceError(translate("A spacing-table entry needs a glyph name."));
   }
   const sideDef = String(values.sideDef || "").toUpperCase();
   if (!SIDE_DEFS.includes(sideDef)) {
     throw new CadenceError(
-      `Unknown side definition "${values.sideDef}" (expected one of ${SIDE_DEFS.join(", ")}).`
+      translate(
+        'Unknown side definition "%0" (expected one of %1).',
+        values.sideDef,
+        SIDE_DEFS.join(", ")
+      )
     );
   }
   const left = Number(values.left);
   const right = Number(values.right);
   if (!Number.isFinite(left) || !Number.isFinite(right)) {
-    throw new CadenceError("Left and right cadence units must be numbers.");
+    throw new CadenceError(translate("Left and right cadence units must be numbers."));
   }
   let beam = values.beam;
   if (typeof beam === "string" && /^beam$/i.test(beam.trim())) {
@@ -373,10 +402,12 @@ export function measureStemInterval(glyphController, beamY) {
   const xs = beamCrossings(glyphController, beamY);
   if (xs.length < 4 || xs.length % 2 !== 0) {
     throw new CadenceError(
-      `The beam at y=${beamY} does not cleanly cross full stems in the ` +
-        `reference glyph (found ${xs.length} crossing${xs.length === 1 ? "" : "s"}, ` +
-        `expected an even number \u2265 4). Raise or lower the beam so it cuts ` +
-        `through the stem body, not a serif, curve, or dot above it.`
+      translate(
+        "The beam at y=%0 does not cleanly cross full stems in the reference glyph (found %1 crossing%2, expected an even number ≥ 4). Raise or lower the beam so it cuts through the stem body, not a serif, curve, or dot above it.",
+        beamY,
+        xs.length,
+        xs.length === 1 ? "" : "s"
+      )
     );
   }
   const leftEdges = [];
@@ -394,7 +425,7 @@ export function measureStemInterval(glyphController, beamY) {
 export function computeGridStepUnit(glyphController, beamY, gridSteps) {
   const { interval } = measureStemInterval(glyphController, beamY);
   if (!gridSteps || gridSteps <= 0) {
-    throw new CadenceError("grid-steps must be a positive number.");
+    throw new CadenceError(translate("grid-steps must be a positive number."));
   }
   return interval / gridSteps;
 }
@@ -432,17 +463,24 @@ export function measureLayerSides(glyphController, leftChar, rightChar, beamY) {
     !Number.isFinite(left) ||
     !Number.isFinite(right)
   ) {
-    warnings.push("The glyph has no outline to measure.");
+    warnings.push(translate("The glyph has no outline to measure."));
   }
   if ((leftChar === "S" || rightChar === "S") && glyphController?.bounds) {
     const xs = beamCrossings(glyphController, beamY);
     if (!xs.length) {
       warnings.push(
-        `The beam (y=${beamY}) does not cross this glyph; the stem side was measured at the extreme instead.`
+        translate(
+          "The beam (y=%0) does not cross this glyph; the stem side was measured at the extreme instead.",
+          beamY
+        )
       );
     } else if (xs.length % 2 !== 0) {
       warnings.push(
-        `The beam (y=${beamY}) crosses this glyph an odd number of times (${xs.length}); one side may be measured at the wrong edge.`
+        translate(
+          "The beam (y=%0) crosses this glyph an odd number of times (%1); one side may be measured at the wrong edge.",
+          beamY,
+          xs.length
+        )
       );
     }
   }
@@ -557,14 +595,14 @@ export async function measureCadenceUnit({
   const tried = [];
   for (const name of candidates) {
     if (!fontController.hasGlyph(name)) {
-      tried.push(`"${name}" is not in the font`);
+      tried.push(translate('"%0" is not in the font', name));
       continue;
     }
     const controller = await getLayerGlyphController(editor, name, layerName);
     if (!controller) {
       const message = layerName
-        ? `"${name}" could not be loaded in layer "${layerName}".`
-        : `"${name}" could not be loaded.`;
+        ? translate('"%0" could not be loaded in layer "%1".', name, layerName)
+        : translate('"%0" could not be loaded.', name);
       if (name === wanted) {
         // Do not silently switch to another reference glyph: the user asked
         // for this one.
@@ -576,7 +614,7 @@ export async function measureCadenceUnit({
     try {
       const { interval, leftEdges, stemCount } = measureStemInterval(controller, beamY);
       if (!gridSteps || gridSteps <= 0) {
-        throw new CadenceError("grid-steps must be a positive number.");
+        throw new CadenceError(translate("grid-steps must be a positive number."));
       }
       return {
         refGlyphName: name,
@@ -600,7 +638,11 @@ export async function measureCadenceUnit({
     }
   }
   throw new CadenceError(
-    `Could not measure the reference glyph "${wanted}". ${tried.join(" ")}`.trim()
+    translate(
+      'Could not measure the reference glyph "%0". %1',
+      wanted,
+      tried.join(" ")
+    ).trim()
   );
 }
 
@@ -627,14 +669,18 @@ export async function planGlyphSpacing({
     return {
       glyphName,
       status: "missing",
-      message: `Glyph "${glyphName}" is not in the font.`,
+      message: translate('Glyph "%0" is not in the font.', glyphName),
     };
   }
 
   const varGlyph = await fontController.getGlyph(glyphName);
   // scene-controller.js:1359 — glyphs can be locked individually.
   if (varGlyph?.glyph?.customData?.["fontra.glyph.locked"]) {
-    return { glyphName, status: "locked", message: "Glyph is locked; skipped." };
+    return {
+      glyphName,
+      status: "locked",
+      message: translate("Glyph is locked; skipped."),
+    };
   }
 
   const { layerNames, fallback } = await resolveLayerNames(
@@ -646,8 +692,9 @@ export async function planGlyphSpacing({
     return {
       glyphName,
       status: "error",
-      message:
-        "No editable layer for this glyph. Open a glyph (or pick a layer) before running the spacer.",
+      message: translate(
+        "No editable layer for this glyph. Open a glyph (or pick a layer) before running the spacer."
+      ),
     };
   }
 
@@ -662,7 +709,7 @@ export async function planGlyphSpacing({
       layers.push({
         layerName,
         status: "error",
-        message: "No outline to measure.",
+        message: translate("No outline to measure."),
       });
       continue;
     }
@@ -704,7 +751,7 @@ export async function planGlyphSpacing({
       desiredLeft: entry.left * gridStepUnit,
       desiredRight: entry.right * gridStepUnit,
       layers,
-      message: layers[0]?.message || "Could not measure the glyph.",
+      message: layers[0]?.message || translate("Could not measure the glyph."),
     };
   }
 
@@ -726,7 +773,7 @@ export async function planGlyphSpacing({
     layers,
     warnings: [
       ...(fallback
-        ? ["No layer was being edited; the glyph's only layer was used."]
+        ? [translate("No layer was being edited; the glyph's only layer was used.")]
         : []),
       ...okLayers.flatMap((l) => l.warnings || []),
     ],
@@ -737,7 +784,7 @@ export async function planGlyphSpacing({
 // Applying a plan (writing)
 // ---------------------------------------------------------------------
 
-const undoLabel = (glyphName) => `Auto-space ${glyphName} (Cadence Spacer)`;
+const undoLabel = (glyphName) => translate("Auto-space %0 (Cadence Spacer)", glyphName);
 
 /**
  * Undo a run that was applied. Every glyph has its own undo history, so a run
@@ -827,14 +874,14 @@ export async function applyPlan(
       ...plan,
       status: "read-only",
       applied: false,
-      message: "The font is read-only — nothing was changed.",
+      message: translate("The font is read-only — nothing was changed."),
     };
   }
 
   const round = (v) => (roundToInt ? Math.round(v) : v);
   const targets = (plan.layers || []).filter((l) => l.status === "ok");
   if (!targets.length) {
-    return { ...plan, applied: false, message: "Nothing to apply." };
+    return { ...plan, applied: false, message: translate("Nothing to apply.") };
   }
   if (
     !applyAsMetricsKeys &&
@@ -846,7 +893,7 @@ export async function applyPlan(
       skippedNoOp: true,
       appliedLeft: 0,
       appliedRight: 0,
-      message: "Already at the desired sidebearings — nothing to do.",
+      message: translate("Already at the desired sidebearings — nothing to do."),
     };
   }
 
@@ -1006,14 +1053,18 @@ export async function applyPlan(
       appliedLayers.push({
         layerName: target.layerName,
         status: "not-applied",
-        message: "The edit did not reach the font.",
+        message: translate("The edit did not reach the font."),
       });
     } else if (liveAdvance !== target.xAdvanceAfter) {
       allApplied = false;
       appliedLayers.push({
         layerName: target.layerName,
         status: "mismatch",
-        message: `Expected an advance width of ${target.xAdvanceAfter}, found ${liveAdvance}.`,
+        message: translate(
+          "Expected an advance width of %0, found %1.",
+          target.xAdvanceAfter,
+          liveAdvance
+        ),
       });
     } else {
       appliedLayers.push({
@@ -1044,20 +1095,24 @@ export async function applyPlan(
   const metricsKeysSkipped = applyAsMetricsKeys ? plan.metricsKeysSkipped : undefined;
   let message = allApplied
     ? primary?.clamped
-      ? "Applied (the advance width was clamped to stay positive)."
-      : "Applied."
-    : "The edit could not be verified — nothing may have changed.";
+      ? translate("Applied (the advance width was clamped to stay positive).")
+      : translate("Applied.")
+    : translate("The edit could not be verified — nothing may have changed.");
   if (allApplied && metricsKeysWritten) {
     const sides = ["leftMargin", "rightMargin"].filter(
       (side) => metricsKeysWritten[side] !== undefined
     );
     if (sides.length) {
-      message += ` Saved sidebearings as metrics keys (${sides
-        .map((side) => `${side} = ${metricsKeysWritten[side]}`)
-        .join(", ")}).`;
+      message += translate(
+        " Saved sidebearings as metrics keys (%0).",
+        sides.map((side) => `${side} = ${metricsKeysWritten[side]}`).join(", ")
+      );
     }
     if (metricsKeysSkipped) {
-      message += ` The ${metricsKeysSkipped} could not be stored as a metrics key because the layers have different sidebearings.`;
+      message += translate(
+        " The %0 could not be stored as a metrics key because the layers have different sidebearings.",
+        metricsKeysSkipped
+      );
     }
   }
   return {
@@ -1114,7 +1169,7 @@ export async function planTabularWidths({ editor, cust, layerMode = "editing" })
         glyphName,
         status: "missing",
         kind: "tabular",
-        message: "Not in the font.",
+        message: translate("Not in the font."),
       });
       continue;
     }
@@ -1124,7 +1179,7 @@ export async function planTabularWidths({ editor, cust, layerMode = "editing" })
         glyphName,
         status: "locked",
         kind: "tabular",
-        message: "Glyph is locked.",
+        message: translate("Glyph is locked."),
       });
       continue;
     }
@@ -1138,7 +1193,7 @@ export async function planTabularWidths({ editor, cust, layerMode = "editing" })
         glyphName,
         status: "error",
         kind: "tabular",
-        message: "No editable layer for this glyph.",
+        message: translate("No editable layer for this glyph."),
       });
       continue;
     }
@@ -1146,7 +1201,11 @@ export async function planTabularWidths({ editor, cust, layerMode = "editing" })
     for (const layerName of layerNames) {
       const controller = await getLayerGlyphController(editor, glyphName, layerName);
       if (!controller || !controller.bounds) {
-        layers.push({ layerName, status: "error", message: "No outline to measure." });
+        layers.push({
+          layerName,
+          status: "error",
+          message: translate("No outline to measure."),
+        });
         continue;
       }
       const xAdvance = controller.xAdvance;
@@ -1172,7 +1231,7 @@ export async function planTabularWidths({ editor, cust, layerMode = "editing" })
         status: "error",
         kind: "tabular",
         layers,
-        message: layers[0]?.message || "Could not measure the glyph.",
+        message: layers[0]?.message || translate("Could not measure the glyph."),
       });
       continue;
     }
@@ -1191,7 +1250,7 @@ export async function planTabularWidths({ editor, cust, layerMode = "editing" })
       xAdvanceDesired: tabularWidth,
       layers,
       warnings: fallback
-        ? ["No layer was being edited; the glyph's only layer was used."]
+        ? [translate("No layer was being edited; the glyph's only layer was used.")]
         : [],
     });
   }
@@ -1293,7 +1352,9 @@ export async function runAutoSpacing({
   const sceneController = editor.sceneController;
 
   if (!dryRun && fontController.readOnly) {
-    throw new CadenceError("This font is read-only — cannot apply auto-spacing.");
+    throw new CadenceError(
+      translate("This font is read-only — cannot apply auto-spacing.")
+    );
   }
 
   // Measure the cadence unit in the layer that is being edited, so the
@@ -1322,7 +1383,10 @@ export async function runAutoSpacing({
       layerName: null,
     });
     cadence.warnings.push(
-      `The reference glyph could not be measured in layer "${primaryLayer}"; the default instance was used instead.`
+      translate(
+        'The reference glyph could not be measured in layer "%0"; the default instance was used instead.',
+        primaryLayer
+      )
     );
   }
 
@@ -1342,9 +1406,11 @@ export async function runAutoSpacing({
         }));
       } catch (e) {
         cadence.warnings.push(
-          `Layer "${layerName}" was spaced with the unit of ` +
-            `"${primaryLayer ?? "the current location"}": the reference glyph ` +
-            `could not be measured in it.`
+          translate(
+            'Layer "%0" was spaced with the unit of "%1": the reference glyph could not be measured in it.',
+            layerName,
+            primaryLayer ?? translate("the current location")
+          )
         );
       }
       units.set(layerName, unit);
@@ -1379,8 +1445,9 @@ export async function runAutoSpacing({
           kind: "spacing",
           sideDef: entry.sideDef,
           beamY: entry.beam === "Beam" ? beamY : entry.beam,
-          message:
-            "Sidebearings or advance width follow metrics keys (carried by the key glyph); skipped.",
+          message: translate(
+            "Sidebearings or advance width follow metrics keys (carried by the key glyph); skipped."
+          ),
         };
         results.push(keyedResult);
         i++;
@@ -1438,7 +1505,9 @@ export async function runTabularPass({
 }) {
   const fontController = editor.fontController;
   if (!dryRun && fontController.readOnly) {
-    throw new CadenceError("This font is read-only — cannot apply tabular widths.");
+    throw new CadenceError(
+      translate("This font is read-only — cannot apply tabular widths.")
+    );
   }
   const plans = await planTabularWidths({ editor, cust, layerMode });
   const results = [];

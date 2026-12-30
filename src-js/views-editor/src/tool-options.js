@@ -18,8 +18,7 @@
 // after every click, key press and selection change, so a tool has nothing to
 // report when a value changes some other way.
 //
-// Tools that are grouped behind one icon (the sub tools) are offered by the bar
-// itself. The tools below do not have the method.
+// The tools below do not have the method.
 
 import { BRUSH_BOUNDS, BRUSH_TOOL_BOUNDS } from "@fontra/core/brush-settings.js";
 

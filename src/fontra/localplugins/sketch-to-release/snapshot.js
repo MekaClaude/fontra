@@ -1,3 +1,4 @@
+import { translate } from "./texts.js";
 // snapshot.js — read the facts the checks need out of the open font.
 //
 // Reading only: nothing in this plug-in changes the font.
@@ -182,7 +183,7 @@ export async function readOutlines(fontController, characters) {
         id,
         ...fontController.sources[id],
       }))
-    : [{ id: null, name: "Default", location: {} }];
+    : [{ id: null, name: translate("Default"), location: {} }];
 
   return Promise.all(
     sources.map(async (source) => {

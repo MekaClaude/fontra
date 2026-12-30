@@ -7,6 +7,7 @@ import {
   glyphSelector,
   registerVisualizationLayerDefinition,
 } from "./visualization-layer-definitions.js";
+import { translateText } from "@fontra/core/translate-text.js";
 
 export class ShapeTool {
   identifier = "shape-tool";
@@ -117,7 +118,7 @@ export class ShapeToolRect extends BaseTool {
         for (const [layerName, layerGlyph] of Object.entries(editLayerGlyphs)) {
           layerGlyph.path.appendPath(pathNew);
         }
-        return `add ${this.shapeNames[event.shiftKey ? 1 : 0]}`;
+        return translateText(`add ${this.shapeNames[event.shiftKey ? 1 : 0]}`);
       },
       undefined,
       true

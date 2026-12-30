@@ -279,7 +279,10 @@ export class GlyphSetsUIController {
       onclick: (event) => {
         const errorMessage = this.settings.glyphSetErrors[glyphSet.url];
         if (errorMessage) {
-          message(`The glyph set “${glyphSet.name}” could not be loaded`, errorMessage);
+          message(
+            translate("The glyph set “%0” could not be loaded", glyphSet.name),
+            errorMessage
+          );
         }
       },
     });
@@ -433,7 +436,7 @@ class AddPresetGlyphSetDialog {
           target: "_blank",
           class: "suggest-link",
         },
-        ["Suggest more glyph set collections"]
+        [translate("Suggest more glyph set collections")]
       ),
       html.label({ for: "info-link", style: "text-align: right;" }, [
         translate("glyph-organizing.glyph-set.source-link"),
@@ -606,36 +609,53 @@ async function runEditGlyphSetDialog(glyphSetInfo) {
   dialog.appendStyle(contentStyle);
 
   const codePointIsDecimal = [
-    { value: false, label: "Hexadecimal" },
-    { value: true, label: "Decimal" },
+    { value: false, label: translate("Hexadecimal") },
+    { value: true, label: translate("Decimal") },
   ];
 
   dialog.setContent(
     html.div({ class: "glyph-set-dialog-content" }, [
-      ...labeledTextInput("Name", dialogController, "name"),
+      ...labeledTextInput(translate("Name"), dialogController, "name"),
       ...labeledTextInput("URL", dialogController, "url"),
-      ...labeledTextInput("Note", dialogController, "note"),
+      ...labeledTextInput(translate("Note"), dialogController, "note"),
       ...labeledPopupSelect(
-        "Data format",
+        translate("Data format"),
         dialogController,
         "dataFormat",
-        glyphSetDataFormats
+        glyphSetDataFormats.map(({ value, label }) => ({
+          value,
+          label: translate(label),
+        }))
       ),
-      ...labeledTextInput("Comment characters", dialogController, "commentChars"),
+      ...labeledTextInput(
+        translate("Comment characters"),
+        dialogController,
+        "commentChars"
+      ),
       html.div({ class: "tsv-csv-only" }), // grid cell filler
-      labeledCheckbox("Has header", dialogController, "hasHeader", {
+      labeledCheckbox(translate("Has header"), dialogController, "hasHeader", {
         class: "tsv-csv-only",
       }),
-      ...labeledTextInput("Glyph name column", dialogController, "glyphNameColumn", {
-        class: "tsv-csv-only",
-        labelClass: "tsv-csv-only",
-      }),
-      ...labeledTextInput("Code point column", dialogController, "codePointColumn", {
-        class: "tsv-csv-only",
-        labelClass: "tsv-csv-only",
-      }),
+      ...labeledTextInput(
+        translate("Glyph name column"),
+        dialogController,
+        "glyphNameColumn",
+        {
+          class: "tsv-csv-only",
+          labelClass: "tsv-csv-only",
+        }
+      ),
+      ...labeledTextInput(
+        translate("Code point column"),
+        dialogController,
+        "codePointColumn",
+        {
+          class: "tsv-csv-only",
+          labelClass: "tsv-csv-only",
+        }
+      ),
       ...labeledPopupSelect(
-        "Code point",
+        translate("Code point"),
         dialogController,
         "codePointIsDecimal",
         codePointIsDecimal,
@@ -654,7 +674,7 @@ export function getGlyphSetsUIControllers(settingsController, accordionId) {
       id: "project-glyph-sets",
       collectionKey: "projectGlyphSets",
       selectionKey: "projectGlyphSetSelection",
-      addGlyphSetToolTip: "Add a glyph set to the project",
+      addGlyphSetToolTip: translate("Add a glyph set to the project"),
       copyToLabel: translate("glyph-organizing.my-glyph-sets"),
       otherCollectionKey: "myGlyphSets",
       accordionId,
@@ -664,7 +684,7 @@ export function getGlyphSetsUIControllers(settingsController, accordionId) {
       id: "my-glyph-sets",
       collectionKey: "myGlyphSets",
       selectionKey: "myGlyphSetSelection",
-      addGlyphSetToolTip: "Add a glyph set to my sets",
+      addGlyphSetToolTip: translate("Add a glyph set to my sets"),
       copyToLabel: translate("glyph-organizing.project-glyph-sets"),
       otherCollectionKey: "projectGlyphSets",
       accordionId,

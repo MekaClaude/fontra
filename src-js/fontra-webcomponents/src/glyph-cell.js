@@ -23,7 +23,10 @@ const colors = {
   "cell-missing-color": ["#0000", "#0000"],
   "cell-hover-color": ["var(--ui-cell-hover-color)", "var(--ui-cell-hover-color)"],
   "cell-active-color": ["var(--ui-cell-active-color)", "var(--ui-cell-active-color)"],
-  "cell-selected-color": ["var(--ui-cell-selected-color)", "var(--ui-cell-selected-color)"],
+  "cell-selected-color": [
+    "var(--ui-cell-selected-color)",
+    "var(--ui-cell-selected-color)",
+  ],
   "glyph-shape-placeholder-color": ["#AAA", "#AAA"],
 };
 
@@ -482,7 +485,7 @@ export class GlyphCell extends UnlitElement {
         html.span(
           {
             class: `glyph-part-badge ${partKind}`,
-            title: `Non-exporting ${partKind} glyph`,
+            title: translate("Non-exporting %0 glyph", partKind),
           },
           [partKind]
         )

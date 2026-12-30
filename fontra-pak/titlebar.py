@@ -20,6 +20,7 @@ from PyQt6.QtWidgets import (
 )
 
 from appearance import CORNER_RADIUS, Appearance
+from translations import translate
 
 BAR_HEIGHT = 36
 MAX_TAB_WIDTH = 230
@@ -163,9 +164,7 @@ class IconButton(QAbstractButton):
         painter.setPen(pen)
         fill = QColor(color)
         fill.setAlphaF(0.18)
-        painter.setBrush(
-            fill if self.shape in FILLED_SHAPES else Qt.BrushStyle.NoBrush
-        )
+        painter.setBrush(fill if self.shape in FILLED_SHAPES else Qt.BrushStyle.NoBrush)
         painter.drawPath(SHAPES[self.shape]())
 
 
@@ -219,7 +218,7 @@ class Tabs(QTabBar):
 
     def tabInserted(self, index: int):
         super().tabInserted(index)
-        button = IconButton("close", "Close", (18, 18), 11)
+        button = IconButton("close", translate("Close"), (18, 18), 11)
         button.isPlain = False
         button.setAppearance(self.appearance)
         button.clicked.connect(lambda: self.closeTabOfButton(button))
@@ -271,7 +270,7 @@ class TitleBar(QWidget):
         self.menusWidth = 0
         self.maximizeNatively = None  # see NativeFrame
 
-        self.homeButton = IconButton("plus", "Home", (38, 30), 22)
+        self.homeButton = IconButton("plus", translate("Home"), (38, 30), 22)
         self.homeButton.icon_ = appIcon
         self.homeButton.isPlain = False
 
@@ -287,15 +286,21 @@ class TitleBar(QWidget):
         self.divider.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
 
         self.tabs = Tabs()
-        self.openButton = IconButton("plus", "New or open font", (30, 28), 14)
+        self.openButton = IconButton(
+            "plus", translate("New or open font"), (30, 28), 14
+        )
         self.openButton.isPlain = False
         self.folderButton = IconButton("folder", "", (32, 28), 17)
         self.folderButton.isPlain = False
         self.folderButton.hide()
 
-        self.minimizeButton = IconButton("minimize", "Minimize", (46, BAR_HEIGHT), 14)
-        self.maximizeButton = IconButton("maximize", "Maximize", (46, BAR_HEIGHT), 14)
-        self.closeButton = IconButton("close", "Close", (46, BAR_HEIGHT), 14)
+        self.minimizeButton = IconButton(
+            "minimize", translate("Minimize"), (46, BAR_HEIGHT), 14
+        )
+        self.maximizeButton = IconButton(
+            "maximize", translate("Maximize"), (46, BAR_HEIGHT), 14
+        )
+        self.closeButton = IconButton("close", translate("Close"), (46, BAR_HEIGHT), 14)
         self.windowButtons = [
             self.minimizeButton,
             self.maximizeButton,
@@ -354,7 +359,9 @@ class TitleBar(QWidget):
     def windowStateChanged(self):
         isMaximized = self.window().isMaximized()
         self.maximizeButton.setShape("restore" if isMaximized else "maximize")
-        self.maximizeButton.setToolTip("Restore" if isMaximized else "Maximize")
+        self.maximizeButton.setToolTip(
+            translate("Restore") if isMaximized else translate("Maximize")
+        )
 
     # Menus
 
@@ -375,7 +382,9 @@ class TitleBar(QWidget):
                 button = MenuButton(*item)
             else:
                 button = MenuButton(item)
-                button.pressed.connect(lambda index=index: self.menuRequested.emit(index))
+                button.pressed.connect(
+                    lambda index=index: self.menuRequested.emit(index)
+                )
                 button.entered.connect(lambda index=index: self.menuEntered(index))
             self.menusLayout.addWidget(button)
             self.menuButtons.append(button)
@@ -451,9 +460,7 @@ if sys.platform == "win32":
         ]
 
     class Margins(ctypes.Structure):
-        _fields_ = [
-            (name, ctypes.c_int) for name in ["left", "right", "top", "bottom"]
-        ]
+        _fields_ = [(name, ctypes.c_int) for name in ["left", "right", "top", "bottom"]]
 
     WM_NCCALCSIZE, WM_NCHITTEST = 0x0083, 0x0084
     WM_NCMOUSEMOVE, WM_NCMOUSELEAVE = 0x00A0, 0x02A2
@@ -591,9 +598,7 @@ if sys.platform == "win32":
         def handleMouse(self, msg):
             # Because of HTMAXBUTTON, Qt doesn't know about the mouse on this button
             button = self.titleBar.maximizeButton
-            isOnButton = (
-                msg.message != WM_NCMOUSELEAVE and msg.wParam == HTMAXBUTTON
-            )
+            isOnButton = msg.message != WM_NCMOUSELEAVE and msg.wParam == HTMAXBUTTON
             button.setHovered(isOnButton)
             if msg.message == WM_NCLBUTTONDOWN:
                 self.titleBar.dismissMenu()

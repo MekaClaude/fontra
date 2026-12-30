@@ -1,3 +1,4 @@
+import { translate } from "./texts.js";
 // fea.js — small jobs on feature code as text. No DOM, no font.
 
 // Must be the same as in fontra-core's auto-features.js: everything below
@@ -79,19 +80,29 @@ export function explainMessage(message, code) {
   const text = message.text || "";
   let hint = "";
   if (/known glyph or a range/i.test(text)) {
-    hint = "A range only works when every glyph in it exists. List the ones you have.";
+    hint = translate(
+      "A range only works when every glyph in it exists. List the ones you have."
+    );
   } else if (/glyph not in font/i.test(text)) {
-    hint = `There is no glyph called “${found}”. Check the spelling, or make the glyph first.`;
+    hint = translate(
+      "There is no glyph called “%0”. Check the spelling, or make the glyph first.",
+      found
+    );
   } else if (/expected ';'/i.test(text)) {
-    hint =
-      "A sentence is not finished. Put a semicolon at the end of the line before this place.";
+    hint = translate(
+      "A sentence is not finished. Put a semicolon at the end of the line before this place."
+    );
   } else if (/expected tag/i.test(text)) {
-    hint =
-      "The tag after the closing bracket must be the same as the one after “feature”.";
+    hint = translate(
+      "The tag after the closing bracket must be the same as the one after “feature”."
+    );
   } else if (/undefined|not defined/i.test(text)) {
-    hint = `“${found}” is used here, but nothing above this line defines it.`;
+    hint = translate(
+      "“%0” is used here, but nothing above this line defines it.",
+      found
+    );
   } else if (/length|same number|count/i.test(text)) {
-    hint = "The two lists do not have the same number of glyphs.";
+    hint = translate("The two lists do not have the same number of glyphs.");
   }
   return { line, text, hint, isError: message.level !== "warning" };
 }

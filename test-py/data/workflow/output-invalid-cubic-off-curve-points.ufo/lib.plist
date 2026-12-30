@@ -15,5 +15,20 @@
         <string>https://cdn.jsdelivr.net/gh/googlefonts/glyphsets/data/results/txt/nice-names/GF_Latin_Kernel.txt</string>
       </dict>
     </array>
+    <key>xyz.fontra.lineMetricsHorizontalLayout.zones</key>
+    <dict>
+      <key>ascender</key>
+      <integer>16</integer>
+      <key>baseline</key>
+      <integer>-16</integer>
+      <key>capHeight</key>
+      <integer>16</integer>
+      <key>descender</key>
+      <integer>-16</integer>
+      <key>xHeight</key>
+      <integer>16</integer>
+    </dict>
+    <key>xyz.fontra.source-identifier</key>
+    <string>0d2e6ea6</string>
   </dict>
 </plist>

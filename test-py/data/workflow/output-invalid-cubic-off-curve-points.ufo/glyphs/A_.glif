@@ -102,13 +102,4 @@
       <point x="220" y="10"/>
     </contour>
   </outline>
-  <lib>
-    <dict>
-      <key>xyz.fontra.layer-names</key>
-      <dict>
-        <key>default</key>
-        <string>0d2e6ea6</string>
-      </dict>
-    </dict>
-  </lib>
 </glyph>

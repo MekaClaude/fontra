@@ -9,7 +9,7 @@ that other RoboCJK software ignores:
   own notation.
 - What a glyph has more than RoboCJK can describe goes into the custom data of the
   glyph, see `_collectGlyphExtras()`.
-- Background images go into a folder of their own.
+- Background images and source images each go into a folder of their own.
 """
 
 import pathlib
@@ -37,6 +37,8 @@ from ..core.classes import (
 )
 from ..core.security import validateImageIdentifier
 from .designspace import packContourStrokes, unpackContourStrokes
+from .extras import isPlistSafe, packExtras, splitPlistSafe, unpackExtras
+from .sourceimages import SOURCE_IMAGES_FOLDER_NAME, SourceImagesMixin
 
 GLYPH_EXTRAS_KEY = "fontra.rcjk.extras"
 DEFAULT_LAYER_NAME = "foreground"
@@ -53,7 +55,7 @@ LAYER_EXTRAS_DESCRIPTIONS = {
 }
 
 
-class RCJKBackend(_RCJKBackend):
+class RCJKBackend(SourceImagesMixin, _RCJKBackend):
     def __init__(self, path: PathLike, *, create: bool = False):
         super().__init__(path, create=create)
         # Descriptions of the written data that only Fontra can read back
@@ -91,9 +93,10 @@ class RCJKBackend(_RCJKBackend):
         if glyph is None or GLYPH_EXTRAS_KEY not in glyph.customData:
             return glyph
         customData = dict(glyph.customData)
-        extras = customData.pop(GLYPH_EXTRAS_KEY)
+        extras = unpackExtras(customData.pop(GLYPH_EXTRAS_KEY))
+        customData |= extras.get("customData", {})
         glyph = replace(glyph, customData=customData)
-        _applyGlyphExtras(glyph, deepcopy(extras))
+        _applyGlyphExtras(glyph, extras)
         return glyph
 
     async def putGlyph(
@@ -110,9 +113,11 @@ class RCJKBackend(_RCJKBackend):
             )
 
         extras = _collectGlyphExtras(glyph, defaultSource)
-        customData = {
-            k: v for k, v in glyph.customData.items() if k != GLYPH_EXTRAS_KEY
-        }
+        customData, unsafeCustomData = splitPlistSafe(
+            {k: v for k, v in glyph.customData.items() if k != GLYPH_EXTRAS_KEY}
+        )
+        if unsafeCustomData:
+            extras["customData"] = unsafeCustomData
         for layerExtras in extras.get("layers", {}).values():
             self.nonStandardData.update(
                 description
@@ -120,8 +125,20 @@ class RCJKBackend(_RCJKBackend):
                 if key in layerExtras
             )
         if extras:
-            customData[GLYPH_EXTRAS_KEY] = extras
-        glyph = replace(glyph, customData=customData, layers=_withoutSkew(glyph.layers))
+            customData[GLYPH_EXTRAS_KEY] = packExtras(extras)
+        glyph = replace(
+            glyph,
+            axes=[
+                (
+                    replace(axis, customData={})
+                    if axis.name in extras.get("axes", {})
+                    else axis
+                )
+                for axis in glyph.axes
+            ],
+            customData=customData,
+            layers=_withoutSkew(glyph.layers),
+        )
         await super().putGlyph(glyphName, glyph, codePoints)
 
     def _findDefaultSource(self, glyph: VariableGlyph) -> GlyphSource | None:
@@ -147,12 +164,29 @@ class RCJKBackend(_RCJKBackend):
         path.parent.mkdir(exist_ok=True)
         path.write_bytes(data.data)
 
+    def _getSourceImageFolders(self) -> list[pathlib.Path]:
+        return [self.path / SOURCE_IMAGES_FOLDER_NAME]
+
     def _getBackgroundImagePath(
         self, imageIdentifier: str, imageType: ImageType
     ) -> pathlib.Path:
         validateImageIdentifier(imageIdentifier)
         folder = self.path / BACKGROUND_IMAGES_FOLDER_NAME
         return folder / f"{imageIdentifier}.{imageType.lower()}"
+
+
+def _renameDefaultLayer(glyph: VariableGlyph, layerName: str) -> None:
+    # Background layers belong to a layer by name, so the name of the default layer
+    # matters
+    if DEFAULT_LAYER_NAME not in glyph.layers or layerName in glyph.layers:
+        return
+    glyph.layers = {
+        layerName if name == DEFAULT_LAYER_NAME else name: layer
+        for name, layer in glyph.layers.items()
+    }
+    for source in glyph.sources:
+        if source.layerName == DEFAULT_LAYER_NAME:
+            source.layerName = layerName
 
 
 def _collectGlyphExtras(
@@ -190,6 +224,15 @@ def _collectGlyphExtras(
         extras["layers"] = layers
     if sources:
         extras["sources"] = sources
+    axes = {
+        axis.name: deepcopy(axis.customData)
+        for axis in glyph.axes
+        if not isPlistSafe(axis.customData)
+    }
+    if axes:
+        extras["axes"] = axes
+    if defaultLayerName is not None and defaultLayerName != DEFAULT_LAYER_NAME:
+        extras["defaultLayerName"] = defaultLayerName
     return extras
 
 
@@ -236,6 +279,12 @@ def _applyGlyphExtras(glyph: VariableGlyph, extras: dict[str, Any]) -> None:
             if int(index) == 0 or source.layerName == sourceExtras["layerName"]:
                 source.customData |= sourceExtras.get("customData", {})
                 source.name = sourceExtras.get("name", source.name)
+
+    for axis in glyph.axes:
+        axis.customData = extras.get("axes", {}).get(axis.name, axis.customData)
+
+    if "defaultLayerName" in extras:
+        _renameDefaultLayer(glyph, extras["defaultLayerName"])
 
 
 def _applyLayerExtras(layer: Layer, extras: dict[str, Any]) -> None:

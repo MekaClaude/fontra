@@ -21,22 +21,36 @@
 import * as html from "@fontra/core/html-utils.js";
 import { translate } from "@fontra/core/localization.js";
 import Panel from "./panel.js";
-import { BRUSH_BOUNDS, BRUSH_PRESETS, DEFAULT_BRUSH_SETTINGS, BrushSettingsStore, reloadBrushSettingsStores } from "@fontra/core/brush-settings.js";
-import { BRUSH_TOOL_BOUNDS, BRUSH_MODES, BRUSH_MODE_TO_TOOL_ID } from "./brush-tool-base.js";
+import {
+  BRUSH_BOUNDS,
+  BRUSH_PRESETS,
+  DEFAULT_BRUSH_SETTINGS,
+  BrushSettingsStore,
+  reloadBrushSettingsStores,
+} from "@fontra/core/brush-settings.js";
+import {
+  BRUSH_TOOL_BOUNDS,
+  BRUSH_MODES,
+  BRUSH_MODE_TO_TOOL_ID,
+} from "./brush-tool-base.js";
 import { drawBrushPreview } from "@fontra/core/brush-preview.js";
 
 const DEFAULT_MODE = BRUSH_MODES.CALLIGRAPHIC;
 
 const MODE_LABELS = [
   { id: BRUSH_MODES.CALLIGRAPHIC, key: "sidebar.brush-settings.mode.calligraphic" },
-  { id: BRUSH_MODES.STRAIGHT,     key: "sidebar.brush-settings.mode.straight" },
-  { id: BRUSH_MODES.SCULPT,       key: "sidebar.brush-settings.mode.sculpt" },
-  { id: BRUSH_MODES.ERASER,       key: "sidebar.brush-settings.mode.eraser" },
-  { id: BRUSH_MODES.PUPPET,       key: "sidebar.brush-settings.mode.puppet" },
+  { id: BRUSH_MODES.STRAIGHT, key: "sidebar.brush-settings.mode.straight" },
+  { id: BRUSH_MODES.SCULPT, key: "sidebar.brush-settings.mode.sculpt" },
+  { id: BRUSH_MODES.ERASER, key: "sidebar.brush-settings.mode.eraser" },
+  { id: BRUSH_MODES.PUPPET, key: "sidebar.brush-settings.mode.puppet" },
 ];
 
 const FLOAT_KEYS = new Set([
-  "contrast", "smoothness", "taper", "simplify", "sculptStrength",
+  "contrast",
+  "smoothness",
+  "taper",
+  "simplify",
+  "sculptStrength",
 ]);
 
 function formatValue(key, value) {
@@ -156,8 +170,8 @@ export default class BrushPanel extends Panel {
   // disconnects and connects it again each time, so listen from here.
   connectedCallback() {
     super.connectedCallback?.();
-    this._toolChangeListener = this.editorController.registerToolChangeListener(
-      () => this._syncFromTool()
+    this._toolChangeListener = this.editorController.registerToolChangeListener(() =>
+      this._syncFromTool()
     );
     this._sharedStore.addEventListener("change", this._onStoreChange);
     this._installStorageListener();
@@ -200,7 +214,8 @@ export default class BrushPanel extends Panel {
     // is permanently subscribed (sculpt/eraser use it), so only track
     // non-shared stores here — sharing one registration would break
     // unsubscribe on tool switch (EventTarget dedupes identical listeners).
-    const store = tool?._store && tool._store !== this._sharedStore ? tool._store : null;
+    const store =
+      tool?._store && tool._store !== this._sharedStore ? tool._store : null;
     if (store !== this._toolStore) {
       this._toolStore?.removeEventListener("change", this._onStoreChange);
       this._toolStore = store;
@@ -258,9 +273,9 @@ export default class BrushPanel extends Panel {
     const buttons = MODE_LABELS.map((m) =>
       html.button(
         {
-          class: `brush-mode-btn ${m.id === cur ? "is-active" : ""}`,
+          "class": `brush-mode-btn ${m.id === cur ? "is-active" : ""}`,
           "data-mode": m.id,
-          onclick: () => this._setMode(m.id),
+          "onclick": () => this._setMode(m.id),
         },
         [translate(m.key)]
       )
@@ -309,7 +324,7 @@ export default class BrushPanel extends Panel {
             this._render();
           },
         },
-        [preset.label]
+        [translate(preset.label)]
       )
     );
     return html.div({ class: "brush-mode-selector" }, buttons);
@@ -323,7 +338,11 @@ export default class BrushPanel extends Panel {
 
   _createSculptSection() {
     return html.div({ class: "brush-panel-section", id: "sculpt-section" }, [
-      this._createSlider("sculptRadius", "sculpt-radius", BRUSH_TOOL_BOUNDS.sculptRadius),
+      this._createSlider(
+        "sculptRadius",
+        "sculpt-radius",
+        BRUSH_TOOL_BOUNDS.sculptRadius
+      ),
       this._createSlider(
         "sculptStrength",
         "sculpt-strength",
@@ -349,9 +368,14 @@ export default class BrushPanel extends Panel {
       this._createSlider("puppetWidth", "puppet-width", BRUSH_TOOL_BOUNDS.puppetWidth),
       html.div({ class: "brush-mode-selector" }, [
         actionButton("sidebar.brush-settings.puppet.skeletonize", "skeletonizeGlyph"),
-        actionButton("sidebar.brush-settings.puppet.variants", "generateVariantsAndCalt"),
+        actionButton(
+          "sidebar.brush-settings.puppet.variants",
+          "generateVariantsAndCalt"
+        ),
       ]),
-      html.div({ class: "brush-panel-hint" }, [translate("sidebar.brush-settings.puppet.hint")]),
+      html.div({ class: "brush-panel-hint" }, [
+        translate("sidebar.brush-settings.puppet.hint"),
+      ]),
     ]);
   }
 
@@ -447,7 +471,9 @@ export default class BrushPanel extends Panel {
     // Sliders + value displays
     for (const [key, value] of Object.entries(this._brushSettings)) {
       const slider = this.contentElement.querySelector(`#brush-slider-${key}`);
-      const valueDisplay = this.contentElement.querySelector(`#brush-slider-${key}-value`);
+      const valueDisplay = this.contentElement.querySelector(
+        `#brush-slider-${key}-value`
+      );
       if (slider) {
         slider.value = String(value);
         showFilled(slider);
@@ -461,7 +487,9 @@ export default class BrushPanel extends Panel {
     this._syncToggle("brush-pressure-toggle", "usePressure");
     this._syncToggle("brush-union-toggle", "autoUnion");
     // Section visibility
-    const isDraw = this._currentMode === BRUSH_MODES.CALLIGRAPHIC || this._currentMode === BRUSH_MODES.STRAIGHT;
+    const isDraw =
+      this._currentMode === BRUSH_MODES.CALLIGRAPHIC ||
+      this._currentMode === BRUSH_MODES.STRAIGHT;
     this._setSectionVisible("brush-draw-section", isDraw);
     this._setSectionVisible("eraser-section", this._currentMode === BRUSH_MODES.ERASER);
     this._setSectionVisible("sculpt-section", this._currentMode === BRUSH_MODES.SCULPT);

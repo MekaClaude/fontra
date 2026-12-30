@@ -18,7 +18,13 @@ was fixed.
 
 ## What you get
 
-- **MCP server** (stdio) with 51 tools, 7 resources and 3 prompts.
+- **MCP server** (stdio) with 59 tools, 7 resources and 3 prompts.
+- **Pictures**: `draw_glyphs` lets an agent look at the letters it makes, in
+  every master, and correct them.
+- **A way back**: every write is kept in a history outside the font first, and
+  can be undone, also after a restart.
+- **Safe next to the app**: the font can be open in Fontra at the same time.
+  What the person changes there is never overwritten by an older version.
 - **CLI** (`fontra-cli`) over the same service layer — same operations,
   JSON on stdout, scriptable.
 - **A component workflow planner** that turns a set of starting glyphs
@@ -28,7 +34,27 @@ was fixed.
   stay small; `get_glyph_full` is opt-in for raw outlines.
 - **Gated writes**: off by default, dry-run by default even when on.
 
-## Install
+## In Fontra Pak Desktop
+
+Fontra Pak Desktop comes with this server, so nothing has to be installed. It is
+off until the person allows it:
+
+1. Choose **Settings > AI Agents...** (on macOS: **File > AI Agents...**).
+2. Turn on **Allow AI agents**, and add the folder with your fonts. Agents can only
+   look, unless you also let them change the fonts.
+3. Click **Add Fontra to Claude**, and click Install in Claude Desktop.
+4. Ask Claude: "Which fonts can you see in Fontra?"
+
+For Claude Code, the same window copies a command. Other AI apps can use the program
+`Fontra Pak MCP`, which is next to the app: in its folder on Windows, in
+`Fontra Pak Desktop.app/Contents/MacOS` on macOS, and in `/opt/fontra-pak-desktop` on
+Debian. It takes no arguments.
+
+The choices count at once, also for an agent that is already connected. They are in
+`fontra-mcp/access.json` in the user's application data folder (`access.py`). The
+environment variables below don't change them.
+
+## Install from source
 
 Use the repo venv (where `fontra` is already installed editable):
 
@@ -88,9 +114,10 @@ The build loop for each glyph:
 
 ```
 copy_glyph(n → m, codepoints=[...])  # start from the closest relative
-add_component(m, n, {...})   # place the reused arch + stem
+add_component(m, n, {...})   # place the reused arch + stem, in all masters
 set_glyph_layer(m, "default", {...})   # adjust the result
 set_anchors(m, [...])        # anchor the new junctions
+draw_glyphs(glyphs=[n, m])   # look at it next to its relative, and correct
 find_glyphs_using(n)         # prove the component is shared
 ```
 
@@ -169,6 +196,9 @@ fontra-cli --root test-common/fonts --compact glyph component-from-selection Mut
 fontra-cli --root test-py/data/mutatorsans --compact font export-varc MutatorSans.ttf --destination out.ttf --write
 fontra-cli workflow plan n,o,H,O,I
 fontra-cli guide dna n
+fontra-cli --root test-common/fonts font draw MutatorSans.fontra --text HAMBURG --output hamburg.png
+fontra-cli --root test-common/fonts font changes MutatorSans.fontra
+fontra-cli --root test-common/fonts font undo MutatorSans.fontra --write
 fontra-cli serve          # start the MCP server
 ```
 
@@ -188,6 +218,13 @@ component plan for one glyph), `component_from_selection` (gated write: lift
 selected contours into a new part glyph), `align_component` (gated write:
 snap a placed component to an anchor pair), `export_varc` (gated write:
 convert composite glyphs to a VARC table and save a TTF copy).
+
+**Look, space, build, check** — `draw_glyphs` (a PNG of text or glyphs, one row
+per master, or with the outline points and their coordinates), `get_spacing`,
+`set_spacing` (accented letters follow their base), `build_glyph` (an accented
+letter in all masters, placed by anchors or centered), `check_glyphs`
+
+**The way back** — `list_changes`, `undo_changes`
 
 **Writes** (need `FONTRA_MCP_ALLOW_WRITES=1`, dry-run by default) —
 `set_glyph`, `set_glyph_layer`, `copy_glyph`, `delete_glyph`,
@@ -265,6 +302,9 @@ The result reports `patchedFields` either way.
 
 ## Security model
 
+- In Fontra Pak, the person decides: see above. Without a choice, or when it can't
+  be read, every call that needs a font is refused. The rest of this section applies
+  there too.
 - Writes are gated: the server starts read-only. Set
   `FONTRA_MCP_ALLOW_WRITES=1` in the MCP server environment (or
   `FontService(root, writesAllowed=True)`) to enable the write tools. Even
@@ -276,6 +316,24 @@ The result reports `patchedFields` either way.
   `FONTRA_MCP_ROOT` may hold several roots separated by the OS path
   separator (`;` on Windows). Windows paths (`D:\DESIGN\My Font.fontra`)
   work.
+- A font that refers to files outside the roots, by a link, a `.designspace`
+  source or a workflow input, is refused.
+- **History.** Before each write, what was there is saved in a folder outside
+  the font: `FONTRA_MCP_HISTORY`, or `fontra-mcp/history` in the user's
+  application data folder. If that fails, nothing is written. The last 500
+  changes of each font are kept. `undo_changes` undoes the last ones or one by
+  its id, and stops if someone else edited the same thing since.
+- **Together with the app.** Before each call the server checks whether files
+  of the font changed, and takes over those changes. `set_glyph` and
+  `set_glyph_layer` refuse a payload that was based on an older version of the
+  glyph. Calls on the same font wait for each other. What can't be prevented:
+  if the person is dragging a point at the moment an agent writes the same
+  glyph, the last one to save wins; the agent's side of it can be undone.
+- Refused: deleting a glyph that others use as a component (unless
+  `force=True`), kerning of glyphs that don't exist or larger than the em,
+  numbers that are not finite, an export over an existing file.
+- Each tool says whether it only reads, writes or deletes (MCP tool
+  annotations), so a client can ask the person first.
 - Stdio transport only (local processes); no network listener.
 
 ```bash

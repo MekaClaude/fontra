@@ -1,3 +1,4 @@
+import { translate } from "./texts.js";
 // lab.js — compile feature code and shape text with it, off to the side.
 //
 // This uses the same compiler and the same shaper (HarfBuzz) as the editor,
@@ -150,7 +151,7 @@ export async function readOpenFont(editor, core) {
       ?.lineMetricsHorizontalLayout || {};
   const upm = fontController.unitsPerEm || 1000;
   return {
-    name: "My font",
+    name: translate("My font"),
     unitsPerEm: upm,
     ascender: Math.max(lines.ascender?.value ?? 0, upm * 0.8),
     descender: Math.min(lines.descender?.value ?? 0, upm * -0.25),

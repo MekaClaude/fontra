@@ -1,3 +1,4 @@
+import { translate } from "./texts.js";
 // parts.js — find the key parts of a typeface, and see how well its letters
 // share them.
 //
@@ -203,20 +204,24 @@ const forLetters = (letters, measure) =>
 export const PARTS = Object.freeze([
   {
     id: "stem",
-    title: "Lowercase stem",
+    title: translate("Lowercase stem"),
     group: "lowercase",
     slack: 0.08,
     words: ["thicker", "thinner"],
-    why: "The upright stroke. It sets the colour of the text, so it should feel the same in every letter.",
+    why: translate(
+      "The upright stroke. It sets the colour of the text, so it should feel the same in every letter."
+    ),
     letters: forLetters("nhmrudbpqikl", straightStem),
   },
   {
     id: "round",
-    title: "Lowercase round stroke",
+    title: translate("Lowercase round stroke"),
     group: "lowercase",
     slack: 0.1,
     words: ["thicker", "thinner"],
-    why: "The thickest part of a curve. It is usually a little heavier than the stem, to look the same.",
+    why: translate(
+      "The thickest part of a curve. It is usually a little heavier than the stem, to look the same."
+    ),
     letters: [
       ...forLetters("o", roundSide("left", 2)),
       ...forLetters("edq", roundSide("left", 2)),
@@ -226,88 +231,100 @@ export const PARTS = Object.freeze([
   },
   {
     id: "arch",
-    title: "Arch",
+    title: translate("Arch"),
     group: "lowercase",
     slack: 0.15,
     words: ["thicker", "thinner"],
-    why: "The curve that leaves the stem. Copy its shape from the n, and turn it over for the u.",
+    why: translate(
+      "The curve that leaves the stem. Copy its shape from the n, and turn it over for the u."
+    ),
     letters: [...forLetters("nhm", arch("top")), ...forLetters("u", arch("bottom"))],
   },
   {
     id: "curve-top",
-    title: "Top of the curve",
+    title: translate("Top of the curve"),
     group: "lowercase",
     slack: 0.15,
     words: ["thicker", "thinner"],
-    why: "Where a round stroke is thin. With the round stroke, it sets the contrast of the design.",
+    why: translate(
+      "Where a round stroke is thin. With the round stroke, it sets the contrast of the design."
+    ),
     letters: forLetters("oce", curveTop),
   },
   {
     id: "straight-white",
-    title: "White inside the n",
+    title: translate("White inside the n"),
     group: "lowercase",
     slack: 0.08,
     words: ["wider", "narrower"],
-    why: "The white between two stems. It sets the rhythm that the spacing has to follow.",
+    why: translate(
+      "The white between two stems. It sets the rhythm that the spacing has to follow."
+    ),
     letters: forLetters("nhu", counter),
   },
   {
     id: "round-white",
-    title: "White inside the bowls",
+    title: translate("White inside the bowls"),
     group: "lowercase",
     slack: 0.12,
     words: ["wider", "narrower"],
-    why: "The white inside a bowl. When these agree, the letters look equally wide.",
+    why: translate(
+      "The white inside a bowl. When these agree, the letters look equally wide."
+    ),
     letters: forLetters("obdpq", counter),
   },
   {
     id: "overshoot",
-    title: "Tops of the round letters",
+    title: translate("Tops of the round letters"),
     group: "lowercase",
     em: true,
     slack: 0.006,
     words: ["higher", "lower"],
-    why: "Round letters rise slightly above the flat ones. They should all rise by the same amount.",
+    why: translate(
+      "Round letters rise slightly above the flat ones. They should all rise by the same amount."
+    ),
     letters: forLetters("oce", edge("yMax")),
   },
   {
     id: "ascender",
-    title: "Ascenders",
+    title: translate("Ascenders"),
     group: "lowercase",
     em: true,
     slack: 0.012,
     words: ["higher", "lower"],
-    why: "The tall letters should reach the same height, or differ on purpose.",
+    why: translate(
+      "The tall letters should reach the same height, or differ on purpose."
+    ),
     letters: forLetters("hbdkl", edge("yMax")),
   },
   {
     id: "descender",
-    title: "Descenders",
+    title: translate("Descenders"),
     group: "lowercase",
     em: true,
     slack: 0.012,
     words: ["higher", "lower"],
-    why: "The straight tails should hang equally low.",
+    why: translate("The straight tails should hang equally low."),
     letters: forLetters("pq", edge("yMin")),
   },
   {
     id: "straight-space",
-    title: "Space beside a stem",
+    title: translate("Space beside a stem"),
     group: "lowercase",
     em: true,
     slack: 0.026,
     words: ["looser", "tighter"],
-    why: "Letters that begin with the same stem begin with the same space.",
+    why: translate("Letters that begin with the same stem begin with the same space."),
     letters: forLetters("nhmrpikl", spaceBeside(straightStem)),
   },
   {
     id: "round-space",
-    title: "Space beside a curve",
+    title: translate("Space beside a curve"),
     group: "lowercase",
     em: true,
     slack: 0.015,
     words: ["looser", "tighter"],
-    why: "Letters that begin with the same curve begin with the same space.",
+    why: translate("Letters that begin with the same curve begin with the same space."),
     letters: [
       ...forLetters("oedq", spaceBeside(roundSide("left", 2))),
       ...forLetters("c", spaceBeside(roundSide("left", 1))),
@@ -315,20 +332,22 @@ export const PARTS = Object.freeze([
   },
   {
     id: "cap-stem",
-    title: "Capital stem",
+    title: translate("Capital stem"),
     group: "capitals",
     slack: 0.08,
     words: ["thicker", "thinner"],
-    why: "Usually a little heavier than the lowercase stem, because capitals hold more white.",
+    why: translate(
+      "Usually a little heavier than the lowercase stem, because capitals hold more white."
+    ),
     letters: forLetters("HIELFTDPBRK", straightStem),
   },
   {
     id: "cap-round",
-    title: "Capital round stroke",
+    title: translate("Capital round stroke"),
     group: "capitals",
     slack: 0.1,
     words: ["thicker", "thinner"],
-    why: "The O leads the round capitals, as the o leads the lowercase.",
+    why: translate("The O leads the round capitals, as the o leads the lowercase."),
     letters: [
       ...forLetters("O", roundSide("left", 2)),
       ...forLetters("QCG", roundSide("left", 1)),
@@ -337,11 +356,13 @@ export const PARTS = Object.freeze([
   },
   {
     id: "cap-bar",
-    title: "Capital bars and arms",
+    title: translate("Capital bars and arms"),
     group: "capitals",
     slack: 0.15,
     words: ["thicker", "thinner"],
-    why: "Horizontal strokes, usually thinner than the stems. One thickness serves them all.",
+    why: translate(
+      "Horizontal strokes, usually thinner than the stems. One thickness serves them all."
+    ),
     letters: [
       ...forLetters("H", crossbar),
       ...forLetters("EFT", arm("top")),
@@ -350,12 +371,12 @@ export const PARTS = Object.freeze([
   },
   {
     id: "cap-height",
-    title: "Tops of the flat capitals",
+    title: translate("Tops of the flat capitals"),
     group: "capitals",
     em: true,
     slack: 0.006,
     words: ["higher", "lower"],
-    why: "Flat capitals share one height.",
+    why: translate("Flat capitals share one height."),
     letters: forLetters("HIEFTDPBRK", edge("yMax")),
   },
 ]);
@@ -445,40 +466,46 @@ export const RELATIONS = Object.freeze([
     id: "round-stem",
     a: "round",
     b: "stem",
-    label: "Round stroke against stem",
+    label: translate("Round stroke against stem"),
     usual: [0.98, 1.3],
-    advice: "Curves are usually as heavy as the stem, or a little heavier.",
+    advice: translate("Curves are usually as heavy as the stem, or a little heavier."),
   },
   {
     id: "cap-stem",
     a: "cap-stem",
     b: "stem",
-    label: "Capital stem against lowercase stem",
+    label: translate("Capital stem against lowercase stem"),
     usual: [1, 1.35],
-    advice: "Capitals are usually as heavy as the lowercase, or a little heavier.",
+    advice: translate(
+      "Capitals are usually as heavy as the lowercase, or a little heavier."
+    ),
   },
   {
     id: "cap-round",
     a: "cap-round",
     b: "cap-stem",
-    label: "Capital curve against capital stem",
+    label: translate("Capital curve against capital stem"),
     usual: [0.98, 1.2],
-    advice: "The same step as in the lowercase keeps both alphabets related.",
+    advice: translate(
+      "The same step as in the lowercase keeps both alphabets related."
+    ),
   },
   {
     id: "white",
     a: "round-white",
     b: "straight-white",
-    label: "White of the o against white of the n",
+    label: translate("White of the o against white of the n"),
     usual: [0.95, 1.4],
-    advice: "The o is usually a little wider inside, because its corners are cut off.",
+    advice: translate(
+      "The o is usually a little wider inside, because its corners are cut off."
+    ),
   },
   {
     id: "contrast",
     a: "curve-top",
     b: "round",
-    label: "Thin against thick, in the o",
+    label: translate("Thin against thick, in the o"),
     usual: [0, 1.02],
-    advice: "The top of a curve is rarely heavier than its side.",
+    advice: translate("The top of a curve is rarely heavier than its side."),
   },
 ]);

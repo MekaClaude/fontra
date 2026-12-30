@@ -40,11 +40,11 @@ export function addToolStateListener(editorController, callback) {
   return requestUpdate;
 }
 
-// The part of the status bar with the options of the current tool
+// The part of the status bar with the options of the current tool. The tools themselves
+// are always in the toolbar.
 export class StudioToolBar {
   constructor(editorController) {
     this.editorController = editorController;
-    this.subToolsElement = html.div({ class: "studio-tool-bar-group", role: "group" });
     this.optionsElement = html.div({ class: "studio-tool-bar-group" });
     this.element = html.div(
       {
@@ -53,7 +53,7 @@ export class StudioToolBar {
         ariaLabel: translate("studio.tool-options"),
         hidden: true,
       },
-      [this.subToolsElement, this.optionsElement]
+      [this.optionsElement]
     );
     this.controls = [];
     this.requestUpdate = addToolStateListener(editorController, () => this.update());
@@ -75,8 +75,6 @@ export class StudioToolBar {
       return;
     }
 
-    this.updateSubTools(tool);
-
     let options = [];
     try {
       options = getToolOptions(tool);
@@ -97,57 +95,7 @@ export class StudioToolBar {
       }
     });
 
-    // No need to offer the sub tools twice
-    this.subToolsElement.hidden =
-      !this.subToolsElement.childElementCount ||
-      this.editorController.isToolbarShowAllTools;
-    this.optionsElement.hidden = !options.length;
-    this.element.hidden = this.subToolsElement.hidden && this.optionsElement.hidden;
-  }
-
-  // Tools that share a place in the tools column
-  updateSubTools(tool) {
-    const { tools, topLevelTools } = this.editorController;
-    const parent = Object.values(topLevelTools).find((parent) =>
-      parent.subTools?.some((subTool) => tool instanceof subTool)
-    );
-    const subTools = parent
-      ? Object.values(tools).filter((candidate) =>
-          parent.subTools.includes(candidate.constructor)
-        )
-      : [];
-    if (this._subToolsParent !== parent) {
-      this._subToolsParent = parent;
-      this.subToolsElement.replaceChildren(
-        ...subTools.map((subTool) => {
-          const title = subTool.name ?? translate(`editor.${subTool.identifier}`);
-          const icon = html.createDomElement("inline-svg", {
-            ...(subTool.iconPath ? { src: subTool.iconPath } : {}),
-          });
-          if (subTool.inlineSVG) {
-            icon.innerHTML = subTool.inlineSVG;
-          }
-          const button = html.button(
-            {
-              type: "button",
-              class: "studio-tool-bar-icon",
-              title,
-              ariaLabel: title,
-              onclick: () => {
-                this.editorController.setSelectedTool(subTool.identifier, true);
-                this.focusCanvas();
-              },
-            },
-            [icon]
-          );
-          button.dataset.tool = subTool.identifier;
-          return button;
-        })
-      );
-    }
-    for (const button of this.subToolsElement.children) {
-      button.ariaPressed = `${button.dataset.tool === tool.identifier}`;
-    }
+    this.element.hidden = !options.length;
   }
 
   // The contour actions work on what the last context menu was opened for. Here

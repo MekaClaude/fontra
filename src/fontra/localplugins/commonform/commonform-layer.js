@@ -18,6 +18,7 @@
 
 import { installLayer } from "../_shared/layer.js";
 import { state, tierEnabled } from "./commonform-state.js";
+import { translate } from "./texts.js";
 
 export const LAYER_IDENTIFIER = "com.fontra.plugins.commonform.highlight";
 
@@ -73,7 +74,9 @@ const layerDef = {
       const color = colorFor(match, parameters);
       context.strokeStyle = color;
       context.setLineDash(
-        match.tier.startsWith("identical") ? [] : [parameters.dashLength, parameters.dashGap]
+        match.tier.startsWith("identical")
+          ? []
+          : [parameters.dashLength, parameters.dashGap]
       );
 
       // The matched contour, drawn in the glyph's own space.

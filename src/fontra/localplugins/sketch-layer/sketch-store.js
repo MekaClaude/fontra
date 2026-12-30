@@ -1,3 +1,4 @@
+import { translate } from "./texts.js";
 // Persistence + stroke bookkeeping for the Sketch Layer plugin.
 //
 // Pure data logic: no DOM and no editor imports, so this module is
@@ -263,7 +264,11 @@ export function importSketches(projectId, raw) {
     const merged = [...strokesFor(projectId, glyphName), ...strokes];
     if (merged.length > MAX_STROKES_PER_GLYPH) {
       throw new Error(
-        `"${glyphName}" would have more than ${MAX_STROKES_PER_GLYPH} strokes`
+        translate(
+          '"%0" would have more than %1 strokes',
+          glyphName,
+          MAX_STROKES_PER_GLYPH
+        )
       );
     }
     entries.push([glyphName, merged]);
@@ -481,9 +486,7 @@ function sanitizeColor(value) {
 
 function clampNumber(value, min, max, fallback) {
   const number = Number(value);
-  return Number.isFinite(number)
-    ? Math.min(max, Math.max(min, number))
-    : fallback;
+  return Number.isFinite(number) ? Math.min(max, Math.max(min, number)) : fallback;
 }
 
 // ---------------------------------------------------------------------
@@ -530,8 +533,9 @@ export function persist(projectId) {
   try {
     if (json.length > MAX_STORE_BYTES) {
       throw new Error(
-        "this project's sketches are too big for the browser. " +
-          "The last saved version is kept. Export them to a file, then clear or erase some."
+        translate(
+          "this project's sketches are too big for the browser. The last saved version is kept. Export them to a file, then clear or erase some."
+        )
       );
     }
     storeUsage = json.length / MAX_STORE_BYTES;
@@ -546,9 +550,10 @@ export function persist(projectId) {
     console.warn("[Sketch Layer] could not save sketches:", error);
     lastPersistError =
       error?.name === "QuotaExceededError" || error?.code === 22
-        ? "Sketches could not be saved: this browser's storage is full. " +
-          "Clear the sketches you no longer need, or use a different browser profile."
-        : `Sketches could not be saved: ${error?.message || error}`;
+        ? translate(
+            "Sketches could not be saved: this browser's storage is full. Clear the sketches you no longer need, or use a different browser profile."
+          )
+        : translate("Sketches could not be saved: %0", error?.message || error);
     // Tell the panel: the save happens on a timer, so it cannot report the
     // failure by itself.
     if (typeof window !== "undefined" && window.dispatchEvent) {

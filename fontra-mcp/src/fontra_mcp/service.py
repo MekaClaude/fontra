@@ -10,6 +10,15 @@ Reads always work. Writes are gated behind `FONTRA_MCP_ALLOW_WRITES=1`
 tool defaults to `dryRun=True`, which validates and summarizes the
 payload without touching the file.
 
+A font can be open in the app at the same time. Each call on a font waits
+for the one before it, and first looks whether files of the font changed
+(see `fontfiles.py`), so a write builds on what the person last did. Each
+write is kept in a history outside the font first, so it can be undone (see
+`history.py`).
+
+The server inside Fontra Pak takes the folders, and whether it may write, from
+what the person chose there (see `access.py`).
+
 Font paths are sandboxed to configured roots (path-traversal guarded).
 FONTRA_MCP_ROOT (or --root) may hold multiple roots separated by the OS
 path separator (';' on Windows): relative paths resolve against the
@@ -22,15 +31,21 @@ LLM context window; full glyph outlines are opt-in via `get_glyph_full`.
 
 from __future__ import annotations
 
+import asyncio
 import copy
+import json
 import os
 import pathlib
 import shutil
 import uuid
+from collections.abc import Callable
 from dataclasses import asdict, replace
 from typing import Any
 
+from watchfiles import Change as FileChange
+
 from fontra.backends import getFileSystemBackend
+from fontra.backends.fontra import FontraBackend
 from fontra.core import design_guide, glyph_analysis
 from fontra.core.classes import (
     Anchor,
@@ -47,7 +62,18 @@ from fontra.core.classes import (
 from fontra.core.fonthandler import FontHandler
 from fontra.core.varc import convertCompositesToVARC
 
-from . import foundry
+from . import checks, fontfiles, foundry, picture
+from .access import ACCESS_MENU, Access
+from .base import (
+    FontServiceError,
+    _currentChange,
+    _currentFont,
+    _glyphToJSON,
+    _hashGlyph,
+    fontCall,
+)
+from .design import DesignMixin
+from .history import History
 
 # Mirror of the extensions registered via the `fontra.filesystem.backends`
 # entry points in the root pyproject.toml.
@@ -68,9 +94,6 @@ DEFAULT_MAX_KERN_PAIRS = 200
 DEFAULT_MAX_DEPTH = 3
 DEFAULT_MAX_ISSUES = 200
 
-# Kerning table key used when a font does not have a kerning table yet.
-DEFAULT_KERN_TABLE = "kern"
-
 # The writable fields of a glyph layer (a StaticGlyph).
 LAYER_FIELDS = (
     "path",
@@ -82,10 +105,6 @@ LAYER_FIELDS = (
     "guidelines",
     "backgroundImage",
 )
-
-
-class FontServiceError(RuntimeError):
-    """Raised for any service-level error (bad path, unknown font, ...)."""
 
 
 class _MetaStub:
@@ -160,6 +179,38 @@ def _summarizeKerning(kerning: dict, maxPairs: int) -> dict:
     }
 
 
+def _makeFacts(glyph: dict) -> dict:
+    """`glyph` is an unstructured VariableGlyph"""
+    layers = {}
+    for layerName, layer in (glyph.get("layers") or {}).items():
+        staticGlyph = layer.get("glyph") or {}
+        path = staticGlyph.get("path") or {}
+        layers[layerName] = {
+            "components": [
+                {
+                    "name": c["name"],
+                    "location": c.get("location") or {},
+                    "transformation": c.get("transformation") or {},
+                }
+                for c in staticGlyph.get("components") or []
+            ],
+            "anchors": [
+                a["name"] for a in staticGlyph.get("anchors") or [] if a.get("name")
+            ],
+            "hasPath": bool(path.get("contours")),
+        }
+    return {
+        "layers": layers,
+        "active": [
+            source["layerName"]
+            for source in glyph.get("sources") or []
+            if not source.get("inactive") and source["layerName"] in layers
+        ]
+        or list(layers),
+        "note": (glyph.get("customData") or {}).get("fontra.glyph.note"),
+    }
+
+
 def _asPackedPath(path):
     """Return a PackedPath for any path flavour (Path or PackedPath)."""
     if path is None:
@@ -200,7 +251,7 @@ def _summarizeGlyph(variableGlyph) -> dict:
             for a in (variableGlyph.axes or [])
         ],
         "sources": [
-            {"name": s.name, "layerName": s.layerName, "location": s.location, "inactive": s.inactive}
+            {"name": s.name, "layerName": s.layerName, "locationBase": s.locationBase, "location": s.location, "inactive": s.inactive}
             for s in (variableGlyph.sources or [])
         ],
         "layers": layersSummary,
@@ -250,7 +301,7 @@ def _interpolatePackedPaths(a, b, factor: float):
     return replace(a, coordinates=coordinates)
 
 
-class FontService:
+class FontService(DesignMixin):
     """Async access to font files through Fontra's backends.
 
     Reads always work. Writes are gated by the
@@ -262,24 +313,84 @@ class FontService:
         self,
         root: str | pathlib.Path | None = None,
         writesAllowed: bool | None = None,
+        historyRoot: str | pathlib.Path | None = None,
+        access: Callable[[], Access] | None = None,
     ):
+        """With `access`, what the person chose in Fontra Pak decides about the
+        folders and about writing, instead of `root` and `writesAllowed`."""
+        self._access = access
+        self._roots: list[pathlib.Path] = []
+        self._writesAllowed = False
+        if access is None:
+            self._setRoots(root)
+            self._writesAllowed = (
+                writesAllowed
+                if writesAllowed is not None
+                else os.environ.get("FONTRA_MCP_ALLOW_WRITES") == "1"
+            )
+        self.history = History(historyRoot)
+        self._handlers: dict[str, FontHandler] = {}
+        self._locks: dict[str, asyncio.Lock] = {}
+        # The files of each font as they were when we last looked
+        self._files: dict[str, dict[str, fontfiles.Signature]] = {}
+        # What we wrote ourselves
+        self._ownFiles: dict[str, dict[str, fontfiles.Signature]] = {}
+        # What the agent knows: the version of each glyph it last read or wrote
+        self._seen: dict[tuple[str, str], str | None] = {}
+        # Small facts about each glyph, for questions about the whole font
+        self._facts: dict[str, dict[str, dict]] = {}
+
+    def _setRoots(self, root: str | pathlib.Path | None) -> None:
         envRoot = os.environ.get("FONTRA_MCP_ROOT")
         projectRoot = root or envRoot or os.getcwd()
         # Multiple roots, separated by the OS path separator (';' on Windows).
         entries = [e for e in str(projectRoot).split(os.pathsep) if e.strip()]
-        self.roots = [
+        self._roots = [
             pathlib.Path(e).expanduser().resolve() for e in entries
         ] or [pathlib.Path(os.getcwd()).resolve()]
-        for r in self.roots:
+        for r in self._roots:
             if not r.is_dir():
                 raise FontServiceError(f"Fontra MCP root does not exist: {r}")
-        self.root = self.roots[0]
-        self.writesAllowed = (
-            writesAllowed
-            if writesAllowed is not None
-            else os.environ.get("FONTRA_MCP_ALLOW_WRITES") == "1"
-        )
-        self._handlers: dict[str, FontHandler] = {}
+
+    @property
+    def roots(self) -> list[pathlib.Path]:
+        """The folders we can use. Everything that reaches a font asks for them."""
+        if self._access is None:
+            return self._roots
+        access = self._access()
+        if not access.isAllowed:
+            raise FontServiceError(
+                "The person has not allowed AI agents to use their fonts. They can do "
+                f"that in Fontra Pak, under {ACCESS_MENU}. It counts at once: "
+                "then try again."
+            )
+        roots = [pathlib.Path(folder).resolve() for folder in access.folders]
+        # A folder can be on a disk that isn't there now
+        roots = [root for root in roots if root.is_dir()]
+        if not roots:
+            raise FontServiceError(
+                "The person has not chosen a folder with fonts for AI agents, or it is "
+                "not there now. They can choose one in Fontra Pak, under "
+                f"{ACCESS_MENU}. It counts at once: then try again."
+            )
+        return roots
+
+    @property
+    def root(self) -> pathlib.Path:
+        return self.roots[0]
+
+    @property
+    def _folderHint(self) -> str:
+        if self._access is None:
+            return ""
+        return f". The person chooses the folders in Fontra Pak, under {ACCESS_MENU}."
+
+    @property
+    def writesAllowed(self) -> bool:
+        if self._access is None:
+            return self._writesAllowed
+        access = self._access()
+        return access.isAllowed and access.writesAllowed
 
     # ------------------------------------------------------------------
     # Paths / sandboxing
@@ -316,12 +427,19 @@ class FontService:
         if candidate.is_absolute():
             resolved = pathlib.Path(os.path.normpath(candidate)).resolve()
             if self._containingRoot(resolved) is None:
-                raise FontServiceError(f"Font path escapes the MCP roots: {font!r}")
+                raise FontServiceError(
+                    f"Font path escapes the MCP roots: {font!r}{self._folderHint}"
+                )
         else:
             for r in self.roots:
                 c = pathlib.Path(os.path.normpath(r / candidate))
                 if self._isUnder(c, r) and c.exists():
                     resolved = c.resolve()
+                    if self._containingRoot(resolved) is None:
+                        # A link to somewhere else
+                        raise FontServiceError(
+                            f"Font path escapes the MCP roots: {font!r}"
+                        )
                     break
             if resolved is None:
                 # Re-run the containment check for the standard error message.
@@ -336,6 +454,14 @@ class FontService:
             )
         if not resolved.exists():
             raise FontServiceError(f"Font not found: {resolved}")
+        for referenced in fontfiles.referencedPaths(resolved):
+            if (
+                referenced.exists()
+                and self._containingRoot(referenced.resolve()) is None
+            ):
+                raise FontServiceError(
+                    f"{resolved.name} uses a file outside the MCP roots: {referenced}"
+                )
         return resolved
 
     def _fontId(self, fontPath: pathlib.Path) -> str:
@@ -370,18 +496,89 @@ class FontService:
         return resolved
 
     def _getHandler(self, font: str) -> FontHandler:
-        fontPath = self._resolveFontPath(font)
-        handler = self._handlers.get(str(fontPath))
+        # Inside a fontCall the path was checked already
+        key = _currentFont.get() or str(self._resolveFontPath(font))
+        handler = self._handlers.get(key)
         if handler is None:
-            backend = getFileSystemBackend(fontPath)
+            fontPath = pathlib.Path(key)
+            # Before opening the font, so that no change can slip in between
+            self._files[key] = fontfiles.scanFont(fontPath)
             handler = FontHandler(
-                backend=backend,
-                projectIdentifier=str(fontPath),
+                backend=getFileSystemBackend(fontPath),
+                projectIdentifier=key,
                 metaInfoProvider=_MetaStub(),
-                readOnly=not self.writesAllowed,
             )
-            self._handlers[str(fontPath)] = handler
+            self._handlers[key] = handler
+            self._facts[key] = {}
+        # The person can change their mind while the font is open
+        handler.readOnly = not self.writesAllowed or handler.writableBackend is None
         return handler
+
+    async def _refresh(self, fontPath: pathlib.Path) -> None:
+        """Take over what others, such as the app, changed since the last call."""
+        key = str(fontPath)
+        handler = self._handlers.get(key)
+        if handler is None:
+            return
+        old = self._files[key]
+        for _ in range(20):
+            new = await asyncio.to_thread(fontfiles.scanFont, fontPath)
+            added, modified, deleted = fontfiles.changedPaths(old, new)
+            own = self._ownFiles.get(key, {})
+            foreign = {p for p in added | modified if own.get(p) != new[p]}
+            if fontfiles.isSettled(foreign, new):
+                break
+            await asyncio.sleep(0.05)
+        self._ownFiles.pop(key, None)
+        self._files[key] = new
+        if not (added or modified or deleted):
+            return
+
+        changes = {
+            (kind, path)
+            for kind, paths in (
+                (FileChange.added, added),
+                (FileChange.modified, modified),
+                (FileChange.deleted, deleted),
+            )
+            for path in paths
+        }
+        try:
+            if not hasattr(handler.backend, "fileWatcherProcessChanges"):
+                raise NotImplementedError
+            pattern = await handler.backend.fileWatcherProcessChanges(changes)
+        except Exception:
+            # Can't take over the changes: open the font again
+            del self._handlers[key]
+            self._getHandler(key)
+            return
+        if pattern is None:
+            handler.localData.clear()
+            self._facts[key].clear()
+            return
+        for rootKey, value in pattern.items():
+            if rootKey == "glyphs":
+                if value is None:
+                    handler.localData.clear()
+                    self._facts[key].clear()
+                for name in value or ():
+                    handler.localData.pop(("glyphs", name), None)
+                    self._facts[key].pop(name, None)
+            else:
+                handler.localData.pop(rootKey, None)
+                if rootKey == "glyphMap":
+                    handler.localData.pop("glyphInfos", None)
+
+    def _noteOwnWrites(self) -> None:
+        """Remember which files we just wrote, so the next call doesn't wait for
+        them to settle. It does look at them again: someone else may have changed
+        a file at the same moment."""
+        key = _currentFont.get()
+        new = fontfiles.scanFont(pathlib.Path(key))
+        added, modified, _ = fontfiles.changedPaths(self._files[key], new)
+        self._ownFiles.setdefault(key, {}).update(
+            {path: new[path] for path in added | modified}
+        )
 
     async def aclose(self) -> None:
         for handler in self._handlers.values():
@@ -447,6 +644,7 @@ class FontService:
     # Font-level reads
     # ------------------------------------------------------------------
 
+    @fontCall
     async def openFont(self, font: str) -> dict:
         handler = self._getHandler(font)
         glyphMap = await handler.getGlyphMap()
@@ -465,6 +663,7 @@ class FontService:
             "writesAllowed": self.writesAllowed,
         }
 
+    @fontCall
     async def listGlyphs(self, font: str, maxGlyphs: int = DEFAULT_MAX_GLYPHS) -> dict:
         handler = self._getHandler(font)
         glyphMap = await handler.getGlyphMap()
@@ -477,13 +676,25 @@ class FontService:
             "truncated": len(names) > len(shown),
         }
 
+    @fontCall
     async def getGlyph(self, font: str, glyphName: str) -> dict:
         handler = self._getHandler(font)
         glyph = await handler.getGlyph(glyphName)
         if glyph is None:
             raise FontServiceError(f"Glyph not found: {glyphName!r}")
-        return _summarizeGlyph(glyph)
+        summary = _summarizeGlyph(glyph)
+        # "bounds" has the handles of the glyph's own contours. This has what is
+        # drawn, with the components.
+        for layerName, path in (await self._drawnLayers(handler, glyph)).items():
+            ink = picture.inkBounds(path)
+            layer = summary["layers"][layerName]
+            layer["ink"] = [round(v, 1) for v in ink] if ink else None
+            if ink and layer["xAdvance"] is not None:
+                layer["leftSide"] = round(ink[0], 1)
+                layer["rightSide"] = round(layer["xAdvance"] - ink[2], 1)
+        return summary
 
+    @fontCall
     async def getGlyphFull(
         self, font: str, glyphName: str, packed: bool = False
     ) -> dict:
@@ -500,13 +711,16 @@ class FontService:
         glyph = await handler.getGlyph(glyphName)
         if glyph is None:
             raise FontServiceError(f"Glyph not found: {glyphName!r}")
+        self._markSeen(glyphName, glyph)
         if packed:
             return unstructure(glyph)
         return unstructure(glyph.convertToPaths())
 
+    @fontCall
     async def getFontInfo(self, font: str) -> dict:
         return unstructure(await self._getHandler(font).getFontInfo())
 
+    @fontCall
     async def getAxes(self, font: str) -> dict:
         axes = await self._getHandler(font).getAxes()
         return {
@@ -524,13 +738,16 @@ class FontService:
             "elidedFallBackname": axes.elidedFallBackname,
         }
 
+    @fontCall
     async def getUnitsPerEm(self, font: str) -> dict:
         return {"unitsPerEm": await self._getHandler(font).getUnitsPerEm()}
 
+    @fontCall
     async def getGlyphInfos(self, font: str) -> dict:
         infos = await self._getHandler(font).getGlyphInfos()
         return infos if isinstance(infos, dict) else {"glyphInfos": infos}
 
+    @fontCall
     async def getGlyphNotes(
         self, font: str, maxNotes: int = DEFAULT_MAX_GLYPHS
     ) -> dict:
@@ -545,13 +762,10 @@ class FontService:
         if maxNotes < 0:
             raise FontServiceError("maxNotes must be 0 or greater")
         handler = self._getHandler(font)
-        glyphMap = await handler.getGlyphMap()
-        names = sorted(glyphMap.keys())
         notes = []
         truncated = False
-        for glyphName in names:
-            glyph = await handler.getGlyph(glyphName)
-            note = (glyph.customData or {}).get("fontra.glyph.note") if glyph else None
+        for glyphName, facts in (await self._glyphFacts(handler)).items():
+            note = facts["note"]
             if not note or not str(note).strip():
                 continue
             if len(notes) >= maxNotes:
@@ -565,6 +779,7 @@ class FontService:
             "notes": notes,
         }
 
+    @fontCall
     async def getSources(self, font: str) -> dict:
         """Font-level sources (masters)."""
         sources = await self._getHandler(font).getSources()
@@ -575,62 +790,87 @@ class FontService:
                     "location": source.location,
                     "isSparse": source.isSparse,
                     "italicAngle": source.italicAngle,
+                    "lineMetrics": {
+                        name: metric.value
+                        for name, metric in source.lineMetricsHorizontalLayout.items()
+                    },
                 }
                 for sourceIdentifier, source in (sources or {}).items()
             }
         }
 
+    @fontCall
     async def getKerning(self, font: str, maxPairs: int = DEFAULT_MAX_KERN_PAIRS) -> dict:
         kerning = await self._getHandler(font).getKerning()
         return {"font": font, **_summarizeKerning(kerning, maxPairs)}
 
+    @fontCall
     async def findGlyphsUsing(self, font: str, glyphName: str) -> dict:
-        """Find the glyphs that reference `glyphName` as a component.
-
-        `FontHandler.findGlyphsThatUseGlyph()` is a remote method and
-        requires a `connection` keyword argument, so the backend is
-        queried directly instead.
-        """
+        """Find the glyphs that reference `glyphName` as a component."""
         handler = self._getHandler(font)
-        backend = handler.backend
-        if not hasattr(backend, "findGlyphsThatUseGlyph"):
-            return {
-                "font": font,
-                "glyph": glyphName,
-                "supported": False,
-                "glyphs": [],
-                "reason": "backend does not support component lookups",
-            }
-        glyphs = await backend.findGlyphsThatUseGlyph(glyphName)
+        glyphs = [
+            name
+            for name, facts in (await self._glyphFacts(handler)).items()
+            if any(
+                component["name"] == glyphName
+                for layer in facts["layers"].values()
+                for component in layer["components"]
+            )
+        ]
         return {
             "font": font,
             "glyph": glyphName,
             "supported": True,
-            "glyphs": sorted(glyphs or []),
+            "glyphs": glyphs,
         }
 
+    async def _glyphFacts(self, handler: FontHandler) -> dict[str, dict]:
+        """What questions about the whole font need of each glyph, by name.
+
+        Reading all glyphs takes seconds in a large font, so this is kept, and
+        `_refresh()` drops the glyphs that changed.
+        """
+        facts = self._facts[_currentFont.get()]
+        glyphMap = await handler.getGlyphMap()
+        backend = handler.backend
+        readRaw = getattr(backend, "getGlyphData", None)
+        for i, name in enumerate(glyphMap):
+            if name in facts:
+                continue
+            if isinstance(backend, FontraBackend):
+                # Much faster than building the glyph objects
+                try:
+                    facts[name] = _makeFacts(json.loads(readRaw(name)))
+                except KeyError:
+                    continue
+            else:
+                glyph = await backend.getGlyph(name)
+                if glyph is None:
+                    continue
+                facts[name] = _makeFacts(_glyphToJSON(glyph))
+            if not i % 50:
+                await asyncio.sleep(0)
+        return {name: facts[name] for name in sorted(glyphMap) if name in facts}
+
+    @fontCall
     async def getComponentGraph(self, font: str) -> dict:
         """Which glyphs use which components — the backbone of a component workflow."""
         handler = self._getHandler(font)
-        glyphMap = await handler.getGlyphMap()
         usedBy: dict[str, list[str]] = {}
         graph: dict[str, list[dict]] = {}
-        for glyphName in sorted(glyphMap.keys()):
-            glyph = await handler.getGlyph(glyphName)
-            if glyph is None:
-                continue
+        for glyphName, facts in (await self._glyphFacts(handler)).items():
             entries = []
-            for layerName, layer in glyph.layers.items():
-                for component in layer.glyph.components or []:
+            for layerName, layer in facts["layers"].items():
+                for component in layer["components"]:
                     entries.append(
                         {
                             "layer": layerName,
-                            "component": component.name,
-                            "location": dict(component.location or {}),
-                            "transformation": unstructure(component.transformation),
+                            "component": component["name"],
+                            "location": dict(component["location"]),
+                            "transformation": dict(component["transformation"]),
                         }
                     )
-                    usedBy.setdefault(component.name, []).append(glyphName)
+                    usedBy.setdefault(component["name"], []).append(glyphName)
             if entries:
                 graph[glyphName] = entries
         return {
@@ -641,6 +881,7 @@ class FontService:
             "glyphs": graph,
         }
 
+    @fontCall
     async def partLibrary(self, font: str) -> dict:
         """List the font's part glyphs (the component library) — read-only.
 
@@ -650,27 +891,21 @@ class FontService:
         as a component — so orphaned parts are visible at a glance.
         """
         handler = self._getHandler(font)
-        glyphMap = await handler.getGlyphMap()
+        allFacts = await self._glyphFacts(handler)
         graph = await self.getComponentGraph(font)
         usedBy = graph.get("components", {})
 
         parts: list[dict] = []
         counts = {"part": 0, "corner": 0, "smart": 0}
         orphans = 0
-        for name in sorted(glyphMap.keys()):
+        for name, facts in allFacts.items():
             kind = foundry.partKind(name)
             if kind is None:
                 continue
             counts[kind] += 1
-            glyph = await handler.getGlyph(name)
-            layers = list(glyph.layers.keys()) if glyph else []
+            layers = list(facts["layers"])
             anchors = sorted(
-                {
-                    a.name
-                    for layer in (glyph.layers.values() if glyph else [])
-                    for a in (layer.glyph.anchors or [])
-                    if a.name
-                }
+                {a for layer in facts["layers"].values() for a in layer["anchors"]}
             )
             dependents = sorted(usedBy.get(name, []))
             orphan = not dependents
@@ -699,6 +934,7 @@ class FontService:
             ),
         }
 
+    @fontCall
     async def partHealth(self, font: str, maxIssues: int = DEFAULT_MAX_ISSUES) -> dict:
         """Read-only health report for the component/part graph.
 
@@ -732,9 +968,7 @@ class FontService:
                  "message": message, **extra}
             )
 
-        glyphs: dict[str, Any] = {}
-        for name in sorted(glyphMap.keys()):
-            glyphs[name] = await handler.getGlyph(name)
+        glyphs = await self._glyphFacts(handler)
 
         # 1. Orphan parts: a part nobody references.
         for name in sorted(glyphMap.keys()):
@@ -745,18 +979,12 @@ class FontService:
         # Per-glyph layer checks.
         madeOf: dict[str, set[str]] = {}
         for name, glyph in glyphs.items():
-            if glyph is None:
-                continue
-            layers = dict(glyph.layers)
-            active = [
-                s.layerName
-                for s in (glyph.sources or [])
-                if not s.inactive and s.layerName in layers
-            ] or list(layers)
+            layers = glyph["layers"]
+            active = glyph["active"]
 
             # 2. Component names must match across masters.
             tuples = {
-                ln: tuple(c.name for c in (layers[ln].glyph.components or []))
+                ln: tuple(c["name"] for c in layers[ln]["components"])
                 for ln in active
             }
             if len(set(tuples.values())) > 1:
@@ -769,11 +997,11 @@ class FontService:
                 numComponents = len(next(iter(tuples.values()), ()))
                 for index in range(numComponents):
                     axisSets = {
-                        frozenset((layers[ln].glyph.components[index].location or {}).keys())
+                        frozenset(layers[ln]["components"][index]["location"])
                         for ln in active
                     }
                     if len(axisSets) > 1:
-                        compoName = layers[active[0]].glyph.components[index].name
+                        compoName = layers[active[0]]["components"][index]["name"]
                         add("unreconciled-location", "warning", name,
                             f"Component #{index} ({compoName!r}) has different "
                             "axis sets across masters; unspecified axes will be "
@@ -781,12 +1009,11 @@ class FontService:
                             component=compoName, index=index)
 
             # 4. Mixed contours + components get decomposed by ufo2ft.
-            mixedLayers = []
-            for ln, layer in layers.items():
-                sg = layer.glyph
-                packed = _asPackedPath(sg.path)
-                if packed is not None and not packed.isEmpty() and sg.components:
-                    mixedLayers.append(ln)
+            mixedLayers = [
+                ln
+                for ln, layer in layers.items()
+                if layer["hasPath"] and layer["components"]
+            ]
             if mixedLayers:
                 add("mixed-path-and-components", "warning", name,
                     "Layer(s) mix contours and components; a TTF build will "
@@ -795,9 +1022,7 @@ class FontService:
 
             # Union of components across layers, for the graph checks.
             components = {
-                c.name
-                for layer in layers.values()
-                for c in (layer.glyph.components or [])
+                c["name"] for layer in layers.values() for c in layer["components"]
             }
             if components:
                 madeOf[name] = components
@@ -823,29 +1048,24 @@ class FontService:
         # 7. Connection anchors: a part's `_X` needs a base `X`.
         partAnchorNames: dict[str, set[str]] = {}
         for name, glyph in glyphs.items():
-            if glyph is None or not foundry.isPartGlyph(name):
+            if not foundry.isPartGlyph(name):
                 continue
             partAnchorNames[name] = {
-                a.name
-                for layer in glyph.layers.values()
-                for a in (layer.glyph.anchors or [])
-                if a.name
+                a for layer in glyph["layers"].values() for a in layer["anchors"]
             }
         for name, glyph in glyphs.items():
-            if glyph is None:
-                continue
-            for ln, layer in glyph.layers.items():
-                baseAnchors = {a.name for a in (layer.glyph.anchors or []) if a.name}
-                for component in layer.glyph.components or []:
+            for ln, layer in glyph["layers"].items():
+                baseAnchors = set(layer["anchors"])
+                for component in layer["components"]:
                     required = foundry.requiredBaseAnchors(
-                        partAnchorNames.get(component.name, set())
+                        partAnchorNames.get(component["name"], set())
                     )
                     missing = sorted(required - baseAnchors)
                     if missing:
                         add("missing-connection-anchor", "warning", name,
-                            f"Layer {ln!r} uses {component.name!r}, which "
+                            f"Layer {ln!r} uses {component["name"]!r}, which "
                             f"expects anchor(s) {missing} on the base.",
-                            layer=ln, component=component.name, missing=missing)
+                            layer=ln, component=component["name"], missing=missing)
 
         # 8. Suggested sharing from the glyph DNA (informational).
         try:
@@ -891,6 +1111,7 @@ class FontService:
             ),
         }
 
+    @fontCall
     async def planRecipe(self, font: str, glyphName: str) -> dict:
         """Suggest-only component plan for one glyph (never writes).
 
@@ -1097,6 +1318,12 @@ class FontService:
 
     def _requireWrites(self) -> None:
         if not self.writesAllowed:
+            if self._access is not None:
+                raise FontServiceError(
+                    "The person lets you look at their fonts, but not change them. If "
+                    "they want you to, they can turn that on in Fontra Pak, under "
+                    f"{ACCESS_MENU}. It counts at once: then try again."
+                )
             raise FontServiceError(
                 "Writes are disabled. Restart the Fontra MCP server with "
                 "FONTRA_MCP_ALLOW_WRITES=1 to enable write tools."
@@ -1135,15 +1362,118 @@ class FontService:
         backend = handler.writableBackend
         if backend is None:
             raise FontServiceError("Backend does not support writing.")
-        await backend.putGlyph(glyphName, glyph, codepoints)
-        if hasattr(backend, "flush"):
-            backend.flush()
+        if checks.findBadNumber(_glyphToJSON(glyph)):
+            raise FontServiceError(
+                f"Glyph {glyphName!r} has a coordinate that is not a finite number."
+            )
+        # Agents send unpacked outlines; not all backends can write those
+        glyph = glyph.convertToPackedPaths()
+        item = _currentChange.get().add(await self._glyphItem(handler, glyphName))
+        try:
+            await backend.putGlyph(glyphName, glyph, codepoints)
+            if hasattr(backend, "flush"):
+                backend.flush()
+            # Read it back: this is what is in the font now
+            written = await backend.getGlyph(glyphName)
+        finally:
+            handler.localData.pop(("glyphs", glyphName), None)
+            self._facts[_currentFont.get()].pop(glyphName, None)
+            self._noteOwnWrites()
+        if written is None:
+            raise FontServiceError(f"Writing glyph {glyphName!r} failed.")
         # Keep the shared FontHandler caches coherent for this session.
         glyphMap = await handler.getGlyphMap()
         glyphMap[glyphName] = codepoints
         handler.glyphMap = glyphMap
         handler.localData["glyphMap"] = glyphMap
-        handler.localData[("glyphs", glyphName)] = glyph
+        handler.localData[("glyphs", glyphName)] = written
+        self._markSeen(glyphName, written)
+        item["after"] = _hashGlyph(written, codepoints)
+        _currentChange.get().save()
+
+    async def _removeGlyph(self, handler: FontHandler, glyphName: str) -> None:
+        backend = handler.writableBackend
+        if backend is None:
+            raise FontServiceError("Backend does not support writing.")
+        if not hasattr(backend, "deleteGlyph"):
+            raise FontServiceError("Backend does not support deleting glyphs.")
+        item = _currentChange.get().add(await self._glyphItem(handler, glyphName))
+        await backend.deleteGlyph(glyphName)
+        if hasattr(backend, "flush"):
+            backend.flush()
+        self._noteOwnWrites()
+        glyphMap = await handler.getGlyphMap()
+        glyphMap.pop(glyphName, None)
+        handler.glyphMap = glyphMap
+        handler.localData["glyphMap"] = glyphMap
+        handler.localData.pop(("glyphs", glyphName), None)
+        self._facts[_currentFont.get()].pop(glyphName, None)
+        self._markSeen(glyphName, None)
+        item["after"] = None
+        _currentChange.get().save()
+
+    async def _writeKerning(
+        self, handler: FontHandler, kerning: dict[str, Kerning], item: dict
+    ) -> None:
+        backend = handler.writableBackend
+        if backend is None:
+            raise FontServiceError("Backend does not support writing.")
+        _currentChange.get().add(item)
+        await backend.putKerning(kerning)
+        if hasattr(backend, "flush"):
+            backend.flush()
+        self._noteOwnWrites()
+        handler.localData.pop("kerning", None)
+
+    async def _writeSources(
+        self, handler: FontHandler, sources: dict[str, FontSource], item: dict
+    ) -> None:
+        backend = handler.writableBackend
+        if backend is None:
+            raise FontServiceError("Backend does not support writing.")
+        _currentChange.get().add(item)
+        await backend.putSources(sources)
+        if hasattr(backend, "flush"):
+            backend.flush()
+        self._noteOwnWrites()
+        handler.localData.pop("sources", None)
+
+    async def _glyphItem(self, handler: FontHandler, glyphName: str) -> dict:
+        """What the history keeps about a glyph before it is changed"""
+        glyph = await handler.getGlyph(glyphName)
+        glyphMap = await handler.getGlyphMap()
+        infos = await handler.getGlyphInfos()
+        return {
+            "kind": "glyph",
+            "glyph": glyphName,
+            "before": _glyphToJSON(glyph) if glyph is not None else None,
+            "codepoints": list(glyphMap.get(glyphName, [])),
+            "info": (infos or {}).get(glyphName),
+        }
+
+    def _markSeen(self, glyphName: str, glyph: VariableGlyph | None) -> None:
+        self._seen[(_currentFont.get(), glyphName)] = _hashGlyph(glyph)
+
+    def _requireFresh(self, glyphName: str, existing: VariableGlyph | None) -> None:
+        """Refuse a payload that was made from an older version of the glyph."""
+        key = (_currentFont.get(), glyphName)
+        if key in self._seen and self._seen[key] != _hashGlyph(existing):
+            raise FontServiceError(
+                f"Glyph {glyphName!r} was changed by someone else, probably the person "
+                "in the app, after you last read it. Nothing was written. Read it "
+                "again with get_glyph_full and base your edit on that version."
+            )
+
+    async def _problems(
+        self, handler: FontHandler, glyph: VariableGlyph, codepoints: list[int]
+    ) -> dict:
+        """The `problems` field of a write result; empty if all is well"""
+        glyphMap = dict(await handler.getGlyphMap())
+        glyphMap.setdefault(glyph.name, codepoints)
+        problems = checks.checkGlyph(
+            glyph, glyphMap, codepoints, await self._interpolating(handler, glyph)
+        )
+        return {"problems": problems} if problems else {}
 
     async def _codepointsFor(
         self, handler: FontHandler, glyphName: str, codepoints: list[int] | None
@@ -1153,6 +1483,7 @@ class FontService:
         glyphMap = await handler.getGlyphMap()
         return list(glyphMap.get(glyphName, []))
 
+    @fontCall
     async def setGlyph(
         self,
         font: str,
@@ -1183,6 +1514,7 @@ class FontService:
         fontPath = self._resolveFontPath(font)
 
         existing = await handler.getGlyph(glyphName)
+        self._requireFresh(glyphName, existing)
         existingLayers = list(existing.layers.keys()) if existing else []
         existingSources = (
             [s.name for s in (existing.sources or [])] if existing else []
@@ -1228,14 +1560,15 @@ class FontService:
                 f"Layers {droppedLayers} were dropped by this write. Use mode='merge' "
                 "to keep the other masters."
             )
+        result.update(await self._problems(handler, glyph, cps))
         if dryRun:
             result["dryRun"] = True
             return result
-
         await self._writeGlyph(handler, glyphName, glyph, cps)
         result["written"] = True
         return result
 
+    @fontCall
     async def setGlyphLayer(
         self,
         font: str,
@@ -1275,6 +1608,8 @@ class FontService:
             staticGlyph = structure(glyphData, StaticGlyph)
         except Exception as e:
             raise FontServiceError(f"Invalid layer payload: {e}") from e
+
+        self._requireFresh(glyphName, existing)
 
         layers = dict(existing.layers)
         baseLayer = (
@@ -1330,6 +1665,7 @@ class FontService:
             "codepoints": cps,
             "summary": _summarizeGlyph(glyph),
         }
+        result.update(await self._problems(handler, glyph, cps))
         if dryRun:
             result["dryRun"] = True
             return result
@@ -1337,11 +1673,13 @@ class FontService:
         result["written"] = True
         return result
 
+    @fontCall
     async def deleteGlyph(
         self,
         font: str,
         glyphName: str,
         dryRun: bool = True,
+        force: bool = False,
     ) -> dict:
         """Delete a glyph from the font.
 
@@ -1355,11 +1693,13 @@ class FontService:
         glyphMap = await handler.getGlyphMap()
         if glyphName not in glyphMap:
             raise FontServiceError(f"Glyph not found: {glyphName!r}")
-        backend = handler.writableBackend
-        if backend is None:
-            raise FontServiceError("Backend does not support writing.")
-        if not hasattr(backend, "deleteGlyph"):
-            raise FontServiceError("Backend does not support deleting glyphs.")
+        users = (await self.findGlyphsUsing(font, glyphName))["glyphs"]
+        if users and not force:
+            raise FontServiceError(
+                f"{glyphName!r} is used as a component by {', '.join(users[:20])}"
+                f"{' and more' if len(users) > 20 else ''}. Deleting it would leave "
+                "holes in them. Pass force=True to delete it anyway."
+            )
         result = {
             "font": self._fontId(fontPath),
             "glyph": glyphName,
@@ -1368,17 +1708,11 @@ class FontService:
         if dryRun:
             result["dryRun"] = True
             return result
-        await backend.deleteGlyph(glyphName)
-        if hasattr(backend, "flush"):
-            backend.flush()
-        glyphMap = await handler.getGlyphMap()
-        glyphMap.pop(glyphName, None)
-        handler.glyphMap = glyphMap
-        handler.localData["glyphMap"] = glyphMap
-        handler.localData.pop(("glyphs", glyphName), None)
+        await self._removeGlyph(handler, glyphName)
         result["written"] = True
         return result
 
+    @fontCall
     async def copyGlyph(
         self,
         font: str,
@@ -1401,10 +1735,12 @@ class FontService:
             "font": self._fontId(fontPath),
             "glyph": newName,
             "copiedFrom": sourceName,
+            "replacesExisting": newName in await handler.getGlyphMap(),
             "codepoints": cps,
             "layers": list(glyph.layers.keys()),
             "summary": _summarizeGlyph(glyph),
         }
+        result.update(await self._problems(handler, glyph, cps))
         if dryRun:
             result["dryRun"] = True
             return result
@@ -1412,6 +1748,7 @@ class FontService:
         result["written"] = True
         return result
 
+    @fontCall
     async def componentFromSelection(
         self,
         font: str,
@@ -1563,6 +1900,7 @@ class FontService:
             "summary": _summarizeGlyph(newGlyph),
             "codepoints": cps,
         }
+        result.update(await self._problems(handler, newGlyph, cps))
         if dryRun:
             result["dryRun"] = True
             return result
@@ -1574,6 +1912,7 @@ class FontService:
         result["written"] = True
         return result
 
+    @fontCall
     async def setAnchors(
         self,
         font: str,
@@ -1629,6 +1968,7 @@ class FontService:
             "anchors": [unstructure(a) for a in merged],
             "summary": _summarizeGlyph(newGlyph),
         }
+        result.update(await self._problems(handler, newGlyph, cps))
         if dryRun:
             result["dryRun"] = True
             return result
@@ -1636,6 +1976,7 @@ class FontService:
         result["written"] = True
         return result
 
+    @fontCall
     async def addComponent(
         self,
         font: str,
@@ -1667,17 +2008,33 @@ class FontService:
         if glyph is None:
             if not create:
                 raise FontServiceError(f"Glyph not found: {glyphName!r}")
+            # The same masters and widths as the component
             glyph = VariableGlyph(
                 name=glyphName,
-                sources=[GlyphSource(name="", layerName="default")],
-                layers={"default": Layer(glyph=StaticGlyph())},
+                axes=copy.deepcopy(componentGlyph.axes),
+                sources=[
+                    replace(s, customData={})
+                    for s in componentGlyph.sources or []
+                    if not s.inactive
+                ],
+                layers={
+                    name: Layer(
+                        glyph=StaticGlyph(
+                            xAdvance=componentGlyph.layers[name].glyph.xAdvance
+                        )
+                    )
+                    for name in checks.activeLayers(componentGlyph)
+                },
             )
 
-        layerName = layerName or self._defaultLayerName(glyph)
-        if layerName not in glyph.layers:
-            raise FontServiceError(
-                f"Layer not found: {layerName!r} (layers: {list(glyph.layers)})"
-            )
+        # A component in one master only would break interpolation
+        layerNames = [layerName] if layerName else checks.activeLayers(glyph)
+        for name in layerNames:
+            if name not in glyph.layers:
+                raise FontServiceError(
+                    f"Layer not found: {name!r} (layers: {list(glyph.layers)})"
+                )
+        layerName = layerNames[0]
 
         try:
             component = Component(
@@ -1688,22 +2045,26 @@ class FontService:
         except Exception as e:
             raise FontServiceError(f"Invalid component payload: {e}") from e
 
-        layer = glyph.layers[layerName]
-        components = list(layer.glyph.components or [])
-        components.append(component)
         layers = dict(glyph.layers)
-        layers[layerName] = replace(layer, glyph=replace(layer.glyph, components=components))
+        for name in layerNames:
+            layer = layers[name]
+            components = [*(layer.glyph.components or []), component]
+            layers[name] = replace(
+                layer, glyph=replace(layer.glyph, components=components)
+            )
         newGlyph = replace(glyph, layers=layers)
         cps = await self._codepointsFor(handler, glyphName, codepoints)
         result = {
             "font": self._fontId(fontPath),
             "glyph": glyphName,
             "layer": layerName,
+            "changedLayers": layerNames,
             "component": componentName,
             "components": [unstructure(c) for c in components],
             "codepoints": cps,
             "summary": _summarizeGlyph(newGlyph),
         }
+        result.update(await self._problems(handler, newGlyph, cps))
         if dryRun:
             result["dryRun"] = True
             return result
@@ -1711,6 +2072,7 @@ class FontService:
         result["written"] = True
         return result
 
+    @fontCall
     async def removeComponent(
         self,
         font: str,
@@ -1719,18 +2081,28 @@ class FontService:
         layerName: str | None = None,
         dryRun: bool = True,
     ) -> dict:
-        """Remove every component named `componentName` from a glyph layer."""
+        """Remove every component named `componentName` from one or all masters."""
         self._requireWrites()
         handler = self._getHandler(font)
         fontPath = self._resolveFontPath(font)
         glyph = await handler.getGlyph(glyphName)
         if glyph is None:
             raise FontServiceError(f"Glyph not found: {glyphName!r}")
-        layerName = layerName or self._defaultLayerName(glyph)
-        layer = glyph.layers[layerName]
-        components = [c for c in (layer.glyph.components or []) if c.name != componentName]
+        layerNames = [layerName] if layerName else checks.activeLayers(glyph)
+        layerName = layerNames[0]
         layers = dict(glyph.layers)
-        layers[layerName] = replace(layer, glyph=replace(layer.glyph, components=components))
+        for name in reversed(layerNames):
+            if name not in layers:
+                raise FontServiceError(
+                    f"Layer not found: {name!r} (layers: {list(glyph.layers)})"
+                )
+            layer = layers[name]
+            components = [
+                c for c in (layer.glyph.components or []) if c.name != componentName
+            ]
+            layers[name] = replace(
+                layer, glyph=replace(layer.glyph, components=components)
+            )
         newGlyph = replace(glyph, layers=layers)
         cps = await self._codepointsFor(handler, glyphName, None)
         result = {
@@ -1740,6 +2112,7 @@ class FontService:
             "components": [unstructure(c) for c in components],
             "summary": _summarizeGlyph(newGlyph),
         }
+        result.update(await self._problems(handler, newGlyph, cps))
         if dryRun:
             result["dryRun"] = True
             return result
@@ -1747,6 +2120,7 @@ class FontService:
         result["written"] = True
         return result
 
+    @fontCall
     async def alignComponent(
         self,
         font: str,
@@ -1795,7 +2169,9 @@ class FontService:
         partGlyph = await handler.getGlyph(componentName)
         if partGlyph is None:
             raise FontServiceError(f"Component glyph not found: {componentName!r}")
-        partLayer = partGlyph.layers[self._defaultLayerName(partGlyph)]
+        partLayer = partGlyph.layers[
+            await self._matchingLayerName(handler, glyph, layerName, partGlyph)
+        ]
         partAnchors = {
             a.name: (a.x, a.y) for a in (partLayer.glyph.anchors or []) if a.name
         }
@@ -1862,6 +2238,7 @@ class FontService:
             "transformation": unstructure(newTransform),
             "summary": _summarizeGlyph(newGlyph),
         }
+        result.update(await self._problems(handler, newGlyph, cps))
         if dryRun:
             result["dryRun"] = True
             return result
@@ -1869,6 +2246,7 @@ class FontService:
         result["written"] = True
         return result
 
+    @fontCall
     async def exportVARC(
         self,
         font: str,
@@ -1903,6 +2281,10 @@ class FontService:
             )
         if destinationPath == fontPath:
             raise FontServiceError("Destination must differ from the source font.")
+        if destinationPath.exists():
+            raise FontServiceError(
+                f"{destinationPath.name!r} exists already; choose another name."
+            )
 
         if glyphs is not None:
             glyphMap = await self._getHandler(font).getGlyphMap()
@@ -1957,6 +2339,7 @@ class FontService:
         )
         return result
 
+    @fontCall
     async def decomposeGlyph(
         self,
         font: str,
@@ -1966,9 +2349,9 @@ class FontService:
     ) -> dict:
         """Flatten the components of a glyph into outlines.
 
-        Each component's outline is fetched from the font and transformed
-        with the component's transformation, then appended to the layer's
-        own path.
+        Each component is taken from the same master as the layer, transformed
+        and appended to the layer's own path. Without a layer name this is done
+        in all masters, so the glyph keeps interpolating.
         """
         self._requireWrites()
         handler = self._getHandler(font)
@@ -1976,50 +2359,47 @@ class FontService:
         glyph = await handler.getGlyph(glyphName)
         if glyph is None:
             raise FontServiceError(f"Glyph not found: {glyphName!r}")
-        layerName = layerName or self._defaultLayerName(glyph)
-        layer = glyph.layers[layerName]
-        components = list(layer.glyph.components or [])
+        layerNames = [layerName] if layerName else checks.activeLayers(glyph)
+        for name in layerNames:
+            if name not in glyph.layers:
+                raise FontServiceError(
+                    f"Layer not found: {name!r} (layers: {list(glyph.layers)})"
+                )
+        components = [
+            c for name in layerNames for c in glyph.layers[name].glyph.components or []
+        ]
         if not components:
             return {
                 "font": self._fontId(fontPath),
                 "glyph": glyphName,
-                "layer": layerName,
+                "layer": layerName or layerNames[0],
                 "decomposed": False,
                 "reason": "layer has no components",
             }
-
-        basePath = copy.deepcopy(_asPackedPath(layer.glyph.path))
+        glyphMap = await handler.getGlyphMap()
         for component in components:
-            componentGlyph = await handler.getGlyph(component.name)
-            if componentGlyph is None:
-                raise FontServiceError(
-                    f"Component glyph not found: {component.name!r}"
-                )
-            componentLayer = self._defaultLayerName(componentGlyph)
-            componentPath = _asPackedPath(
-                componentGlyph.layers[componentLayer].glyph.path
-            )
-            if componentPath is None:
-                continue
-            transform = component.transformation
-            if hasattr(transform, "toTransform"):
-                transform = transform.toTransform()
-            basePath.appendPath(componentPath.transformed(transform))
+            if component.name not in glyphMap:
+                raise FontServiceError(f"Component glyph not found: {component.name!r}")
 
+        drawn = await self._drawnLayers(handler, glyph)
         layers = dict(glyph.layers)
-        layers[layerName] = replace(
-            layer, glyph=replace(layer.glyph, path=basePath, components=[])
-        )
+        for name in layerNames:
+            layer = layers[name]
+            layers[name] = replace(
+                layer, glyph=replace(layer.glyph, path=drawn[name], components=[])
+            )
         newGlyph = replace(glyph, layers=layers)
         cps = await self._codepointsFor(handler, glyphName, None)
         result = {
             "font": self._fontId(fontPath),
             "glyph": glyphName,
-            "layer": layerName,
+            "layer": layerName or layerNames[0],
+            "layers": layerNames,
             "decomposed": True,
-            "componentsFlattened": [c.name for c in components],
+            "componentsFlattened": list(dict.fromkeys(c.name for c in components)),
             "summary": _summarizeGlyph(newGlyph),
         }
+        result.update(await self._problems(handler, newGlyph, cps))
         if dryRun:
             result["dryRun"] = True
             return result
@@ -2027,6 +2407,7 @@ class FontService:
         result["written"] = True
         return result
 
+    @fontCall
     async def interpolateGlyph(
         self,
         font: str,
@@ -2125,6 +2506,7 @@ class FontService:
             "location": location,
             "summary": _summarizeGlyph(newGlyph),
         }
+        result.update(await self._problems(handler, newGlyph, cps))
         if dryRun:
             result["dryRun"] = True
             return result
@@ -2132,6 +2514,7 @@ class FontService:
         result["written"] = True
         return result
 
+    @fontCall
     async def addSource(
         self,
         font: str,
@@ -2211,7 +2594,8 @@ class FontService:
         if not sourceExists:
             newFontSource = FontSource(name=sourceName, location=location)
             fontSources = dict(fontSources or {})
-            fontSources[uuid.uuid4().hex[:8]] = newFontSource
+            newSourceIdentifier = uuid.uuid4().hex[:8]
+            fontSources[newSourceIdentifier] = newFontSource
 
         cps = await self._codepointsFor(handler, glyphName, None)
         result = {
@@ -2228,118 +2612,16 @@ class FontService:
             return result
 
         if newFontSource is not None:
-            backend = handler.writableBackend
-            if backend is None:
-                raise FontServiceError("Backend does not support writing.")
-            await backend.putSources(fontSources)
-            if hasattr(backend, "flush"):
-                backend.flush()
+            await self._writeSources(
+                handler,
+                fontSources,
+                {
+                    "kind": "source",
+                    "identifier": newSourceIdentifier,
+                    "after": unstructure(newFontSource),
+                },
+            )
         await self._writeGlyph(handler, glyphName, newGlyph, cps)
-        result["written"] = True
-        return result
-
-    async def setKerning(
-        self,
-        font: str,
-        pairs: dict | list,
-        sourceIdentifier: str | None = None,
-        groupsSide1: dict | None = None,
-        groupsSide2: dict | None = None,
-        dryRun: bool = True,
-    ) -> dict:
-        """Set kerning pairs.
-
-        `pairs` is either `{"A / V": -75}` or a list of
-        `{"left": "A", "right": "V", "value": -75}`. Existing pairs are
-        kept; only the given pairs are written.
-        """
-        self._requireWrites()
-        handler = self._getHandler(font)
-        fontPath = self._resolveFontPath(font)
-
-        parsed: list[tuple[str, str, float | None]] = []
-        if isinstance(pairs, dict):
-            for key, value in pairs.items():
-                left, _, right = str(key).partition("/")
-                parsed.append((left.strip(), right.strip(), value))
-        elif isinstance(pairs, list):
-            for item in pairs:
-                if not isinstance(item, dict):
-                    raise FontServiceError(
-                        "Kerning pairs must be objects with 'left', 'right' and 'value'."
-                    )
-                parsed.append(
-                    (str(item["left"]), str(item["right"]), item.get("value"))
-                )
-        else:
-            raise FontServiceError("pairs must be a dict or a list of pair objects.")
-        if not parsed:
-            raise FontServiceError("No kerning pairs given.")
-
-        kerning = await handler.getKerning()
-        kerning = copy.deepcopy(kerning or {})
-        tableKey = DEFAULT_KERN_TABLE
-        for key in kerning:
-            tableKey = key
-            break
-        table = kerning.get(tableKey) or Kerning(
-            groupsSide1={},
-            groupsSide2={},
-            sourceIdentifiers=[],
-            values={},
-        )
-
-        sourceIdentifiers = list(table.sourceIdentifiers or [])
-        if sourceIdentifier is None:
-            if sourceIdentifiers:
-                # The kerning table already knows its masters: use the first.
-                sourceIdentifier = sourceIdentifiers[0]
-            else:
-                fontSources = await handler.getSources()
-                sourceIdentifier = next(iter(fontSources or {}), None) or "default"
-        if sourceIdentifier not in sourceIdentifiers:
-            sourceIdentifiers.append(sourceIdentifier)
-        sourceIndex = sourceIdentifiers.index(sourceIdentifier)
-
-        values = copy.deepcopy(table.values or {})
-        for left, right, value in parsed:
-            rightMap = values.setdefault(left, {})
-            sourceValues = list(rightMap.get(right, []))
-            while len(sourceValues) <= sourceIndex:
-                sourceValues.append(None)
-            sourceValues[sourceIndex] = value
-            rightMap[right] = sourceValues
-
-        newTable = Kerning(
-            groupsSide1=groupsSide1
-            if groupsSide1 is not None
-            else (table.groupsSide1 or {}),
-            groupsSide2=groupsSide2
-            if groupsSide2 is not None
-            else (table.groupsSide2 or {}),
-            sourceIdentifiers=sourceIdentifiers,
-            values=values,
-        )
-        kerning[tableKey] = newTable
-
-        result = {
-            "font": self._fontId(fontPath),
-            "table": tableKey,
-            "sourceIdentifier": sourceIdentifier,
-            "pairsWritten": len(parsed),
-            "pairs": {f"{l} / {r}": v for l, r, v in parsed},
-        }
-        if dryRun:
-            result["dryRun"] = True
-            return result
-
-        backend = handler.writableBackend
-        if backend is None:
-            raise FontServiceError("Backend does not support writing.")
-        await backend.putKerning(kerning)
-        if hasattr(backend, "flush"):
-            backend.flush()
-        handler.localData["kerning"] = kerning
         result["written"] = True
         return result
 
@@ -2347,28 +2629,55 @@ class FontService:
     # Analysis + design guidance (reuses fork modules)
     # ------------------------------------------------------------------
 
-    @staticmethod
-    def _getDefaultPackedPath(glyph):
-        for layer in glyph.layers.values():
-            path = layer.glyph.path
-            if hasattr(path, "asPackedPath"):
-                return path.asPackedPath()
-        return None
-
+    @fontCall
     async def analyzeGlyph(
-        self, font: str, glyphName: str, metricLines: dict | None = None
+        self,
+        font: str,
+        glyphName: str,
+        metricLines: dict | None = None,
+        layerName: str | None = None,
     ) -> dict:
         handler = self._getHandler(font)
         glyph = await handler.getGlyph(glyphName)
         if glyph is None:
             raise FontServiceError(f"Glyph not found: {glyphName!r}")
-        packedPath = self._getDefaultPackedPath(glyph)
-        if packedPath is None:
-            return {"glyph": glyphName, "analyzed": False, "reason": "no path in default layer"}
-        analysis = glyph_analysis.analyze_glyph(
-            packedPath, glyph_name=glyphName, metric_lines=metricLines
+        layerName = (
+            self._resolveMaster(handler, glyph, layerName, await handler.getSources())
+            if layerName
+            else self._defaultLayerName(glyph)
         )
-        return asdict(analysis)
+        path = (await self._drawnLayers(handler, glyph))[layerName]
+        if path.isEmpty():
+            return {
+                "glyph": glyphName,
+                "layer": layerName,
+                "analyzed": False,
+                "reason": "nothing is drawn in this master",
+            }
+        result = asdict(
+            glyph_analysis.analyze_glyph(
+                path, glyph_name=glyphName, metric_lines=metricLines
+            )
+        )
+        result["layer"] = layerName
+        ink = picture.inkBounds(path)
+        if ink is not None:
+            # Measured, where the stems above are estimated from the contours
+            xMin, yMin, xMax, yMax = ink
+            parts = (0.1, 0.25, 0.4, 0.5, 0.6, 0.75, 0.9)
+            result["measured"] = {
+                "horizontal": [
+                    {"y": round(y), "ink": picture.cuts(path, y, True)}
+                    for y in (yMin + (yMax - yMin) * part for part in parts)
+                ],
+                "vertical": [
+                    {"x": round(x), "ink": picture.cuts(path, x, False)}
+                    for x in (xMin + (xMax - xMin) * part for part in parts)
+                ],
+                "note": "Where straight lines through the glyph cross ink, as "
+                "[start, end]. end - start is the real thickness there.",
+            }
+        return result
 
     # The design guide is font-independent knowledge; expose the useful bits.
 

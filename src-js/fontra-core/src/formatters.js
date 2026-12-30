@@ -1,4 +1,5 @@
 import { assert } from "./utils.ts";
+import { translateText } from "./translate-text.js";
 export function isString(value) {
   return typeof value === "string" || value instanceof String;
 }
@@ -17,7 +18,7 @@ export const NumberFormatter = {
   fromString: (value) => {
     const number = Number(value);
     if (isNaN(number) || !value) {
-      return { error: "not a number" };
+      return { error: translateText("not a number") };
     } else {
       return { value: number };
     }
@@ -29,7 +30,7 @@ export const PositiveNumberFormatter = {
   fromString: (value) => {
     const number = Number(value);
     if (isNaN(number) || !value || number <= 0) {
-      return { error: "not a positive number" };
+      return { error: translateText("not a positive number") };
     } else {
       return { value: number };
     }
@@ -44,7 +45,7 @@ export const OptionalNumberFormatter = {
     }
     const number = Number(value);
     if (isNaN(number)) {
-      return { error: "not a number" };
+      return { error: translateText("not a number") };
     } else {
       return { value: number };
     }
@@ -61,9 +62,9 @@ export const IntegerFormatter = {
     assert(isString(value), "input value not a string");
     const number = Number(value);
     if (!Number.isInteger(number) || !value) {
-      return { error: "not an integer" };
+      return { error: translateText("not an integer") };
     } else if (number < minValue || number > maxValue) {
-      return { error: `not between ${minValue} and ${maxValue}` };
+      return { error: translateText("not between %0 and %1", minValue, maxValue) };
     } else {
       return { value: number };
     }
@@ -81,9 +82,9 @@ export const UnsignedIntegerFormatter = {
     assert(isString(value), "input value not a string");
     const number = Number(value);
     if (!Number.isInteger(number) || !value) {
-      return { error: "not an integer" };
+      return { error: translateText("not an integer") };
     } else if (number < 0) {
-      return { error: "not a positive integer" };
+      return { error: translateText("not a positive integer") };
     } else {
       return { value: number };
     }
@@ -96,9 +97,9 @@ export const UnsignedNumberFormatter = {
     assert(isString(value), "input value not a string");
     const number = Number(value);
     if (isNaN(number) || !value) {
-      return { error: "not a number" };
+      return { error: translateText("not a number") };
     } else if (number < 0) {
-      return { error: "not a positive number" };
+      return { error: translateText("not a positive number") };
     } else {
       return { value: number };
     }
@@ -108,13 +109,13 @@ export const UnsignedNumberFormatter = {
 export const BooleanFormatter = {
   toString: (value) => value.toString(),
   fromString: (value) => {
-    assert(isString(value), `input value not a string`);
+    assert(isString(value), "input value not a string");
     if (value.trim().toLowerCase() === "true") {
       return { value: true };
     } else if (value.trim().toLowerCase() === "false") {
       return { value: false };
     } else {
-      return { error: "not a boolean" };
+      return { error: translateText("not a boolean") };
     }
   },
 };
@@ -122,20 +123,20 @@ export const BooleanFormatter = {
 export const ArrayFormatter = {
   toString: (value) => value.toString(),
   fromString: (value, arrayLength) => {
-    assert(isString(value), `input value not a string`);
+    assert(isString(value), "input value not a string");
     let array = [];
     try {
       array = JSON.parse("[" + value + "]");
     } catch (e) {
-      return { error: "not an array" };
+      return { error: translateText("not an array") };
     }
     if (Array.isArray(array)) {
       if (arrayLength && array.length != arrayLength) {
-        return { error: `array length must be ${arrayLength}` };
+        return { error: translateText("array length must be %0", arrayLength) };
       }
       return { value: array };
     } else {
-      return { error: "not an array" };
+      return { error: translateText("not an array") };
     }
   },
 };
@@ -148,10 +149,12 @@ export const FixedLengthArrayFormatter = (arrayLength) => ({
 export const DateTimeFormatter = {
   toString: (value) => value.toString(),
   fromString: (value) => {
-    assert(isString(value), `input value not a string`);
+    assert(isString(value), "input value not a string");
     const dateTimePattern = /^\d{4}\/\d{2}\/\d{2} \d{2}:\d{2}:\d{2}$/;
     if (!dateTimePattern.test(value)) {
-      return { error: "not a valid date-time format (YYYY/MM/DD HH:MM:SS)" };
+      return {
+        error: translateText("not a valid date-time format (YYYY/MM/DD HH:MM:SS)"),
+      };
     } else {
       return { value: value };
     }

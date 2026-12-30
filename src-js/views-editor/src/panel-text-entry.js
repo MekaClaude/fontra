@@ -3,7 +3,11 @@ import { getGlyphInfoFromCodePoint } from "@fontra/core/glyph-data.js";
 import * as html from "@fontra/core/html-utils.js";
 import { NumberFormatter } from "@fontra/core/formatters.js";
 import { translate } from "@fontra/core/localization.js";
-import { features, languages, scripts } from "@fontra/core/opentype-tags.js";
+import {
+  features,
+  languages as languageNames,
+  scripts,
+} from "@fontra/core/opentype-tags.js";
 import {
   labeledCheckbox,
   labeledPopupSelect,
@@ -209,11 +213,12 @@ export default class TextEntryPanel extends Panel {
     }
 
     const errorMessages = messages.filter((message) => message.level != "warning");
-    const numberOfErrorsMessage = errorMessages.length == 1 ? "an error" : "errors";
 
     this.updateShaperError(
       errorMessages.length
-        ? `The OpenType feature code contains ${numberOfErrorsMessage}`
+        ? errorMessages.length == 1
+          ? translate("The OpenType feature code contains an error")
+          : translate("The OpenType feature code contains errors")
         : null,
       errorMessages[0]
     );
@@ -909,7 +914,7 @@ export default class TextEntryPanel extends Panel {
     this.textScriptOptions = [
       { label: translate("sidebar.text-entry.automatic"), value: null },
     ];
-    this.textLanguageOptions = [{ label: "Default (dflt)", value: null }];
+    this.textLanguageOptions = [{ label: translate("Default (dflt)"), value: null }];
 
     this.accordion.items = [
       {
@@ -1029,7 +1034,7 @@ export default class TextEntryPanel extends Panel {
   showTextShapingOptionsMenu(event) {
     const menuItems = [
       {
-        title: "Disable ad-hoc mark detection",
+        title: translate("Disable ad-hoc mark detection"),
         callback: () => {
           applicationSettingsController.model.disableAdHocMarks =
             !applicationSettingsController.model.disableAdHocMarks;
@@ -1072,7 +1077,7 @@ export default class TextEntryPanel extends Panel {
       Infinity,
       { label: translate("sidebar.text-entry.automatic"), value: null },
       ...Object.keys(scriptAndLanguageInfo).map((script) => ({
-        label: `${scripts[script] ?? script} (${script.trim()})`,
+        label: `${translate(scripts[script] ?? script)} (${script.trim()})`,
         value: script,
       }))
     );
@@ -1105,7 +1110,7 @@ export default class TextEntryPanel extends Panel {
       tags.forEach((tag) => {
         const cleanTag = tag.slice(0, 4); // strip "-emulated"
         const [featureDescription, url] = features[cleanTag] ?? ["", null];
-        const label = info[tag]?.uiLabelName || featureDescription;
+        const label = info[tag]?.uiLabelName || translate(featureDescription);
 
         // TODO: fix this for vertical layout once we support it.
         const emulateDefaultValue = info[tag]?.defaultOn ?? true;
@@ -1130,7 +1135,7 @@ export default class TextEntryPanel extends Panel {
     const { textScript, textLanguage } = this.textSettingsController.model;
     const languages = textScript ? scriptAndLanguageInfo[textScript] || [] : [];
     const languageOptions = languages.map((language) => ({
-      label: `${languages[language] || language} (${language.trim()})`,
+      label: `${translate(languageNames[language] || language)} (${language.trim()})`,
       value: language,
     }));
 

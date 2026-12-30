@@ -20,6 +20,7 @@ import {
   state,
   userPresets,
 } from "./grid-store.js";
+import { translate } from "./texts.js";
 
 class SimpleElement extends HTMLElement {
   constructor() {
@@ -67,7 +68,7 @@ const button = (attrs, ...children) => el("button", attrs, children);
 
 export default class ControlGridPanel extends Panel {
   identifier = "control-grid-plugin";
-  name = "Control Grid";
+  name = translate("Control Grid");
   iconPath = "/images/panel-control-grid.svg";
 
   static styles = `
@@ -117,7 +118,7 @@ export default class ControlGridPanel extends Panel {
 
     const showAllButton = button(
       { class: "cg-button", type: "button" },
-      "Show on all glyphs"
+      translate("Show on all glyphs")
     );
     showAllButton.addEventListener("click", () => {
       clearGlyphStates();
@@ -126,7 +127,7 @@ export default class ControlGridPanel extends Panel {
 
     const resetButton = button(
       { class: "cg-button", type: "button" },
-      "Reset settings"
+      translate("Reset settings")
     );
     resetButton.addEventListener("click", () => {
       resetSettings();
@@ -140,14 +141,15 @@ export default class ControlGridPanel extends Panel {
     );
 
     const letterBoxCheckbox = this._checkbox("letterBox");
-    letterBoxCheckbox.addEventListener("change", () =>
-      this._updateModeVisibility()
-    );
+    letterBoxCheckbox.addEventListener("change", () => this._updateModeVisibility());
 
     // Canvas-mode spacing, hidden while the letter box is on.
     this._spacingRows = [
-      this._row("Column spacing", this._numberInput("columnSpacing", { min: 1 })),
-      this._row("Row spacing", this._numberInput("rowSpacing", { min: 1 })),
+      this._row(
+        translate("Column spacing"),
+        this._numberInput("columnSpacing", { min: 1 })
+      ),
+      this._row(translate("Row spacing"), this._numberInput("rowSpacing", { min: 1 })),
     ];
     this._updateModeVisibility();
 
@@ -155,38 +157,50 @@ export default class ControlGridPanel extends Panel {
 
     return div({ id: "control-grid-panel" }, [
       this._buildPresetSection(),
-      this._pairs("Grid", [
-        this._row("Columns", this._checkbox("showColumns")),
-        this._row("Column lines", this._numberInput("columnLines", { min: 2 })),
-        this._row("Rows", this._checkbox("showRows")),
-        this._row("Row lines", this._numberInput("rowLines", { min: 2 })),
-        this._row("Letter box", letterBoxCheckbox),
-        this._row("Padding", this._numberInput("padding", { min: 0 })),
-        this._row("Snap to metrics", this._checkbox("snap")),
-        this._wideRow("Major line every", this._numberInput("majorEvery", { min: 0 })),
-        this._wideRow("Snap points to the grid", this._checkbox("snapPoints")),
+      this._pairs(translate("Grid"), [
+        this._row(translate("Columns"), this._checkbox("showColumns")),
+        this._row(
+          translate("Column lines"),
+          this._numberInput("columnLines", { min: 2 })
+        ),
+        this._row(translate("Rows"), this._checkbox("showRows")),
+        this._row(translate("Row lines"), this._numberInput("rowLines", { min: 2 })),
+        this._row(translate("Letter box"), letterBoxCheckbox),
+        this._row(translate("Padding"), this._numberInput("padding", { min: 0 })),
+        this._row(translate("Snap to metrics"), this._checkbox("snap")),
+        this._wideRow(
+          translate("Major line every"),
+          this._numberInput("majorEvery", { min: 0 })
+        ),
+        this._wideRow(
+          translate("Snap points to the grid"),
+          this._checkbox("snapPoints")
+        ),
         ...this._spacingRows,
       ]),
-      this._pairs("Colors", [
-        this._row("Grid box", this._colorInput("boxColor")),
-        this._row("Columns", this._colorInput("columnColor")),
-        this._row("Rows", this._colorInput("rowColor")),
-        this._row("Major lines", this._colorInput("majorColor")),
-        this._row("Opacity (%)", this._numberInput("opacity", { min: 5, max: 100 })),
+      this._pairs(translate("Colors"), [
+        this._row(translate("Grid box"), this._colorInput("boxColor")),
+        this._row(translate("Columns"), this._colorInput("columnColor")),
+        this._row(translate("Rows"), this._colorInput("rowColor")),
+        this._row(translate("Major lines"), this._colorInput("majorColor")),
+        this._row(
+          translate("Opacity (%)"),
+          this._numberInput("opacity", { min: 5, max: 100 })
+        ),
       ]),
-      this._pairs("Origin offset", [
+      this._pairs(translate("Origin offset"), [
         this._row("X", this._numberInput("offsetX", { min: -1000000 })),
         this._row("Y", this._numberInput("offsetY", { min: -1000000 })),
       ]),
-      this._section("This glyph", [
+      this._section(translate("This glyph"), [
         this._status,
-        this._row("Show grid", this._glyphCheckbox),
+        this._row(translate("Show grid"), this._glyphCheckbox),
         showAllButton,
       ]),
-      this._section("Reset", [resetButton]),
+      this._section(translate("Reset"), [resetButton]),
       div(
         { class: "cg-hint" },
-        "Ctrl+Shift+G toggles the grid on the selected glyph."
+        translate("Ctrl+Shift+G toggles the grid on the selected glyph.")
       ),
     ]);
   }
@@ -204,34 +218,42 @@ export default class ControlGridPanel extends Panel {
     this._presetName = input({
       class: "cg-select",
       type: "text",
-      placeholder: "Name for a new preset",
+      placeholder: translate("Name for a new preset"),
     });
-    const saveButton = button({ class: "cg-button", type: "button" }, "Save");
+    const saveButton = button(
+      { class: "cg-button", type: "button" },
+      translate("Save")
+    );
     saveButton.addEventListener("click", () => {
       const name = this._presetName.value.trim();
       if (!savePreset(name)) {
         this._presetHint.textContent = name
-          ? "That name is taken by a built-in preset, or the preset could not be stored."
-          : "Type a name first.";
+          ? translate(
+              "That name is taken by a built-in preset, or the preset could not be stored."
+            )
+          : translate("Type a name first.");
         return;
       }
-      this._presetHint.textContent = `Saved “${name}”.`;
+      this._presetHint.textContent = translate("Saved “%0”.", name);
       this._presetName.value = "";
       this._refreshPresets(name);
     });
 
-    this._deleteButton = button({ class: "cg-button", type: "button" }, "Delete");
+    this._deleteButton = button(
+      { class: "cg-button", type: "button" },
+      translate("Delete")
+    );
     this._deleteButton.addEventListener("click", () => {
       const name = this._presetSelect.value;
       if (deletePreset(name)) {
-        this._presetHint.textContent = `Deleted “${name}”.`;
+        this._presetHint.textContent = translate("Deleted “%0”.", name);
         this._refreshPresets();
       }
     });
     this._presetHint = div({ class: "cg-hint" });
     this._refreshPresets();
 
-    return this._section("Presets", [
+    return this._section(translate("Presets"), [
       div({ class: "cg-row" }, [this._presetSelect, this._deleteButton]),
       div({ class: "cg-row" }, [this._presetName, saveButton]),
       this._presetHint,
@@ -241,8 +263,14 @@ export default class ControlGridPanel extends Panel {
   _refreshPresets(selected = "") {
     const names = [...Object.keys(BUILT_IN_PRESETS), ...Object.keys(userPresets())];
     this._presetSelect.replaceChildren(
-      el("option", { value: "" }, "Choose a preset…"),
-      ...names.map((name) => el("option", { value: name }, name))
+      el("option", { value: "" }, translate("Choose a preset…")),
+      ...names.map((name) =>
+        el(
+          "option",
+          { value: name },
+          Object.hasOwn(BUILT_IN_PRESETS, name) ? translate(name) : name
+        )
+      )
     );
     this._presetSelect.value = selected;
     this._updateDeleteButton();
@@ -263,8 +291,12 @@ export default class ControlGridPanel extends Panel {
     const glyphName = this.selectedGlyphName;
     const enabled = glyphName ? glyphEnabled(glyphName) : false;
     this._status.textContent = glyphName
-      ? `${glyphName}: grid ${enabled ? "shown" : "hidden"}`
-      : "No glyph selected";
+      ? translate(
+          "%0: grid %1",
+          glyphName,
+          enabled ? translate("shown") : translate("hidden")
+        )
+      : translate("No glyph selected");
     this._glyphCheckbox.disabled = !glyphName;
     this._glyphCheckbox.checked = enabled;
   }
@@ -344,10 +376,7 @@ export default class ControlGridPanel extends Panel {
   }
 
   _row(labelText, control) {
-    return div({ class: "cg-row" }, [
-      label({ class: "cg-label" }, labelText),
-      control,
-    ]);
+    return div({ class: "cg-row" }, [label({ class: "cg-label" }, labelText), control]);
   }
 
   // Two settings to a line when there is room for it

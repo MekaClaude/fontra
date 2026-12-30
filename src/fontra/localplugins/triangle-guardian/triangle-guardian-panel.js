@@ -4,6 +4,7 @@ import { isPanelShown, Panel } from "../_shared/panel.js";
 import { openGlyph, visitGlyphs } from "../_shared/scene.js";
 import { findIssues, fixPath } from "./triangle-guardian-geometry.js";
 import { state } from "./triangle-guardian-state.js";
+import { translate } from "./texts.js";
 
 const div = (attrs, ...children) => el("div", attrs, children);
 const span = (attrs, ...children) => el("span", attrs, children);
@@ -155,14 +156,14 @@ export default class TriangleGuardianPanel extends Panel {
   }
 
   _buildModeSection() {
-    const title = div({ class: "tg-section-title" }, "Mode");
+    const title = div({ class: "tg-section-title" }, translate("Mode"));
     const rows = [];
 
     const toggles = [
-      { key: "showAllSegments", label: "Show all segments" },
-      { key: "educationalMode", label: "Educational mode" },
-      { key: "highlightViolations", label: "Highlight violations" },
-      { key: "showSCurveLabels", label: "S-curve labels" },
+      { key: "showAllSegments", label: translate("Show all segments") },
+      { key: "educationalMode", label: translate("Educational mode") },
+      { key: "highlightViolations", label: translate("Highlight violations") },
+      { key: "showSCurveLabels", label: translate("S-curve labels") },
     ];
 
     for (const { key, label: lbl } of toggles) {
@@ -170,19 +171,14 @@ export default class TriangleGuardianPanel extends Panel {
       chk.addEventListener("change", () => {
         this._controller.setItem(key, chk.checked, { senderID: this });
       });
-      rows.push(
-        div({ class: "tg-row" }, [
-          label({ class: "tg-label" }, lbl),
-          chk,
-        ])
-      );
+      rows.push(div({ class: "tg-row" }, [label({ class: "tg-label" }, lbl), chk]));
     }
 
     return div({ class: "tg-section" }, [title, ...rows]);
   }
 
   _buildAppearanceSection() {
-    const title = div({ class: "tg-section-title" }, "Appearance");
+    const title = div({ class: "tg-section-title" }, translate("Appearance"));
     const slider = input({
       type: "range",
       min: 0,
@@ -207,23 +203,30 @@ export default class TriangleGuardianPanel extends Panel {
 
     return div({ class: "tg-section" }, [
       title,
-      div({ class: "tg-row" }, [label({ class: "tg-label" }, "Triangle opacity"), slider, valLabel]),
+      div({ class: "tg-row" }, [
+        label({ class: "tg-label" }, translate("Triangle opacity")),
+        slider,
+        valLabel,
+      ]),
     ]);
   }
 
   _buildViolationsSection() {
-    this._fixButton = button({ type: "button" }, "Fix all handles");
+    this._fixButton = button({ type: "button" }, translate("Fix all handles"));
     this._fixButton.disabled = true;
-    this._fixButton.title =
-      "Shorten every handle that reaches past its triangle. One undo step.";
+    this._fixButton.title = translate(
+      "Shorten every handle that reaches past its triangle. One undo step."
+    );
     this._fixButton.addEventListener("click", () => this._fix());
     return div({ class: "tg-section" }, [
-      div({ class: "tg-section-title" }, "This glyph"),
+      div({ class: "tg-section-title" }, translate("This glyph")),
       this._violationList,
       div({ class: "tg-actions" }, [this._fixButton]),
       div(
         { class: "tg-hint" },
-        "Click a row to select the curve. S-curves are for your information: they need an extra point, not a shorter handle."
+        translate(
+          "Click a row to select the curve. S-curves are for your information: they need an extra point, not a shorter handle."
+        )
       ),
     ]);
   }
@@ -267,10 +270,10 @@ export default class TriangleGuardianPanel extends Panel {
         div(
           { class: "tg-empty" },
           !glyphName
-            ? "No glyph selected"
+            ? translate("No glyph selected")
             : instance?.path
-              ? "No violations"
-              : "No path data"
+              ? translate("No violations")
+              : translate("No path data")
         )
       );
       return;
@@ -278,7 +281,10 @@ export default class TriangleGuardianPanel extends Panel {
     this._violationList.replaceChildren(
       ...issues.map((issue) => {
         const row = button({ class: "tg-item", type: "button" }, [
-          span({}, `Contour ${issue.contour + 1}, curve ${issue.segment + 1}`),
+          span(
+            {},
+            translate("Contour %0, curve %1", issue.contour + 1, issue.segment + 1)
+          ),
           span({ class: issue.isSCurve ? "tg-info" : "tg-issue" }, describe(issue)),
         ]);
         row.addEventListener("click", () => this._select(issue));
@@ -311,7 +317,7 @@ export default class TriangleGuardianPanel extends Panel {
           for (const layerGlyph of Object.values(layerGlyphs)) {
             fixPath(layerGlyph.path);
           }
-          return "Fix handles (Triangle Guardian)";
+          return translate("Fix handles (Triangle Guardian)");
         },
         this
       );
@@ -322,12 +328,12 @@ export default class TriangleGuardianPanel extends Panel {
   }
 
   _buildFontSection() {
-    this._fontButton = button({ type: "button" }, "Check all glyphs");
+    this._fontButton = button({ type: "button" }, translate("Check all glyphs"));
     this._fontButton.addEventListener("click", () => this._checkFont());
     this._fontStatus = div({ class: "tg-hint" });
     this._fontList = div({ class: "tg-violation-list", style: "min-height: 0;" });
     return div({ class: "tg-section" }, [
-      div({ class: "tg-section-title" }, "Whole font"),
+      div({ class: "tg-section-title" }, translate("Whole font")),
       div({ class: "tg-actions" }, [this._fontButton]),
       this._fontStatus,
       this._fontList,
@@ -340,7 +346,7 @@ export default class TriangleGuardianPanel extends Panel {
       return;
     }
     const run = (this._checking = { cancelled: false });
-    this._fontButton.textContent = "Cancel";
+    this._fontButton.textContent = translate("Cancel");
     const found = [];
     try {
       const glyphNames = Object.keys(this.fontController.glyphMap || {});
@@ -359,15 +365,22 @@ export default class TriangleGuardianPanel extends Panel {
           isCancelled: () => run.cancelled,
           onProgress: (done, total) => {
             if (done % 20 === 0) {
-              this._fontStatus.textContent = `Checked ${done} of ${total} glyphs…`;
+              this._fontStatus.textContent = translate(
+                "Checked %0 of %1 glyphs…",
+                done,
+                total
+              );
             }
           },
         }
       );
       found.sort((a, b) => b.count - a.count);
-      this._fontStatus.textContent =
-        (finished ? "" : "Cancelled. ") +
-        `${found.length} of ${glyphNames.length} glyphs have handles past the triangle.`;
+      this._fontStatus.textContent = translate(
+        "%0%1 of %2 glyphs have handles past the triangle.",
+        finished ? "" : translate("Cancelled. "),
+        found.length,
+        glyphNames.length
+      );
       this._fontList.replaceChildren(
         ...found.map(({ glyphName, count }) => {
           const row = button({ class: "tg-item", type: "button" }, [
@@ -381,10 +394,13 @@ export default class TriangleGuardianPanel extends Panel {
         })
       );
     } catch (e) {
-      this._fontStatus.textContent = `Could not check the font: ${e.message}`;
+      this._fontStatus.textContent = translate(
+        "Could not check the font: %0",
+        e.message
+      );
     } finally {
       this._checking = null;
-      this._fontButton.textContent = "Check all glyphs";
+      this._fontButton.textContent = translate("Check all glyphs");
     }
   }
 }
@@ -394,10 +410,10 @@ function describe({ isSCurve, p1Outside, p2Outside }) {
     return "S-curve";
   }
   return p1Outside && p2Outside
-    ? "both handles"
+    ? translate("both handles")
     : p1Outside
-      ? "first handle"
-      : "second handle";
+      ? translate("first handle")
+      : translate("second handle");
 }
 
 if (!customElements.get("panel-triangle-guardian-plugin")) {
