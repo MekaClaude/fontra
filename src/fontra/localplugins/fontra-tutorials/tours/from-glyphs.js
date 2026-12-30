@@ -98,8 +98,8 @@ export const fromGlyphs = {
       ring: false,
       title: "OpenType Feature Code",
       text:
-        "Features are written here by hand: nothing is generated from glyph name suffixes. " +
-        "Kerning and mark positioning are written at export, from your kerning and anchors.",
+        "Features are written here. The Generate button writes those that follow from glyph " +
+        "name suffixes, such as smcp or ss01, and you see the changes first. Kerning and mark positioning are written at export, from your kerning and anchors.",
       learn: DOCS + "/reference/menu/font/features",
     },
     // Smart components last: three steps, back in the editor.

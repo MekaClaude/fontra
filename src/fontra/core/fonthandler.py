@@ -270,6 +270,7 @@ class FontHandler:
             ("source-image", "putSourceImage"),
         ]:
             features[key] = hasattr(self.backend, methodName)
+        features["custom-data"] = getattr(self.backend, "canStoreCustomData", False)
         features["versions"] = self.versionHandler is not None
         projectManagerFeatures = {}
         if self.exportManager is not None:

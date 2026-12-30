@@ -4,16 +4,27 @@
 
 ### New Features
 
+- [editor] Add a Features workspace. The Feature Builder adds ligatures, small capitals, fractions and other OpenType features without code, and can make a first version of the glyphs they need. The feature code is next to the canvas, with snippets, an explanation of each line and help with mistakes. The same editor is used in Font Info. All of it works with the keyboard.
+- [editor] The space bar presses a button that was reached with the keyboard, instead of moving the canvas.
 - Save versions of a font (ctrl/cmd-S), by name or automatically while you work. The "Version history" window in the File menu shows which glyphs changed since a version, and restores the whole font or only the selected glyphs. For .fontra, .ufo, .designspace and .rcjk.
 - Duplicate a font, or open a saved version as a copy, from the File menu.
+- Sketches, the pieces of text you put on the canvas, the settings of the control grid and the progress in Sketch to Release are now saved in the font: in .fontra, .designspace, .ufo and .rcjk. They go along with a copy of the font, and with its saved versions. Sketches and settings that were on your computer are copied into the font when you open it, and also stay where they were. If you renamed or moved a font, you can get back its older sketches in the Sketch Layer panel.
+- [editor/reference font] The font remembers the names of the reference fonts that were used for it. The files themselves stay on your computer.
+- Pack a project: make a zip file of a font and everything in its project folder, with or without the sketches and the saved versions.
+- [fontra-pak] Each new font gets a project folder, with a place for exports, test prints and large scans. This can be turned off in the preferences. "Move Font into a Project Folder" in the File menu does the same for an existing font.
 - [editor] Add a Shape Builder tool: drag across the pieces of overlapping shapes to merge them, or alt-drag to erase them.
 - [images] Add an Images page (Font menu): keep scans and sketches in the font, straighten and adjust them, crop letters with a rectangle, an ellipse or a pen path that stay editable, and place the crops in glyphs as background images. Works with .fontra, .designspace, .ufo and .rcjk.
+- [test page] Add a Test Page (Font menu): try the font on formats such as A4 and B2, with a title, an introduction, body copy and a caption. Choose the colors of the text and the background with a contrast check, and save the page as a PDF or a picture.
 - [fontra-pak] Fontra Pak Desktop finds, downloads and installs new versions. It asks first, and opens your fonts again afterwards.
 - [fontra-pak] Fontra Pak Desktop comes with the MCP server for AI agents, so Claude can work on your fonts without installing Python. It is off until you allow it: choose Settings > AI Agents (File > AI Agents on macOS), pick the folders it can use, and add Fontra to Claude with one click.
 - [mcp] AI agents can look at pictures of the letters they make, build accented letters, set the spacing in all masters, check glyphs, and undo what they changed.
 
 ### Improvements
 
+- [tutorials] The welcome message and the guided tours are available in French.
+- [fontra-pak] The Settings menu of every page opens "AI Agents", also when a font is in front.
+- [fontra-pak] Starting the app while it is still saving the last edits opens it again when that is done.
+- [fontra-pak] Fontra Pak Desktop gives back the memory of closed tabs. Before, the web engine sometimes kept it.
 - [mcp] A font can be open in Fontra while an agent works on it: edits of the person are kept. Questions about a whole font are answered much faster.
 - [export] Everything in a font survives exporting as .ufo, .designspace or .rcjk and opening the result in Fontra again: vertical kerning, sources that are switched off, custom line metrics, names of layers and axes, custom data, etc.
 - [fontra-pak] Dropping the folder of a variable font that was exported as UFO opens the font, and the message after an export has a button to open the result.
@@ -24,6 +35,7 @@
 
 ### Fixes
 
+- [version history] Scans that changed in a .ufo or .designspace font are listed as images, not as settings.
 - The first shape that is drawn after the font was loaded again, for example because another program changed it, is no longer lost.
 - Edits are no longer lost when a font is closed right after them, or when they are made while a version is being saved.
 - On Windows, the first change after opening a .fontra font is no longer lost. Saving a version looked like a change from outside, so the font was loaded again.
@@ -441,6 +453,7 @@
 - [ttx] Fixed .ttx support for fonts that contain a format 2 `post` table. [PR 2501](https://github.com/fontra/fontra/pull/2501)
 
 ## 2026-03-17 [version 2026.3.4]
+
 ### Fixes
 
 - [shaping] A GDEF table in the feature code must override our own glyph-is-mark logic. [Issue 2495](https://github.com/fontra/fontra/issues/2495), [PR 2496](https://github.com/fontra/fontra/pull/2496)

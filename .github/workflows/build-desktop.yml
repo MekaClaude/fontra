@@ -100,6 +100,7 @@ jobs:
           exit $code
 
       - name: Connect to the server for AI agents
+        if: ${{ !cancelled() }}
         run: |
           node fontra-pak\scripts\check_mcp.mjs "$(Split-Path $env:APP)\Fontra Pak MCP.exe" test-common\fonts\MutatorSans.fontra checked\mcp
           exit $LASTEXITCODE
@@ -152,6 +153,11 @@ jobs:
 
       - name: Install dependencies
         run: fontra-pak/scripts/install_for_build.sh
+
+      - name: Test saving, watching files and versions
+        run: |
+          python -m pip install -q "$(grep pytest-asyncio requirements-dev.txt)"
+          python -m pytest -q test-py/test_filewatcher.py test-py/test_fonthandler.py test-py/test_versions.py
 
       - name: Build the app
         working-directory: fontra-pak
@@ -223,6 +229,7 @@ jobs:
             test-common/fonts/MutatorSans.fontra checked
 
       - name: Connect to the server for AI agents
+        if: ${{ !cancelled() }}
         run: |
           node fontra-pak/scripts/check_mcp.mjs \
             "/Applications/Fontra Pak Desktop.app/Contents/MacOS/Fontra Pak MCP" \
@@ -256,6 +263,11 @@ jobs:
 
       - name: Install dependencies
         run: fontra-pak/scripts/install_for_build.sh
+
+      - name: Test saving, watching files and versions
+        run: |
+          python -m pip install -q "$(grep pytest-asyncio requirements-dev.txt)"
+          python -m pytest -q test-py/test_filewatcher.py test-py/test_fonthandler.py test-py/test_versions.py
 
       - name: Build the app and the package
         working-directory: fontra-pak
@@ -302,8 +314,11 @@ jobs:
           $SUDO apt-get install -y -q --no-install-recommends ./package/*.deb > install.log || { tail -30 install.log; exit 1; }
           $SUDO apt-get install -y -q --no-install-recommends xvfb xauth xdotool imagemagick openbox > /dev/null
           echo "--- libraries that are neither in the package nor on the system"
-          find /opt/fontra-pak-desktop -type f \( -name "*.so*" -o -name QtWebEngineProcess \) -exec ldd {} \; 2>/dev/null |
-            awk '/not found/{print $1}' | sort -u | while read -r lib; do
+          # With the folder that the app itself uses, or ldd takes older ones of the system
+          find /opt/fontra-pak-desktop -type f \( -name "*.so*" -o -name QtWebEngineProcess \) \
+            -exec env LD_LIBRARY_PATH=/opt/fontra-pak-desktop/_internal ldd {} \; > ldd.log 2>&1 || true
+          grep "version .* not found" ldd.log | sort -u || true
+          awk '/=> not found/{print $1}' ldd.log | sort -u | while read -r lib; do
               [ -n "$(find /opt/fontra-pak-desktop -name "$lib" -print -quit)" ] || echo "missing: $lib"
             done
           EOF

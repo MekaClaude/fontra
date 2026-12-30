@@ -1,5 +1,5 @@
 import { state } from "./triangle-guardian-state.js";
-import { installLayer } from "../_shared/layer.js";
+import { glyphSelector, installLayer } from "../_shared/layer.js";
 import { analyzeSegment, drawLine } from "./triangle-guardian-geometry.js";
 
 export const LAYER_IDENTIFIER = "com.fontra.plugins.triangle-guardian.overlay";
@@ -87,15 +87,6 @@ const layerDef = {
 };
 
 let visibilitySettings = null;
-
-// `glyphSelector` selects the glyphs that are in a given selection mode. It is
-// tiny, so it is inlined rather than imported from the editor bundle.
-function glyphSelector(selectionMode) {
-  return (visContext, layer) => {
-    const glyphs = visContext.glyphsBySelectionMode[selectionMode] || [];
-    return layer.selectionFilter ? glyphs.filter(layer.selectionFilter) : glyphs;
-  };
-}
 
 // `parseSelection` turns a selection of `"point/3"` style items into
 // `{ point: [3], ... }`. Inlined to match @fontra/core/utils.ts.

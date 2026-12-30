@@ -1,6 +1,7 @@
 // Control Grid plugin entry point: registers the canvas layer, the sidebar
 // panel and the editor actions.
 
+import { FontItem } from "../_shared/font-item.js";
 import { LAYER_IDENTIFIER, getSnapLines, registerLayer } from "./grid-layer.js";
 import ControlGridPanel from "./grid-panel.js";
 import * as store from "./grid-store.js";
@@ -12,7 +13,16 @@ export function registerPlugin(editor, pluginPath) {
     return editor.__controlGrid;
   }
 
-  store.setProject(editor.projectIdentifier || "default");
+  const fontItem = new FontItem(
+    editor.fontController,
+    "fontra.controlGrid",
+    (settings) => {
+      store.setFromFont(settings);
+      plugin.redraw();
+      panel.refreshInputs();
+    }
+  );
+  store.setProject(editor.projectIdentifier || "default", fontItem);
   registerLayer(editor);
 
   const plugin = {
@@ -30,6 +40,10 @@ export function registerPlugin(editor, pluginPath) {
     // Persist the settings, redraw the canvas and refresh the panel.
     changed() {
       store.persist();
+      this.redraw();
+    },
+
+    redraw() {
       editor.canvasController?.requestUpdate();
       editor.sceneController?.snapping?.invalidate();
       this.panel?.refreshStatus();

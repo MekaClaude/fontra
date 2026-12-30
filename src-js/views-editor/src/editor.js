@@ -37,7 +37,6 @@ import {
   reverseContour,
 } from "@fontra/core/outline-checks.js";
 import {
-  checkGlyphCompatibility,
   matchContourOrder,
   matchStartPoints,
 } from "@fontra/core/compatibility.js";
@@ -69,6 +68,7 @@ import {
   eventIsCausedByWritingURLFragment,
   fetchJSON,
   filterObject,
+  findNestedActiveElement,
   getCharFromCodePoint,
   hyphenatedToCamelCase,
   hyphenatedToLabel,
@@ -112,6 +112,7 @@ import { CurveTrajectoryTool } from "./edit-tools-curve-trajectory.js";
 import { HandTool } from "./edit-tools-hand.js";
 import { TextTool } from "./edit-tools-text.js";
 import { getFrameText } from "./text-frame-data.js";
+import { TextFrameStorage } from "./text-frame-storage.js";
 import { KnifeTool } from "./edit-tools-knife.js";
 import { MetricsTool } from "./edit-tools-metrics.js";
 import { PenTool } from "./edit-tools-pen.js";
@@ -168,6 +169,8 @@ import CharactersGlyphsPanel from "./panel-characters-glyphs.js";
 import BrushPanel from "./panel-brush.js";
 import StrokePanel from "./panel-stroke.js";
 import DesignspaceNavigationPanel from "./panel-designspace-navigation.js";
+import FeatureBuilderPanel from "./panel-feature-builder.js";
+import FeatureCodePanel from "./panel-feature-code.js";
 import GlyphNotePanel from "./panel-glyph-note.js";
 import KerningManagerPanel from "./panel-kerning-manager.js";
 import PreviewPanel from "./panel-preview.js";
@@ -1455,24 +1458,6 @@ export class EditorController extends ViewController {
     toolsOverlay.classList.toggle("tools-overlay--bottom", position === "bottom");
   }
 
-  destroyToolsOverlayPosition() {
-    if (this._onToolsOverlayPositionChanged) {
-      applicationSettingsController.removeKeyListener(
-        "toolsMenuPosition",
-        this._onToolsOverlayPositionChanged
-      );
-      this._onToolsOverlayPositionChanged = null;
-    }
-    if (this._onToolbarShowAllToolsChanged) {
-      applicationSettingsController.removeKeyListener(
-        "showAllTools",
-        this._onToolbarShowAllToolsChanged
-      );
-      this._onToolbarShowAllToolsChanged = null;
-    }
-    this._toolsOverlay = null;
-  }
-
   _updateToolbarShowAllTools() {
     const editToolsElement = document.querySelector("#edit-tools");
     if (!editToolsElement) {
@@ -1697,6 +1682,7 @@ export class EditorController extends ViewController {
     this.addSidebarPanel(new GlyphSearchPanel(this), "left");
     this.addSidebarPanel(new DesignspaceNavigationPanel(this), "left");
     this.addSidebarPanel(new ReferenceFontPanel(this), "left");
+    this.addSidebarPanel(new FeatureBuilderPanel(this), "left");
     if (this.studio) {
       this.addSidebarPanel(new PreviewPanel(this), "right");
       this.addSidebarPanel(new ToolHintsPanel(this), "right");
@@ -1712,6 +1698,7 @@ export class EditorController extends ViewController {
     this.addSidebarPanel(new SpeedPunkPanel(this), "right");
     this.addSidebarPanel(new BrushPanel(this), "right");
     this.addSidebarPanel(new StrokePanel(this), "right");
+    this.addSidebarPanel(new FeatureCodePanel(this), "right");
     this._addingCorePanels = false;
 
     // Upon reload, the "animating" class may still be set (why?), so remove it
@@ -2259,9 +2246,25 @@ export class EditorController extends ViewController {
     );
   }
 
+  // True for a button, checkbox and so on that was reached with the keyboard. After a
+  // click on one, the space bar is for the canvas.
+  _isPressingControl(event) {
+    if (event.ctrlKey || event.altKey || event.metaKey) {
+      return false;
+    }
+    return (
+      !!findNestedActiveElement()?.matches(
+        "button, input, select, summary, [role=button], [role=tab], [role=checkbox], [role=switch]"
+      ) && this._isNavigatingWithKeyboard()
+    );
+  }
+
   async keyDownHandler(event) {
     if (event.key === "Tab" && this._isNavigatingWithKeyboard()) {
       return; // Let the tab key do what it does best
+    }
+    if (event.key === " " && this._isPressingControl(event)) {
+      return; // The space bar presses the button that has the focus
     }
     const actionIdentifier = getActionIdentifierFromKeyEvent(event);
     if (actionIdentifier) {
@@ -4455,6 +4458,11 @@ export class EditorController extends ViewController {
     if (viewInfo["viewBox"]) {
       this.sceneController.autoViewBox = false;
     }
+
+    // Add the pieces of text that are saved in the font
+    await this.fontController.ensureInitialized;
+    this.textFrameStorage ??= new TextFrameStorage(this.sceneController);
+    viewInfo = this.textFrameStorage.setupViewInfo(viewInfo);
 
     // Grab the autoViewBox state here, as it may get reset via isEditing
     const initialAutoViewBox = this.sceneController.autoViewBox;

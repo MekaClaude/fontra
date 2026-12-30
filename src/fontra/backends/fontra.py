@@ -39,6 +39,8 @@ logger = logging.getLogger(__name__)
 
 
 class FontraBackend(SourceImagesMixin, WatchableBackend, WritableBaseBackend):
+    canStoreCustomData = True  # of the font and of glyphs
+
     glyphInfoFileName = "glyph-info.csv"
     fontDataFileName = "font-data.json"
     kerningFileName = "kerning.csv"

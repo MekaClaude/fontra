@@ -24,6 +24,30 @@ FRENCH = {
     "Open Font...": "Ouvrir une police…",
     "Open Recent": "Ouvrir une police récente",
     "No recent files": "Aucune police récente",
+    "Move Font into a Project Folder...": "Placer une police dans un dossier de projet…",
+    "The font was not moved": "La police n’a pas été déplacée",
+    "“%0” can’t be moved into a project folder.": (
+        "« %0 » ne peut pas être placée dans un dossier de projet."
+    ),
+    "“%0” already has a project folder.": "« %0 » a déjà un dossier de projet.",
+    "There is already a folder named “%0”.": "Il existe déjà un dossier nommé « %0 ».",
+    "“%0” uses the same UFO files.": "« %0 » utilise les mêmes fichiers UFO.",
+    "The font uses “%0”, which is in another folder.": (
+        "La police utilise « %0 », qui se trouve dans un autre dossier."
+    ),
+    "The font finds “%0” by a path that would be wrong after moving it.": (
+        "La police retrouve « %0 » par un chemin qui serait faux après le déplacement."
+    ),
+    "“%0” is open": "« %0 » est ouverte",
+    "Close the font first.": "Fermez d’abord la police.",
+    "There is already a font with this name": "Une police porte déjà ce nom",
+    "It is in the project folder “%0”.": "Elle est dans le dossier de projet « %0 ».",
+    "Give each new font a project folder": (
+        "Créer un dossier de projet pour chaque nouvelle police"
+    ),
+    "A folder with the name of the font, that also has its exports, test prints and large scans.": (
+        "Un dossier au nom de la police, qui contient aussi ses exports, ses essais imprimés et les grands scans."
+    ),
     "Clear recent files": "Effacer la liste",
     "Close": "Fermer",
     "Preferences...": "Préférences…",

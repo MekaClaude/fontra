@@ -2,6 +2,7 @@ import { registerAction } from "@fontra/core/actions.js";
 import Panel from "./panel.js";
 
 import {
+  button,
   createDomElement,
   div,
   form,
@@ -35,6 +36,7 @@ let referenceFontModel;
 
 const fontFileExtensions = new Set(["ttf", "otf", "woff", "woff2"]);
 const DEFAULT_FONT_SIZE = 100;
+const FONT_NAMES_KEY = "fontra.referenceFonts";
 
 registerVisualizationLayerDefinition({
   identifier: "fontra.reference.font",
@@ -205,6 +207,25 @@ export default class ReferenceFontPanel extends Panel {
     }
 
     .title {
+      font-weight: bold;
+    }
+
+    .missing-fonts:not([hidden]) {
+      display: grid;
+      gap: 0.4em;
+    }
+
+    .missing-font {
+      display: flex;
+      gap: 0.5em;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .missing-font span {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
       font-weight: bold;
     }
 
@@ -531,6 +552,10 @@ export default class ReferenceFontPanel extends Panel {
     await this.ensureFontLoaded(fontItem);
     this.model.referenceFontName = fontItem.fontIdentifier;
 
+    if (!this._isSettingUp) {
+      await this._rememberInFont(fontItem.uplodadedFileName);
+    }
+
     if (fontItem.fontIdentifier in this.supportedLanguagesMemoized) {
       this.setSupportedLanguages(
         this.supportedLanguagesMemoized[fontItem.fontIdentifier],
@@ -548,6 +573,47 @@ export default class ReferenceFontPanel extends Panel {
         this.supportedLanguagesMemoized[fontItem.fontIdentifier] = supportedLanguages;
       }, 100);
     }
+  }
+
+  // The file of a reference font is only on this computer. Its name is saved in the font
+  // it was used for, so that the next person knows which one it was.
+  get _namesInFont() {
+    const { customData } = this.editorController.fontController;
+    return Object.keys(customData?.[FONT_NAMES_KEY]?.fonts ?? {});
+  }
+
+  async _rememberInFont(fileName, isUsed = true) {
+    const { fontController } = this.editorController;
+    if (
+      !fontController.canStoreCustomData ||
+      this._namesInFont.includes(fileName) === isUsed
+    ) {
+      return;
+    }
+    await fontController.editCustomDataItem(FONT_NAMES_KEY, (data) => {
+      const fonts = { ...data.fonts, [fileName]: { used: true } };
+      if (!isUsed) {
+        delete fonts[fileName];
+      }
+      return Object.keys(fonts).length ? { version: 1, fonts } : {};
+    });
+  }
+
+  _updateMissingFonts() {
+    const present = this.filesUIList.items.map((item) => item.uplodadedFileName);
+    const missing = this._namesInFont.filter((name) => !present.includes(name));
+    this.missingFonts.hidden = !missing.length;
+    this.missingFonts.replaceChildren(
+      div({}, [translate("sidebar.reference-font.not-here")]),
+      ...missing.map((name) =>
+        div({ class: "missing-font" }, [
+          span({ title: name }, [name]),
+          button({ onclick: () => this._rememberInFont(name, false) }, [
+            translate("sidebar.reference-font.forget"),
+          ]),
+        ])
+      )
+    );
   }
 
   async _deleteSelectedItemHandler() {
@@ -688,8 +754,18 @@ export default class ReferenceFontPanel extends Panel {
     this.filesUIList.addEventListener("itemsSet", disableRemoveButton);
     this.filesUIList.setItems([...this.model.fontList]);
     if (this.model.selectedFontIndex != -1) {
+      this._isSettingUp = true;
       this.filesUIList.setSelectedItemIndex(this.model.selectedFontIndex, true);
+      this._isSettingUp = false;
     }
+
+    this.missingFonts = div({ class: "missing-fonts", hidden: true });
+    this.filesUIList.addEventListener("itemsSet", () => this._updateMissingFonts());
+    const { fontController } = this.editorController;
+    fontController.addChangeListener({ customData: null }, () =>
+      this._updateMissingFonts()
+    );
+    fontController.ensureInitialized.then(() => this._updateMissingFonts());
 
     return div(
       {
@@ -706,6 +782,7 @@ export default class ReferenceFontPanel extends Panel {
             div({}, [translate("sidebar.reference-font.info")]),
             this.filesUIList,
             addRemoveButtons,
+            this.missingFonts,
             form({ enctype: "multipart/form-data", hidden: true }, [fileInput]),
             div(
               {

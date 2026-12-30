@@ -7,6 +7,7 @@
 
 import { Tour, forgetTour, resumeOrStart, tourState } from "./tour.js";
 import { TOURS } from "./tours/index.js";
+import { translate } from "./texts.js";
 import { DOCS, el } from "./tours/lib.js";
 
 export const PANEL_ID = "fontra-tutorials";
@@ -59,27 +60,27 @@ export class TutorialsPanel extends HTMLElement {
   render() {
     const rows = Object.entries(TOURS).map(([name, tour]) => {
       const mark = tourMark(name);
-      const what = tour.kind === "lesson" ? "lesson" : "tour";
+      const what = translate(tour.kind === "lesson" ? "lesson" : "tour");
       return el(
         "button",
         {
           type: "button",
           class: "tour",
           "data-tour": name,
-          title: mark === "●" ? "Go on where you left it" : "",
+          title: mark === "●" ? translate("Go on where you left it") : "",
           onclick: () => {
             resumeOrStart(name);
             this.render();
           },
         },
-        el("span", { class: "mark", "aria-label": mark === "✓" ? "done" : mark === "●" ? "going on" : "" }, mark),
+        el("span", { class: "mark", "aria-label": mark === "✓" ? translate("done") : mark === "●" ? translate("going on") : "" }, mark),
         el("span", { class: "text" }, el("b", {}, tour.title), tour.about ? el("small", {}, tour.about) : null),
         el("span", { class: "length" }, `${what} · ${tour.minutes} min`)
       );
     });
     this.wrap.replaceChildren(
-      el("h2", {}, "Tutorials"),
-      el("p", { class: "intro" }, "A tour shows you around; a lesson waits until you have done each step. Escape ends one, the arrow keys move through it."),
+      el("h2", {}, translate("Tutorials")),
+      el("p", { class: "intro" }, translate("A tour shows you around; a lesson waits until you have done each step. Escape ends one, the arrow keys move through it.")),
       ...rows,
       el("hr"),
       el(
@@ -89,16 +90,16 @@ export class TutorialsPanel extends HTMLElement {
           "button",
           {
             type: "button",
-            title: "Forget what you have done: every tutorial starts from the beginning",
+            title: translate("Forget what you have done: every tutorial starts from the beginning"),
             onclick: () => {
               Tour.current?.end(null);
               for (const name of Object.keys(TOURS)) forgetTour(name);
               this.render();
             },
           },
-          "Start over"
+          translate("Start over")
         ),
-        el("a", { href: DOCS, target: "_blank", rel: "noopener" }, "Documentation ↗")
+        el("a", { href: DOCS, target: "_blank", rel: "noopener" }, translate("Documentation ↗"))
       )
     );
   }

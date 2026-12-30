@@ -31,15 +31,6 @@
   --fontra-red-color: #e11d48;
   --fontra-light-red-color: #ff3366;
 
-  /* === Component tokens === */
-  --border-radius-sm: 4px;
-  --border-radius-md: 6px;
-  --border-radius-lg: 8px;
-
-  --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.06);
-  --shadow-md: 0 2px 8px rgb(0 0 0 / 0.08);
-  --shadow-lg: 0 4px 16px rgb(0 0 0 / 0.1);
-
   /* === Editor tokens (resolved, explicit) === */
   --editor-tool-button-hover-background-color: #ececef;
   --editor-tool-button-active-background-color: #e0e0e4;

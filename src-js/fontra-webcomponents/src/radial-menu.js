@@ -20,7 +20,6 @@ import { themeColorCSS } from "./theme-support.js";
 const SIZE = 336;
 const CENTER = SIZE / 2;
 const ARC_STEPS = 16;
-const DEG_TO_RAD = Math.PI / 180;
 
 // Distance the pointer must travel before a press turns into a flick
 // gesture (Blender-style pie selection): below this it stays a plain click.

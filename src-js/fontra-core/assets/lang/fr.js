@@ -12,6 +12,7 @@ export const strings = {
   "action-topics.reference-font": "Police de référence",
   "action-topics.selection-transformations": "Transformations",
   "action-topics.sidebars": "Panneaux",
+  "action-topics.testpage": "Page d’épreuve",
   "action-topics.tools": "Outils",
   "action.add-anchor": "Ajouter une ancre",
   "action.add-component": "Ajouter un composant",
@@ -69,6 +70,7 @@ export const strings = {
   "action.lock-guideline": "Verrouiller le repère",
   "action.lock-guideline.plural": "Verrouiller les repères",
   "action.nudge-selection": "déplacer la sélection",
+  "action.pack-project": "Archiver le projet…",
   "action.paste": "Coller",
   "action.quickmenu-settings": "Personnaliser le menu rapide",
   "action.redo": "Rétablir",
@@ -109,8 +111,6 @@ export const strings = {
   "appearance.interface-size.larger": "Agrandir l’interface",
   "appearance.interface-size.reset": "Rétablir à 100 %",
   "appearance.interface-size.smaller": "Réduire l’interface",
-  "appearance.more": "Autres réglages d’apparence…",
-  "appearance.reset": "Réinitialiser l’apparence",
   "appearance.theme": "Thème",
   "appearance.theme.automatic": "Automatique",
   "application-settings.clipboard.title": "Presse-papiers",
@@ -361,6 +361,330 @@ export const strings = {
   "editor.stroke-weight-tool": "Outil Épaisseur du trait",
   "editor.text-tool": "Outil Texte",
   "editor.triangle-guardian": "Triangle Guardian",
+  "feature-builder.add": "Ajouter à ma police",
+  "feature-builder.add.disabled":
+    "Choisissez ou créez d’abord au moins un remplacement",
+  "feature-builder.added": "%0 : dans votre police, et active dans l’éditeur.",
+  "feature-builder.after": "Après",
+  "feature-builder.all": "Tout choisir",
+  "feature-builder.automatic":
+    "Le crénage et le placement des accents sont aussi des fonctions, mais elles ne s’ajoutent pas ici : l’application les écrit à partir de votre crénage et de vos ancres.",
+  "feature-builder.automatic-on":
+    "S’applique d’elle-même dans presque tous les logiciels.",
+  "feature-builder.back": "Toutes les fonctions",
+  "feature-builder.before": "Avant",
+  "feature-builder.code": "Voir le code",
+  "feature-builder.code.what":
+    "Voici ce que l’application écrit pour vous, ligne par ligne :",
+  "feature-builder.does-not-work":
+    "Rien n’a été modifié, car cela ne fonctionne pas dans votre police. %0",
+  "feature-builder.draw": "Afficher sur le canevas",
+  "feature-builder.example": "Exemple, avec une police d’exercice",
+  "feature-builder.form.add": "Ajouter à la liste",
+  "feature-builder.form.bad-name":
+    "« %0 » ne peut pas être un nom de glyphe. Utilisez des lettres sans accent, des chiffres, des points et _, sans espace, par exemple g.alt.",
+  "feature-builder.form.from": "Quand je saisis",
+  "feature-builder.form.need-one":
+    "Cette fonction change une lettre à la fois. Pour plusieurs lettres, utilisez les ligatures.",
+  "feature-builder.form.need-two": "Une ligature demande au moins deux lettres.",
+  "feature-builder.form.neighbors": "ces lettres",
+  "feature-builder.form.neighbors-after": "devant",
+  "feature-builder.form.neighbors-before": "après",
+  "feature-builder.form.no-from": "Indiquez d’abord la lettre qui change.",
+  "feature-builder.form.no-neighbors":
+    "Indiquez les lettres qui doivent se trouver à côté.",
+  "feature-builder.form.title": "Ajouter votre propre remplacement",
+  "feature-builder.form.to": "afficher ce glyphe",
+  "feature-builder.form.unknown": "Votre police n’a pas de glyphe pour « %0 ».",
+  "feature-builder.form.when": "et qu’il est placé",
+  "feature-builder.group.added": "Dans votre police",
+  "feature-builder.group.added.empty":
+    "Rien pour l’instant. Commencez par une fonction ci-dessous.",
+  "feature-builder.group.glyphs": "Il manque quelques glyphes",
+  "feature-builder.group.glyphs.what":
+    "L’application peut en préparer une première version.",
+  "feature-builder.group.letters": "Plus tard, avec plus de lettres",
+  "feature-builder.group.letters.what":
+    "Elles utilisent des lettres qui restent à dessiner.",
+  "feature-builder.group.ready": "Prêtes à ajouter",
+  "feature-builder.group.ready.what":
+    "Votre police contient déjà les glyphes nécessaires.",
+  "feature-builder.has-mistake":
+    "Rien n’a été modifié. Le code de votre police contient une erreur, à corriger d’abord.",
+  "feature-builder.intro":
+    "Une fonction OpenType remplace des lettres pendant la frappe : f et i deviennent un seul dessin, 1/2 devient une vraie fraction. Choisissez-en une, regardez-la sur vos propres lettres, puis ajoutez-la. Aucun code à écrire.",
+  "feature-builder.is-added": "Dans votre police",
+  "feature-builder.made":
+    "%0 est maintenant dans votre police. C’est une première version, à redessiner.",
+  "feature-builder.made-several":
+    "%0 nouveaux glyphes sont maintenant dans votre police. Ce sont des premières versions, à redessiner.",
+  "feature-builder.make": "Créer",
+  "feature-builder.make-all": "Créer les %0",
+  "feature-builder.make-failed": "Le glyphe n’a pas pu être créé. %0",
+  "feature-builder.make-glyph": "Créer le glyphe %0",
+  "feature-builder.needs": "Votre police a d’abord besoin de ce glyphe : %0",
+  "feature-builder.no-course":
+    "Les leçons se trouvent dans le module Cours OpenType. Activez-le dans le gestionnaire de modules.",
+  "feature-builder.none": "Ne rien choisir",
+  "feature-builder.nothing-yet":
+    "Cette fonction utilise des lettres que votre police n’a pas encore : %0. Dessinez-les d’abord, ou ajoutez votre propre remplacement ci-dessous.",
+  "feature-builder.on-canvas":
+    "Regardez le canevas. Double-cliquez sur une lettre pour la dessiner.",
+  "feature-builder.on-request":
+    "On l’active dans son logiciel de mise en page, pour le texte sélectionné.",
+  "feature-builder.open-code": "Ouvrir le code",
+  "feature-builder.open-course": "Qu’est-ce qu’une fonction ?",
+  "feature-builder.open-lesson": "Ouvrir la leçon sur ce sujet",
+  "feature-builder.others": "Autres fonctions présentes dans votre code :",
+  "feature-builder.own-code":
+    "Cette fonction est dans votre police, avec du code écrit à la main. L’assistant n’y touche pas : modifiez-la dans le code.",
+  "feature-builder.read-only":
+    "Cette police n’est pas modifiable. Enregistrez-la d’abord au format .fontra.",
+  "feature-builder.recipe.c2sc.name": "Capitales en petites capitales",
+  "feature-builder.recipe.c2sc.tip":
+    "Elle utilise les mêmes dessins que les petites capitales : vous ne les dessinez qu’une fois.",
+  "feature-builder.recipe.c2sc.what":
+    "Les capitales deviennent aussi des petites capitales, pour des mots comme NASA.",
+  "feature-builder.recipe.calt.name": "Variantes contextuelles",
+  "feature-builder.recipe.calt.tip":
+    "Pratique pour un f qui heurte une parenthèse : dessinez-en un plus court, utilisé seulement à cet endroit.",
+  "feature-builder.recipe.calt.what":
+    "Une lettre change seulement à côté des lettres que vous choisissez.",
+  "feature-builder.recipe.case.name": "Ponctuation pour capitales",
+  "feature-builder.recipe.case.tip":
+    "Composez (A-B) dans votre police. Si le trait d’union paraît trop bas, cette fonction est utile.",
+  "feature-builder.recipe.case.what":
+    "Remonte les traits d’union et les parenthèses au milieu des capitales.",
+  "feature-builder.recipe.dlig.name": "Ligatures conditionnelles",
+  "feature-builder.recipe.dlig.tip":
+    "Ce sont des ornements. Laissez-les ici plutôt que dans les ligatures courantes, pour que personne ne les obtienne sans les demander.",
+  "feature-builder.recipe.dlig.what":
+    "Réunit des lettres pour le plaisir de l’œil, comme c et t.",
+  "feature-builder.recipe.frac.name": "Fractions",
+  "feature-builder.recipe.frac.tip":
+    "Il faut sélectionner uniquement la fraction, sinon tous les autres chiffres du texte deviennent petits aussi.",
+  "feature-builder.recipe.frac.what": "1/2 devient une vraie fraction, et 13/24 aussi.",
+  "feature-builder.recipe.liga.name": "Ligatures",
+  "feature-builder.recipe.liga.tip":
+    "Ne dessinez une ligature que si les lettres se touchent vraiment. Si votre f ne heurte pas le i, elle est inutile.",
+  "feature-builder.recipe.liga.what":
+    "Réunit les lettres qui se heurtent, comme f et i.",
+  "feature-builder.recipe.lnum.name": "Chiffres alignés",
+  "feature-builder.recipe.lnum.tip":
+    "Seulement pour une police dont les chiffres par défaut sont elzéviriens.",
+  "feature-builder.recipe.lnum.what": "Des chiffres à hauteur de capitales.",
+  "feature-builder.recipe.onum.name": "Chiffres elzéviriens",
+  "feature-builder.recipe.onum.tip":
+    "0, 1 et 2 ont la hauteur d’x. 3, 4, 5, 7 et 9 descendent sous la ligne de base. 6 et 8 montent.",
+  "feature-builder.recipe.onum.what":
+    "Des chiffres qui montent et descendent comme les bas de casse.",
+  "feature-builder.recipe.pnum.name": "Chiffres proportionnels",
+  "feature-builder.recipe.pnum.tip":
+    "Seulement pour une police dont les chiffres par défaut sont tabulaires.",
+  "feature-builder.recipe.pnum.what":
+    "Chaque chiffre retrouve la chasse qui lui convient.",
+  "feature-builder.recipe.salt.name": "Variantes stylistiques",
+  "feature-builder.recipe.salt.tip":
+    "Pour des variantes qui vont ensemble, un jeu stylistique est plus facile à trouver dans la plupart des logiciels.",
+  "feature-builder.recipe.salt.what":
+    "Une deuxième version d’une ou plusieurs lettres.",
+  "feature-builder.recipe.set.name": "Jeu stylistique %0",
+  "feature-builder.recipe.set.tip":
+    "Une seule idée par jeu : un a rond et un g rond vont ensemble, pas un A orné.",
+  "feature-builder.recipe.set.what":
+    "Un groupe de variantes, avec un nom à choisir dans le logiciel, comme « a rond ».",
+  "feature-builder.recipe.smcp.name": "Petites capitales",
+  "feature-builder.recipe.smcp.tip":
+    "De bonnes petites capitales ont la graisse des bas de casse, sont un peu plus larges que des capitales réduites et dépassent légèrement la hauteur d’x.",
+  "feature-builder.recipe.smcp.what":
+    "Les bas de casse deviennent des petites capitales.",
+  "feature-builder.recipe.subs.name": "Chiffres inférieurs",
+  "feature-builder.recipe.subs.tip": "Ils descendent un peu sous la ligne de base.",
+  "feature-builder.recipe.subs.what": "De petits chiffres abaissés, pour H2O.",
+  "feature-builder.recipe.sups.name": "Chiffres supérieurs",
+  "feature-builder.recipe.sups.tip":
+    "Leur sommet dépasse souvent un peu les capitales.",
+  "feature-builder.recipe.sups.what":
+    "De petits chiffres surélevés, pour les appels de note et les puissances.",
+  "feature-builder.recipe.swsh.name": "Lettres ornées",
+  "feature-builder.recipe.swsh.tip":
+    "Quelques capitales suffisent. Regardez-les en début de mot, là où on les emploie.",
+  "feature-builder.recipe.swsh.what":
+    "Des lettres prolongées par un grand trait festif.",
+  "feature-builder.recipe.tnum.name": "Chiffres tabulaires",
+  "feature-builder.recipe.tnum.tip":
+    "Le 1 paraît souvent perdu. Donnez-lui un empattement au pied ou un drapeau plus long.",
+  "feature-builder.recipe.tnum.what":
+    "Tous les chiffres ont la même chasse, pour des colonnes bien alignées.",
+  "feature-builder.recipe.zero.name": "Zéro barré",
+  "feature-builder.recipe.zero.tip":
+    "Utile pour les codes et les mots de passe. Un point au centre convient aussi bien qu’une barre.",
+  "feature-builder.recipe.zero.what":
+    "Un zéro que l’on ne confond pas avec la lettre O.",
+  "feature-builder.remove": "Retirer",
+  "feature-builder.removed": "%0 : retirée. Vos glyphes sont toujours là.",
+  "feature-builder.rule.after": "%0 → %1 après %2",
+  "feature-builder.rule.before": "%0 → %1 devant %2",
+  "feature-builder.sample": "Saisissez un texte d’essai",
+  "feature-builder.set-name": "Nom affiché dans les logiciels",
+  "feature-builder.set-name.example": "Par exemple : a rond",
+  "feature-builder.show": "Afficher sur le canevas",
+  "feature-builder.start-own":
+    "Votre police n’a pas encore de variantes. Indiquez ci-dessous ce que vous voulez, puis créez le glyphe.",
+  "feature-builder.starter.copy":
+    "L’application copie le glyphe. Il vous reste à dessiner votre variante.",
+  "feature-builder.starter.inferior":
+    "L’application crée de petits chiffres abaissés à partir des vôtres. Ils paraîtront trop maigres : engraissez-les ensuite.",
+  "feature-builder.starter.join":
+    "L’application place les lettres côte à côte dans un même glyphe. Il vous reste à dessiner la liaison.",
+  "feature-builder.starter.numerator":
+    "L’application crée de petits chiffres à partir des vôtres, en haut et en bas. Ils paraîtront trop maigres : engraissez-les ensuite.",
+  "feature-builder.starter.raise":
+    "L’application copie le glyphe et le remonte au milieu de la hauteur des capitales.",
+  "feature-builder.starter.smallcap":
+    "L’application réduit vos capitales. Elles paraîtront trop maigres : engraissez ensuite les fûts.",
+  "feature-builder.starter.superior":
+    "L’application crée de petits chiffres surélevés à partir des vôtres. Ils paraîtront trop maigres : engraissez-les ensuite.",
+  "feature-builder.starter.tabular":
+    "L’application copie vos chiffres et leur donne à tous la chasse du plus large.",
+  "feature-builder.status.added": "Active. %0 remplacement",
+  "feature-builder.status.added.plural": "Active. %0 remplacements",
+  "feature-builder.status.code": "Écrite à la main",
+  "feature-builder.status.glyphs": "Glyphes à créer",
+  "feature-builder.status.letters": "Lettres à dessiner d’abord",
+  "feature-builder.status.ready": "%0 remplacement trouvé",
+  "feature-builder.status.ready.plural": "%0 remplacements trouvés",
+  "feature-builder.swaps": "Ce qui change",
+  "feature-builder.text-back": "Remettre mon texte",
+  "feature-builder.tips": "Bon à savoir",
+  "feature-builder.undo": "Annuler",
+  "feature-builder.undo-failed":
+    "Le code a changé depuis : impossible d’annuler ici. Modifiez-le dans le code.",
+  "feature-builder.undone": "Annulé. Vos fonctions sont comme avant.",
+  "feature-builder.unmade": "Pas encore dans votre police",
+  "feature-builder.update": "Enregistrer les changements",
+  "feature-builder.updated": "%0 : modifiée.",
+  "feature-builder.your-letters": "Sur vos propres lettres",
+  "feature-code.explain.class": "%0 est désormais un nom court pour ces glyphes : %1.",
+  "feature-code.explain.comment": "Une note pour les humains. La police l’ignore.",
+  "feature-code.explain.empty":
+    "Rien ici. Une nouvelle fonction peut commencer sur cette ligne.",
+  "feature-code.explain.empty-inside":
+    "Rien ici. Une règle pour %0 peut aller sur cette ligne.",
+  "feature-code.explain.end": "Fin de %0.",
+  "feature-code.explain.feature":
+    "La fonction %0 commence ici. Toutes les règles jusqu’à l’accolade } en font partie.",
+  "feature-code.explain.ignore":
+    "Une exception. Dans cette situation, la règle suivante ne s’applique pas au glyphe marqué.",
+  "feature-code.explain.language":
+    "Les règles suivantes ne concernent que les textes dans la langue %0.",
+  "feature-code.explain.languagesystem":
+    "Les fonctions valent pour l’écriture %0 et la langue %1. « dflt » désigne toutes les langues.",
+  "feature-code.explain.lookup":
+    "Un groupe de règles nommé %0. Elles sont essayées ensemble.",
+  "feature-code.explain.lookup-use": "Utiliser ici le groupe de règles %0.",
+  "feature-code.explain.lookupflag":
+    "Ignorer certains glyphes, comme les accents, pendant la recherche.",
+  "feature-code.explain.mark-class": "Ces accents s’attachent à ce point.",
+  "feature-code.explain.name": "Nom affiché dans les logiciels : %0.",
+  "feature-code.explain.names": "Le nom affiché dans les logiciels vient ensuite.",
+  "feature-code.explain.pos":
+    "Modifier l’espace autour de %0, ou sa position. Les nombres indiquent : à droite, vers le haut, chasse ajoutée, hauteur ajoutée.",
+  "feature-code.explain.pos-apart": "Écarter %0 et %1 de %2 unités.",
+  "feature-code.explain.pos-closer": "Rapprocher %0 et %1 de %2 unités.",
+  "feature-code.explain.pos-context":
+    "Modifier un espace ou une position, mais seulement à côté de ces glyphes.",
+  "feature-code.explain.pos-cursive":
+    "Relier les lettres par leurs points de sortie et d’entrée.",
+  "feature-code.explain.pos-mark":
+    "Placer les accents sur les lettres, ancre sur ancre.",
+  "feature-code.explain.script":
+    "Les règles suivantes concernent l’écriture %0. « latn » désigne le latin.",
+  "feature-code.explain.sub-choice": "Laisser choisir une version de %0 : %1.",
+  "feature-code.explain.sub-context":
+    "Afficher %1 à la place de %0, mais seulement à côté des autres glyphes de la ligne. Le signe ' indique celui qui change.",
+  "feature-code.explain.sub-context-lookup":
+    "À côté des autres glyphes de la ligne, appliquer à %0 les règles du lookup.",
+  "feature-code.explain.sub-group":
+    "Remplacer chaque glyphe de %0 par celui qui occupe la même place dans %1.",
+  "feature-code.explain.sub-group-one":
+    "Afficher %1 à la place de n’importe lequel de ces glyphes : %0.",
+  "feature-code.explain.sub-ligature":
+    "Quand %0 se suivent, afficher le glyphe unique %1.",
+  "feature-code.explain.sub-many": "Décomposer %0 en %1.",
+  "feature-code.explain.sub-nothing": "Supprimer %0.",
+  "feature-code.explain.sub-one": "Afficher %1 à la place de %0.",
+  "feature-code.explain.sub-unfinished":
+    "Cette règle n’est pas terminée. Il manque « by » et le glyphe à afficher.",
+  "feature-code.explain.title": "Cette ligne signifie",
+  "feature-code.explain.unknown": "Une instruction particulière, sans explication ici.",
+  "feature-code.fewer-messages": "Afficher moins",
+  "feature-code.glyph": "glyphe",
+  "feature-code.hint.length":
+    "Les deux listes doivent contenir le même nombre de glyphes.",
+  "feature-code.hint.no-glyph":
+    "Votre police n’a pas de glyphe nommé « %0 ». Vérifiez l’orthographe ou créez d’abord le glyphe.",
+  "feature-code.hint.range":
+    "Une plage comme [a-z] ne fonctionne que si tous ses glyphes existent. Énumérez ceux que vous avez.",
+  "feature-code.hint.semicolon":
+    "Une instruction n’est pas terminée. Mettez un ; à la fin de la ligne qui précède.",
+  "feature-code.hint.tag":
+    "Les quatre lettres après l’accolade } doivent être les mêmes qu’après « feature ».",
+  "feature-code.hint.undefined":
+    "« %0 » est utilisé ici, mais rien ne le définit plus haut.",
+  "feature-code.insert": "Insérer",
+  "feature-code.insert-snippet": "Insérer : %0",
+  "feature-code.leave":
+    "Tab ajoute un retrait. Pour quitter le code, appuyez sur Échap, puis sur Tab.",
+  "feature-code.learn": "Leçon",
+  "feature-code.message-line": "Ligne %0 : %1",
+  "feature-code.more-messages": "Afficher les %0 autres",
+  "feature-code.no-mistakes": "Le code fonctionne",
+  "feature-code.placeholder":
+    "Aucune fonction pour l’instant. Choisissez-en une dans l’assistant, prenez un modèle ou commencez à écrire.",
+  "feature-code.snippet-missing": "Noms d’exemple, absents de votre police : %0",
+  "feature-code.snippet.after": "Remplacer après certaines lettres",
+  "feature-code.snippet.after.what":
+    "Ne change que la lettre marquée ', quand elle suit l’une des autres.",
+  "feature-code.snippet.before": "Remplacer devant certaines lettres",
+  "feature-code.snippet.before.what":
+    "Ne change que la lettre marquée ', quand l’une des autres la suit.",
+  "feature-code.snippet.capital-spacing": "Plus d’espace entre les capitales",
+  "feature-code.snippet.capital-spacing.what": "Pour les mots tout en capitales.",
+  "feature-code.snippet.choice": "Choisir parmi plusieurs versions",
+  "feature-code.snippet.choice.what":
+    "On choisit l’une de ces versions dans son logiciel.",
+  "feature-code.snippet.except": "Remplacer, sauf exception",
+  "feature-code.snippet.except.what":
+    "Change la lettre partout, sauf devant celles-ci.",
+  "feature-code.snippet.feature": "Fonction vide",
+  "feature-code.snippet.feature.what":
+    "Changez les quatre lettres aux deux extrémités.",
+  "feature-code.snippet.group": "Nom court pour un groupe",
+  "feature-code.snippet.group.what":
+    "Énumérez les glyphes une fois, puis utilisez le nom dans vos règles.",
+  "feature-code.snippet.language": "Pour une seule langue",
+  "feature-code.snippet.language.what":
+    "Une lettre au dessin différent dans une langue. ROM désigne le roumain.",
+  "feature-code.snippet.ligature": "Ligature",
+  "feature-code.snippet.ligature.what":
+    "Deux lettres ou plus deviennent un seul glyphe.",
+  "feature-code.snippet.lookup": "Règles réutilisables",
+  "feature-code.snippet.lookup.what":
+    "Réunissez des règles sous un nom, pour plusieurs fonctions.",
+  "feature-code.snippet.named-set": "Jeu stylistique avec un nom",
+  "feature-code.snippet.named-set.what":
+    "Un jeu de variantes, dont le nom s’affiche dans les logiciels.",
+  "feature-code.snippet.split": "Décomposer une lettre",
+  "feature-code.snippet.split.what": "Un glyphe devient une lettre et un accent.",
+  "feature-code.snippet.swap": "Remplacer une lettre",
+  "feature-code.snippet.swap-group": "Remplacer plusieurs lettres",
+  "feature-code.snippet.swap-group.what":
+    "La première devient la première de l’autre liste, et ainsi de suite.",
+  "feature-code.snippet.swap.what": "Une lettre devient une autre version d’elle-même.",
+  "feature-code.snippets": "Modèles",
+  "feature-code.snippets.tooltip": "De petits morceaux de code pour commencer",
+  "feature-code.undo.edit": "modifier les fonctions OpenType",
   "font-info.copyright": "Copyright",
   "font-info.description": "Description",
   "font-info.designer": "Designer",
@@ -569,6 +893,7 @@ export const strings = {
   "menubar.help.feature-guide": "Guide des fonctionnalités",
   "menubar.help.homepage": "Site web",
   "menubar.help.view-source": "Afficher le code source de la page",
+  "menubar.settings.ai-agents": "Agents IA…",
   "menubar.view": "Affichage",
   "menubar.view.add-glyph-after-selected-glyph": "Ajouter un glyphe après la sélection",
   "menubar.view.add-glyph-before-selected-glyph":
@@ -616,6 +941,21 @@ export const strings = {
   "plugin-manager.warning.fetching-error": "Le module n’a pas pu être chargé.",
   "plugin-manager.warning.not-found": "Module introuvable.",
   "plugin-manager.warning.plugin-exists": "Ce module existe déjà.",
+  "pack-project.done": "L’archive du projet est prête",
+  "pack-project.done.info": "« %0 » (%1) est dans le dossier %2",
+  "pack-project.failed": "Impossible d’archiver le projet",
+  "pack-project.include-notes":
+    "Inclure les croquis, les textes du canevas et la liste de contrôle",
+  "pack-project.include-versions": "Inclure les versions enregistrées",
+  "pack-project.contents": "Contenu du fichier zip :",
+  "pack-project.info":
+    "Réunit la police et les dossiers de son projet « %0 » dans un seul fichier zip, à envoyer ou à garder comme copie.",
+  "pack-project.info-no-folder":
+    "Place la police dans un fichier zip, à envoyer ou à garder comme copie.",
+  "pack-project.missing-features":
+    "La police inclut du code de fonctions OpenType situé ailleurs, qui ne fonctionnera pas dans la copie : %0",
+  "pack-project.pack": "Archiver",
+  "pack-project.title": "Archiver le projet",
   "preview-colors.black-white": "Noir et blanc",
   "preview-colors.explanation":
     "Couleurs du panneau Aperçu, et du canevas quand vous maintenez la barre d’espace",
@@ -675,11 +1015,9 @@ export const strings = {
   "shortcuts.tooltip.reset-to-default": "Rétablir par défaut",
   "shortcuts.warning.exists": "Raccourci déjà utilisé pour : %0",
   "sidebar.brush-settings": "Pinceau",
-  "sidebar.brush-settings.advanced": "Avancé",
   "sidebar.brush-settings.angle": "Angle",
   "sidebar.brush-settings.brush-angle": "Angle",
   "sidebar.brush-settings.contrast": "Contraste",
-  "sidebar.brush-settings.contrast-range": "Étendue du contraste",
   "sidebar.brush-settings.eraser": "Gomme",
   "sidebar.brush-settings.eraser-width": "Largeur",
   "sidebar.brush-settings.max-width": "Épaisseur max.",
@@ -888,9 +1226,12 @@ export const strings = {
   "sidebar.reference-font.dialog.title.plural":
     "Ces fichiers ne peuvent pas servir de police de référence :",
   "sidebar.reference-font.file-name": "fichier",
+  "sidebar.reference-font.forget": "Oublier",
   "sidebar.reference-font.info":
     "Déposez ci-dessous un ou plusieurs fichiers .ttf, .otf, .woff ou .woff2",
   "sidebar.reference-font.language": "Langue",
+  "sidebar.reference-font.not-here":
+    "Référence utilisée pour cette police, mais absente de cet ordinateur :",
   "sidebar.reference-font.warning.could-not-store":
     "Certaines polices de référence n’ont pas pu être enregistrées",
   "sidebar.settings": "Réglages",
@@ -1134,6 +1475,8 @@ export const strings = {
   "outline-check.issue.wrong-direction": "sens de contour incorrect",
   "outline-check.issue.tiny-segments": "segments minuscules",
   "outline-check.issue.open-contours": "contours ouverts",
+  "sidebar.feature-builder": "Assistant de fonctions",
+  "sidebar.feature-code": "Code des fonctions",
   "sidebar.user-settings.glyph.point.index": "Numéros des points",
   "sidebar.user-settings.glyph.powerruler": "Règle",
   "sidebar.user-settings.glyph.referencefont": "Police de référence",
@@ -1260,13 +1603,16 @@ export const strings = {
   "studio.status-bar-to-tab": "Transformer en carte",
   "studio.tab-name": "Nom de l’onglet",
   "studio.tab.check": "Contrôle",
+  "studio.tab.code": "Code",
   "studio.tab.draw": "Dessin",
+  "studio.tab.features": "Fonctions",
   "studio.tab.glyphs": "Glyphes",
   "studio.tab.learn": "Apprendre",
   "studio.tab.notes": "Notes",
   "studio.tab.panels": "Panneaux",
   "studio.tab.space": "Espacement",
   "studio.tab.tab": "Nouvel onglet",
+  "studio.tab.try": "Essai",
   "studio.tool-options": "Options de l’outil",
   "studio.tools-place": "Position des outils",
   "studio.tools-place.bottom": "En bas",
@@ -1279,9 +1625,74 @@ export const strings = {
   "studio.workspace": "Espace de travail",
   "studio.workspace-options": "Options de l’espace de travail",
   "studio.workspace.draw": "Dessin",
+  "studio.workspace.features": "Fonctions",
   "studio.workspace.focus": "Concentration",
   "studio.workspace.learn": "Apprendre",
   "studio.workspace.space": "Espacement",
+  "testpage.align": "Alignement",
+  "testpage.align.center": "Centré",
+  "testpage.align.justify": "Justifié",
+  "testpage.align.left": "Au fer à gauche",
+  "testpage.align.right": "Au fer à droite",
+  "testpage.between-masters": "Entre les masters",
+  "testpage.block.body": "Texte courant",
+  "testpage.block.caption": "Légende",
+  "testpage.block.intro": "Chapô",
+  "testpage.block.title": "Titre",
+  "testpage.colors": "Couleurs",
+  "testpage.colors.black-on-gray": "Noir sur gris",
+  "testpage.colors.black-on-white": "Noir sur blanc",
+  "testpage.colors.black-on-yellow": "Noir sur jaune",
+  "testpage.colors.blue-on-red": "Bleu sur rouge : un test difficile",
+  "testpage.colors.book-paper": "Papier de livre",
+  "testpage.colors.newsprint": "Papier journal",
+  "testpage.colors.red-on-white": "Rouge sur blanc",
+  "testpage.colors.white-on-black": "Blanc sur noir",
+  "testpage.colors.white-on-blue": "Blanc sur bleu",
+  "testpage.colors.white-on-gray": "Blanc sur gris",
+  "testpage.columns": "Colonnes",
+  "testpage.contrast": "Contraste %0 : 1",
+  "testpage.contrast.good": "Convient au texte courant",
+  "testpage.contrast.high": "Lisible à tous les corps",
+  "testpage.contrast.large-only": "Réservé aux grands corps",
+  "testpage.contrast.low": "Difficile à lire",
+  "testpage.fit": "Page entière",
+  "testpage.format": "Format",
+  "testpage.format.letter": "Letter US",
+  "testpage.format.square": "Carré",
+  "testpage.format.tabloid": "Tabloïd US",
+  "testpage.hint":
+    "Cliquez sur un texte pour le modifier. Faites glisser pour déplacer la page.",
+  "testpage.ink": "Texte",
+  "testpage.line-height": "Interlignage",
+  "testpage.margin": "Marges (mm)",
+  "testpage.master": "Master",
+  "testpage.missing": "Pas encore dans la police : %0",
+  "testpage.only-font-letters": "N’utiliser que les lettres de la police",
+  "testpage.orientation": "Orientation",
+  "testpage.orientation.landscape": "Paysage",
+  "testpage.orientation.portrait": "Portrait",
+  "testpage.overflow": "Une partie du texte ne tient pas sur la page : %0",
+  "testpage.page": "Page",
+  "testpage.paper": "Fond",
+  "testpage.real-size": "Afficher en taille réelle",
+  "testpage.sample": "Texte type",
+  "testpage.sample.de": "Allemand",
+  "testpage.sample.en": "Anglais",
+  "testpage.sample.es": "Espagnol",
+  "testpage.sample.font": "Lettres de cette police",
+  "testpage.sample.fr": "Français",
+  "testpage.save-pdf": "Enregistrer en PDF…",
+  "testpage.save-picture": "Enregistrer en image…",
+  "testpage.size": "Corps (pt)",
+  "testpage.swap": "Inverser les couleurs",
+  "testpage.text": "Texte",
+  "testpage.title": "Page d’épreuve",
+  "testpage.tracking": "Interlettrage",
+  "testpage.undo.colors": "modifier les couleurs",
+  "testpage.undo.format": "modifier la page",
+  "testpage.undo.style": "modifier le style du texte",
+  "testpage.undo.text": "modifier le texte",
   "text-tool.align": "Alignement",
   "text-tool.align.center": "Au centre",
   "text-tool.align.left": "À gauche",
@@ -1392,7 +1803,11 @@ export const strings = {
   "versions.duplicate.question-version": "Nom de la copie de « %0 »",
   "versions.error.bad-file-name": "« %0 » ne peut pas servir de nom de fichier.",
   "versions.error.exists": "Il existe déjà un élément nommé « %0 » dans ce dossier.",
+  "versions.error.outside":
+    "La police utilise « %0 », qui se trouve dans un autre dossier.",
   "versions.error.no-name": "Une version doit avoir un nom.",
+  "versions.error.notes-remain":
+    "Impossible de retirer tous les croquis et toutes les notes de cette police.",
   "versions.error.no-version": "Cette version n’existe plus.",
   "versions.glyph-changed": "1 glyphe modifié depuis cette version.",
   "versions.glyph.added": "Ajouté depuis",

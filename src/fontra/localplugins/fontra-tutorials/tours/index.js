@@ -37,10 +37,11 @@
 //   translated); check each one in the real editor.
 // - No clicks made for the visitor on Fontra's menus: say where to click.
 // - Texts valid for any font: never "this font has…".
-// - English only for now.
+// - The French texts are in ../lang/fr.js, the English text is the key.
 //
 // Copyright (c) 2026 Jérémie Hornus / U+Type — GPLv3, see LICENSE.
 
+import { translateDocument } from "../texts.js";
 import { editor } from "./editor.js";
 import { firstFont } from "./first-font.js";
 import { fontInfo } from "./font-info.js";
@@ -48,11 +49,11 @@ import { fontOverview } from "./font-overview.js";
 import { fromGlyphs } from "./from-glyphs.js";
 import { fromRoboFont } from "./from-robofont.js";
 
-export const TOURS = {
+export const TOURS = translateDocument({
   editor,
   "first-font": firstFont,
   "font-info": fontInfo,
   "font-overview": fontOverview,
   "from-glyphs": fromGlyphs,
   "from-robofont": fromRoboFont,
-};
+});

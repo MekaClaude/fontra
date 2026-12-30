@@ -110,9 +110,6 @@
   /* === The names from before, for everything that uses them === */
   --border-color: var(--ui-border-color);
   --horizontal-rule-color: var(--ui-border-color);
-  --border-radius-sm: var(--ui-radius-s);
-  --border-radius-md: var(--ui-radius-m);
-  --border-radius-lg: var(--ui-radius-l);
   --editor-tool-button-hover-background-color: var(--ui-hover-color);
   --editor-tool-button-active-background-color: var(--ui-pressed-color);
   --editor-tool-button-selected-background-color: var(--accent-color);

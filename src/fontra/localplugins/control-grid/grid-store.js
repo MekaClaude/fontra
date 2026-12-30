@@ -1,7 +1,7 @@
 // Persisted settings for the Control Grid plugin.
 //
-// Settings are per project (two projects may want different grids) and live
-// in localStorage, like the sketch layer does. `glyphStates` only keeps an
+// Settings are per project (two projects may want different grids) and are saved
+// in the font. If the font can't hold them, they are in localStorage. `glyphStates` only keeps an
 // explicit entry for glyphs the user toggled: an absent entry means the grid
 // is shown on that glyph.
 
@@ -93,9 +93,34 @@ function storageKey(projectId) {
   return STORAGE_PREFIX + projectId;
 }
 
-export function setProject(projectId) {
+// The settings in the font, a FontItem
+let fontItem = null;
+
+export function setProject(projectId, item = null) {
   state.projectId = projectId || "default";
+  fontItem = item;
+  const inFont = item?.get();
+  if (inFont) {
+    setFromFont(inFont);
+    return;
+  }
   state.settings = loadSettings(state.projectId);
+  if (item?.canSave && hasLocalSettings(state.projectId)) {
+    persist(); // From now on they are in the font
+  }
+}
+
+/** Use the settings that are in the font. Undefined if it has none. */
+export function setFromFont(stored) {
+  state.settings = { ...defaultSettings(), ...sanitizeSettings(stored) };
+}
+
+function hasLocalSettings(projectId) {
+  try {
+    return !!localStorage.getItem(storageKey(projectId));
+  } catch (e) {
+    return false;
+  }
 }
 
 function loadSettings(projectId) {
@@ -112,6 +137,10 @@ function loadSettings(projectId) {
 }
 
 export function persist() {
+  if (fontItem?.canSave) {
+    fontItem.set({ version: 1, ...state.settings });
+    return;
+  }
   try {
     localStorage.setItem(storageKey(state.projectId), JSON.stringify(state.settings));
   } catch (e) {

@@ -53,8 +53,6 @@ import * as vector from "@fontra/core/vector.js";
 // Shared constants & storage helpers
 // ─────────────────────────────────────────────────────────────────────────────
 
-/** A drag shorter than this is treated as a click (no stroke committed). */
-export const DOT_MAX_STROKE_LENGTH = 8;
 /** After integer rounding, samples closer than this collapse — skip them. */
 export const MIN_SAMPLE_DISTANCE = 1;
 
@@ -542,8 +540,6 @@ export class BrushStrokeToolBase extends BrushDrawingToolBase {
 // ─────────────────────────────────────────────────────────────────────────────
 
 export class BrushToolBase extends BrushStrokeToolBase {
-  static drawsContour = true;
-
   constructor(editor, storagePrefix, defaults = BRUSH_SHARED_DEFAULTS) {
     super(editor);
     this._defaults = { ...BRUSH_SHARED_DEFAULTS, ...defaults };

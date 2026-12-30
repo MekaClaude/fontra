@@ -16,7 +16,7 @@
 // either inlined below or reached through the editor instance handed to
 // `registerPlugin()`.
 
-import { installLayer } from "../_shared/layer.js";
+import { glyphSelector, installLayer } from "../_shared/layer.js";
 import { state } from "./cadence-state.js";
 import { beamCrossings } from "./cadence-engine.js";
 
@@ -139,16 +139,6 @@ const layerDef = {
     context.restore();
   },
 };
-
-// `glyphSelector` selects the glyphs that are in a given selection mode. It is
-// tiny, so it is inlined rather than imported from the editor bundle
-// (visualization-layer-definitions.js:40-45).
-function glyphSelector(selectionMode) {
-  return (visContext, layer) => {
-    const glyphs = visContext.glyphsBySelectionMode[selectionMode] || [];
-    return layer.selectionFilter ? glyphs.filter(layer.selectionFilter) : glyphs;
-  };
-}
 
 function drawVerticalLine(context, x, bounds, parameters) {
   if (!Number.isFinite(x)) {

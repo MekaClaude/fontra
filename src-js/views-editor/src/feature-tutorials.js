@@ -390,6 +390,35 @@ export const FEATURE_TUTORIALS = {
       },
     ],
   },
+  "test-page": {
+    minutes: 3,
+    goal: "Look at your font as a reader does: on a page, in a real text.",
+    inEditor: false,
+    steps: [
+      {
+        text: "Choose Font › Test Page.",
+        tip: "Letters that are not in the font yet show as empty frames. Click “Only use letters in the font” at the bottom for a text without them.",
+      },
+      {
+        text: "Under “Format”, choose A4. Then click the percentage at the bottom right to see the page at real size, and read the body copy.",
+        tip: "“Whole page” at the bottom brings the whole page back.",
+      },
+      {
+        text: "Click the body copy on the page, and drag the “Size (pt)” slider to 9. Do the words still hold together?",
+        tip: "If you see holes or dark spots, look at the spacing of those letters first.",
+      },
+      {
+        text: "Under “Colors”, click white on black. Do the letters look bolder now?",
+        tip: "That is normal: light shapes seem to grow on a dark background. Press X to swap the colors and compare.",
+      },
+      {
+        text: "Click the title, and type the name of your font.",
+      },
+      {
+        text: "Click “Save as PDF…”, and print the page at 100%. Paper shows things that a screen hides.",
+      },
+    ],
+  },
   "outline-checks": {
     minutes: 2,
     goal: "Find outline mistakes before they cause trouble in the exported font.",
@@ -515,6 +544,57 @@ export const FEATURE_TUTORIALS = {
       {
         text: "Read the preview, then click Apply.",
         tip: "Code above “# Automatic Code” is kept. Everything below that line is replaced, so write your own code above it.",
+      },
+    ],
+  },
+  "feature-builder": {
+    minutes: 3,
+    goal: "Add your first OpenType feature, without writing code.",
+    steps: [
+      openPanel(
+        "feature-builder",
+        "Open Features.",
+        "The Features workspace at the top of the editor has everything together."
+      ),
+      {
+        text: "Click “Ligatures” and look at the example.",
+        tip: "“Before” is what people type. “After” is what they see.",
+        target: { panel: "feature-builder" },
+      },
+      {
+        text: "Is a glyph missing in your font? Click “Make it” for a first version.",
+        tip: "It is a new glyph. The letters it comes from do not change.",
+        target: { panel: "feature-builder" },
+      },
+      {
+        text: "Click “Add to my font”, and see the ligature on the canvas.",
+        tip: "Undo in the message takes it back.",
+        target: { panel: "feature-builder" },
+      },
+      {
+        text: "Open “See the code” to read what the app wrote for you.",
+        target: { panel: "feature-builder" },
+      },
+    ],
+  },
+  "feature-code": {
+    minutes: 3,
+    goal: "Put a snippet in the code and read what it does.",
+    steps: [
+      openPanel("feature-code", "Open Feature Code."),
+      {
+        text: "Click “Snippets” and insert “Swap one letter”.",
+        tip: "The names are examples. The snippet tells which of them your font doesn't have.",
+        target: { panel: "feature-code" },
+      },
+      {
+        text: "Press Tab to go to the next name, and type the glyph you want.",
+        target: { panel: "feature-code" },
+      },
+      {
+        text: "Read under the code what the line does. Is there a message? Click it to go to the mistake.",
+        tip: "Ctrl+Z (Cmd+Z on a Mac) in the code takes your changes back.",
+        target: { panel: "feature-code" },
       },
     ],
   },

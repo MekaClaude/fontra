@@ -662,10 +662,3 @@ export function matchContourOrder(glyphLike, options = {}) {
   }
   return result;
 }
-
-export function formatCompatibilityIssueKinds(report) {
-  return Object.entries(report.issueCounts || {}).map(([kind, count]) => ({
-    kind,
-    count,
-  }));
-}

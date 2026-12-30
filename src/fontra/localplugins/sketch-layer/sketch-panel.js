@@ -226,17 +226,21 @@ export default class SketchLayerPanel extends Panel {
     this._updateSwatchSelection();
     this.refreshStatus();
 
-    return div({ id: "sketch-panel" }, [
+    const content = div({ id: "sketch-panel" }, [
       this._buildModeSection(),
       this._buildPenSection(clearGlyphButton, clearAllButton),
       this._buildStatusSection(),
       div(
         { class: "sk-hint" },
         translate(
-          "Draw on the canvas while drawing mode is on. Toggle it with the S key, exit with Esc. E switches between pen and eraser, Ctrl/Cmd+Z undoes. Sketches are saved per project in this browser; export them to keep a copy or move them to another one."
+          "Draw on the canvas while drawing mode is on. Toggle it with the S key, exit with Esc. E switches between pen and eraser, Ctrl/Cmd+Z undoes."
         )
       ),
+      (this._place = div({ class: "sk-hint" })),
+      (this._others = el("details", { class: "sk-section", hidden: true })),
     ]);
+    this._refreshPlace();
+    return content;
   }
 
   _buildModeSection() {
@@ -277,6 +281,53 @@ export default class SketchLayerPanel extends Panel {
       this._status,
       div({ class: "sk-row" }, [this._exportButton, this._importButton]),
     ]);
+  }
+
+  // Where the sketches are saved, and those that are not in a font yet
+  _refreshPlace() {
+    if (!this._place) {
+      return;
+    }
+    this._place.textContent = this.plugin.isInFont
+      ? translate("Sketches are saved in the font.")
+      : translate(
+          "This font can't hold sketches, or it is read-only: they are saved on this computer. Export them to keep a copy."
+        );
+
+    const others = this.plugin.otherSketches();
+    this._others.hidden = !others.length;
+    if (!others.length) {
+      return;
+    }
+    this._others.replaceChildren(
+      el("summary", { class: "sk-label" }, [
+        translate("Sketches from other fonts (%0)", others.length),
+      ]),
+      div(
+        { class: "sk-hint" },
+        translate(
+          "Older sketches on this computer. If you renamed or moved this font, its own sketches may be here."
+        )
+      ),
+      ...others.map(({ projectId, glyphCount }) => {
+        const add = button(
+          { class: "sk-button", type: "button" },
+          translate("Add to this font")
+        );
+        add.addEventListener("click", async () => {
+          add.disabled = true;
+          const count = await this.plugin.addSketchesFrom(projectId);
+          add.textContent = translate("Added (%0)", count);
+        });
+        return div({ class: "sk-row" }, [
+          span(
+            { class: "sk-label", title: projectId },
+            `${projectId.split(/[\\/]/).pop()} (${glyphCount})`
+          ),
+          add,
+        ]);
+      })
+    );
   }
 
   _updateSwatchSelection() {

@@ -7,7 +7,8 @@ export function getSiblingIdentifier(projectIdentifier, relativePath) {
 }
 
 /**
- * Some things that belong to a font are only on this computer, such as sketches. These
+ * Some things that belong to a font are only on this computer, such as the sketches of a
+ * font that was made before these were saved in the font. These
  * have a key that ends with the project identifier.
  */
 export function copyLocalData(fromIdentifier, toIdentifier, storage = localStorage) {

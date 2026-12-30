@@ -103,7 +103,7 @@ function getSettingsMenu() {
         "plugins-manager",
         "server-info",
       ];
-      return menuItems.map((panelID) => ({
+      const items = menuItems.map((panelID) => ({
         title: translate(`application-settings.${panelID}.title`),
         enabled: () => true,
         callback: () => {
@@ -115,6 +115,17 @@ function getSettingsMenu() {
           );
         },
       }));
+      // A setting of the desktop app
+      return window.fontraPak?.command
+        ? [
+            ...items,
+            MenuItemDivider,
+            {
+              title: translate("menubar.settings.ai-agents"),
+              callback: () => window.fontraPak.command("aiAgents"),
+            },
+          ]
+        : items;
     },
   };
 }
@@ -219,6 +230,7 @@ function getFileMenuItems(viewController) {
         { actionIdentifier: "action.save-version" },
         { actionIdentifier: "action.version-history" },
         { actionIdentifier: "action.duplicate-font" },
+        { actionIdentifier: "action.pack-project" },
       ]
     : [];
   if (window.fontraPak?.command) {
@@ -281,6 +293,7 @@ function getFontMenuItems(viewController) {
   const menuItems = [
     ["font-overview.title", null],
     ["images.title", null, "images"],
+    ["testpage.title", null, "testpage"],
     [undefined, undefined], // divider
     ["font-info.title", "#font-info-panel"],
     ["axes.title", "#axes-panel"],
@@ -370,6 +383,8 @@ function rerouteViewPath(path, targetView) {
   registerActionInfo("action.version-history", { topic, sortIndex: 1 });
 
   registerActionInfo("action.duplicate-font", { topic, sortIndex: 2 });
+
+  registerActionInfo("action.pack-project", { topic, sortIndex: 3 });
 }
 
 {

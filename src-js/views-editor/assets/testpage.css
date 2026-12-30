@@ -1,0 +1,262 @@
+/* The page to test the font on paper formats, see src/testpage.js */
+
+body {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  margin: 0;
+}
+
+#testpage {
+  flex: 1;
+  display: grid;
+  grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) 20rem;
+  min-height: 0;
+  color: var(--ui-foreground-color);
+}
+
+/* === The sheet of paper === */
+
+.testpage-stage {
+  position: relative;
+  overflow: hidden;
+  background-color: var(--ui-sunken-color);
+  cursor: grab;
+  outline: none;
+  touch-action: none;
+}
+
+.testpage-stage.dragging {
+  cursor: grabbing;
+}
+
+.testpage-stage:focus-visible::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 2px solid var(--accent-color);
+  pointer-events: none;
+}
+
+.testpage-stage > canvas {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+}
+
+/* Has the places of the texts, on top of the canvas */
+.testpage-paper {
+  position: absolute;
+  box-shadow: var(--ui-shadow-raised);
+}
+
+.testpage-block {
+  position: absolute;
+  outline: 1px solid transparent;
+  outline-offset: 4px;
+  cursor: pointer;
+}
+
+.testpage-stage.dragging .testpage-block {
+  cursor: grabbing;
+}
+
+.testpage-block:hover {
+  outline-color: var(--accent-color);
+}
+
+/* === Settings === */
+
+.testpage-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 1.6rem;
+  min-height: 0;
+  padding: 1rem 0.8rem;
+  overflow: hidden auto;
+  background-color: var(--ui-surface-color);
+  border-left: 1px solid var(--ui-border-color);
+}
+
+.testpage-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+}
+
+.testpage-section[hidden],
+.testpage-row[hidden] {
+  display: none;
+}
+
+.testpage-title {
+  font-weight: 700;
+}
+
+.testpage-row {
+  display: grid;
+  grid-template-columns: 6.6rem minmax(0, 1fr);
+  gap: 0.6rem;
+  align-items: center;
+}
+
+.testpage-row > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.testpage-row > select {
+  width: 100%;
+  min-width: 0;
+}
+
+.testpage-settings textarea {
+  min-height: 6rem;
+  padding: 0.5rem;
+  font: inherit;
+  line-height: 1.4;
+  resize: vertical;
+}
+
+.testpage-presets {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 0.4rem;
+}
+
+.testpage-presets > button {
+  height: 2.2rem;
+  padding: 0;
+  font-weight: 700;
+  border: 1px solid var(--ui-border-color);
+}
+
+.testpage-presets > button[aria-pressed="true"] {
+  outline: 2px solid var(--accent-color);
+  outline-offset: 1px;
+}
+
+.testpage-colors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.9rem;
+  align-items: center;
+}
+
+.testpage-colors > label {
+  display: flex;
+  gap: 0.4rem;
+  align-items: center;
+}
+
+.testpage-colors input {
+  width: 2.2rem;
+  height: 1.7rem;
+  padding: 0.1rem;
+}
+
+.testpage-contrast {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.6rem;
+}
+
+.testpage-contrast > :first-child {
+  font-weight: 700;
+}
+
+.testpage-contrast[data-rating="high"] > :last-child,
+.testpage-contrast[data-rating="good"] > :last-child {
+  color: var(--ui-ok-color);
+}
+
+.testpage-contrast[data-rating="low"] > :last-child {
+  color: var(--ui-error-color);
+}
+
+.testpage-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.2rem;
+}
+
+.testpage-tabs > button {
+  min-height: var(--ui-control-height);
+  padding: 0 0.5rem;
+  background: none;
+  border: 1px solid transparent;
+}
+
+.testpage-tabs > button:hover {
+  background-color: var(--ui-hover-color);
+}
+
+.testpage-tabs > button[aria-selected="true"] {
+  background-color: var(--accent-soft-color);
+  border-color: var(--accent-color);
+}
+
+/* Always in sight at the bottom of the settings */
+.testpage-buttons {
+  position: sticky;
+  bottom: -1rem;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: auto -0.8rem -1rem;
+  padding: 0.7rem 0.8rem;
+  background-color: var(--ui-surface-color);
+  border-top: 1px solid var(--ui-border-color);
+}
+
+#testpage .fontra-button.primary {
+  font-weight: 700;
+  color: var(--accent-foreground-color);
+  background-color: var(--accent-color);
+  border-color: transparent;
+}
+
+#testpage button:focus-visible {
+  outline: 2px solid var(--accent-color);
+  outline-offset: 1px;
+}
+
+/* === Status bar === */
+
+.testpage-status {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  height: 2.5rem;
+  padding: 0 0.8rem;
+  font-size: 0.85rem;
+  background-color: var(--ui-surface-color);
+  border-top: 1px solid var(--ui-border-color);
+}
+
+.testpage-notes {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.testpage-notes > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.testpage-notes > .muted {
+  color: var(--ui-muted-color);
+}
+
+.testpage-status .fontra-button {
+  flex: none;
+  min-height: 1.7rem;
+  padding: 0 0.6em;
+}

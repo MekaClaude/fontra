@@ -1,11 +1,14 @@
 import { parseSelection } from "@fontra/core/utils.js";
 import { BaseTool } from "./edit-tools-base.js";
 import {
+  computeApex,
+  isDegenerate,
+  pointInTriangle,
+} from "./triangle-guardian-geometry.js";
+import {
   glyphSelector,
   registerVisualizationLayerDefinition,
 } from "./visualization-layer-definitions.js";
-// NOTE: TriangleGuardianPanel is lazy-imported to avoid circular dependency
-// with panel-triangle-guardian.js which imports geometry functions from this file.
 
 const TRIANGLE_GUARDIAN_IDENTIFIER = "fontra.triangle.guardian";
 
@@ -63,54 +66,6 @@ try {
   console.warn("Triangle Guardian visualization layer already registered:", e);
 }
 
-export function isDegenerate(P0, P1, P2, P3) {
-  if (P0.x === P3.x && P0.y === P3.y) return true;
-  if (P0.x === P1.x && P0.y === P1.y) return true;
-  if (P3.x === P2.x && P3.y === P2.y) return true;
-  return false;
-}
-
-export function computeApex(P0, P1, P2, P3) {
-  const d1x = P1.x - P0.x;
-  const d1y = P1.y - P0.y;
-  const d2x = P2.x - P3.x;
-  const d2y = P2.y - P3.y;
-  const denom = d1x * d2y - d1y * d2x;
-
-  if (Math.abs(denom) < 1e-6) {
-    // Parallel control point vectors - check if it's an S-curve
-    // by examining if control points are on opposite sides of the baseline
-    const baselineX = P3.x - P0.x;
-    const baselineY = P3.y - P0.y;
-    const cross1 = d1x * baselineY - d1y * baselineX;
-    const cross2 = d2x * baselineY - d2y * baselineX;
-    const isSCurve = cross1 * cross2 < 0;
-    return { apex: null, isSCurve };
-  }
-
-  const dx = P3.x - P0.x;
-  const dy = P3.y - P0.y;
-  const t = (dx * d2y - dy * d2x) / denom;
-  const s = (dx * d1y - dy * d1x) / denom;
-
-  const isSCurve = t < 0 || s < 0;
-  const apex = { x: P0.x + t * d1x, y: P0.y + t * d1y };
-
-  return { apex, isSCurve };
-}
-
-export function pointInTriangle(pt, A, B, C, eps = 0.01) {
-  function sign(ax, ay, bx, by, cx, cy) {
-    return (ax - cx) * (by - cy) - (bx - cx) * (ay - cy);
-  }
-  const d1 = sign(pt.x, pt.y, A.x, A.y, B.x, B.y);
-  const d2 = sign(pt.x, pt.y, B.x, B.y, C.x, C.y);
-  const d3 = sign(pt.x, pt.y, C.x, C.y, A.x, A.y);
-  const hasNeg = d1 < -eps || d2 < -eps || d3 < -eps;
-  const hasPos = d1 > eps || d2 > eps || d3 > eps;
-  return !(hasNeg && hasPos);
-}
-
 export class TriangleGuardianTool extends BaseTool {
   iconPath = "/images/tool-triangle-guardian.svg";
   identifier = "triangle-guardian";
@@ -145,7 +100,6 @@ export class TriangleGuardianTool extends BaseTool {
       this.canvasController.requestUpdate();
     });
 
-    // Lazy import to avoid circular dependency with panel-triangle-guardian.js
     import("./panel-triangle-guardian.js").then((mod) => {
       const TriangleGuardianPanel = mod.default;
       if (
@@ -179,11 +133,6 @@ export class TriangleGuardianTool extends BaseTool {
     // The layer's draw() method checks whether this tool is the active tool to decide
     // whether to draw all segments (tool mode) or only selected ones (overlay mode).
     this.canvasController.requestUpdate();
-  }
-
-  _syncPanelEnabled(value) {
-    // Notify the panel about the enabled state change
-    // The panel listens for visualization layer setting changes
   }
 
   setCursor() {

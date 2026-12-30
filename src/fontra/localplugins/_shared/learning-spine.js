@@ -100,9 +100,3 @@ export function stagesForLesson(lessonId) {
     stage.lessonIds.includes(lessonId)
   );
 }
-
-export function stagesForTour(tourName) {
-  return LEARNING_SPINE.stages.filter((stage) =>
-    stage.tourNames.includes(tourName)
-  );
-}

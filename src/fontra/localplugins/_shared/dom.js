@@ -55,3 +55,14 @@ export const input = (attrs) => el("input", attrs);
 export const button = (attrs, ...children) => el("button", attrs, children);
 export const select = (attrs, ...children) => el("select", attrs, children);
 export const option = (attrs, ...children) => el("option", attrs, children);
+
+const SVG = "http://www.w3.org/2000/svg";
+
+export function svg(tag, attributes, ...children) {
+  const element = document.createElementNS(SVG, tag);
+  for (const [name, value] of Object.entries(attributes)) {
+    element.setAttribute(name, value);
+  }
+  element.append(...children);
+  return element;
+}

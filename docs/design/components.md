@@ -23,6 +23,7 @@ See them at work, with code to copy, in [component-library.html](component-libra
 | A question                              | `dialog()`, `askString()`, `message()` in `modal-dialog.js`                    |
 | An icon                                 | `inline-svg`                                                                   |
 | Theme, accent, corners, size            | `appearance-settings`                                                          |
+| OpenType feature code                   | `feature-code-editor`                                                          |
 | Glyphs to search or choose              | `glyph-search-list`, `glyph-cell-view`                                         |
 | Designspace sliders                     | `designspace-location`                                                         |
 | Options of a tool                       | `getToolOptions()` in the tool, see `views-editor/src/tool-options.js`         |

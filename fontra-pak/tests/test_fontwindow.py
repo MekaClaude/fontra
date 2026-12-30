@@ -85,7 +85,9 @@ def results(tmp_path_factory):
         "reloads a page that had a dialog",
         "opens a copy of the font",
         "closes a tab",
+        "can ask a page to clean up its memory",
         "server knows the font was closed",
+        "ends the processes of closed pages",
         "quits with open tabs",
     ],
 )

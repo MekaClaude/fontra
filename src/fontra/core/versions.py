@@ -145,7 +145,7 @@ class FontVersions:
 
     # The files of the font
 
-    def _iterFilePaths(self):
+    def iterFilePaths(self):
         if self.isFolderFormat:
             yield from _iterFiles(self.fontPath)
             return
@@ -155,12 +155,15 @@ class FontVersions:
         for path in sorted(self.fontPath.parent.glob("*.fea")):
             yield path
 
+    def getUFOPaths(self) -> list[pathlib.Path]:
+        return [] if self.isFolderFormat else _getUFOPaths(self.fontPath)
+
     def _collectFiles(self) -> dict[str, str]:
         """Return the path and the blob ID of each file of the font."""
         rootPath = self.rootPath.resolve()
         files = {}
         cache = {}
-        for path in self._iterFilePaths():
+        for path in self.iterFilePaths():
             relativePath = path.resolve().relative_to(rootPath).as_posix()
             stat = path.stat()
             key = (stat.st_mtime_ns, stat.st_size)
@@ -319,6 +322,7 @@ class FontVersions:
         if (
             path.startswith(("background-images/", "source-images/"))
             or "/images/" in path
+            or "data/xyz.fontra.source-images/" in path  # in a UFO
         ):
             return "images", None
         return "settings", None
@@ -398,7 +402,7 @@ class FontVersions:
                     self._writeVersion(self.getVersion(identifier), tmpRoot)
                 else:
                     rootPath = self.rootPath.resolve()
-                    for path in self._iterFilePaths():
+                    for path in self.iterFilePaths():
                         destPath = tmpRoot / path.resolve().relative_to(rootPath)
                         destPath.parent.mkdir(parents=True, exist_ok=True)
                         shutil.copyfile(path, destPath)

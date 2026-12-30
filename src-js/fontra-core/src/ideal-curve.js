@@ -125,11 +125,6 @@ export function angleBetweenVectors(vectorA, vectorB) {
   return Math.acos(cosine);
 }
 
-/** The signed angle from vectorA to vectorB, in radians, in the range -pi..pi. */
-export function signedAngleBetweenVectors(vectorA, vectorB) {
-  return Math.atan2(crossVector(vectorA, vectorB), dotVector(vectorA, vectorB));
-}
-
 export function getTolerances(options = {}) {
   const strictness = options.strictness || "standard";
   const factor = STRICTNESS_PRESETS[strictness]?.factor ?? 1;
@@ -626,13 +621,6 @@ export function analyzeQuadSegment(p0, p1, p2, options = {}) {
     severity: worstSeverity(issues.map((issue) => issue.severity)),
     degenerate: false,
   };
-}
-
-function getContourPointRange(path, contourIndex) {
-  const endPoint = path.contourInfo[contourIndex].endPoint;
-  const startPoint =
-    contourIndex === 0 ? 0 : path.contourInfo[contourIndex - 1].endPoint + 1;
-  return { startPoint, endPoint };
 }
 
 /**

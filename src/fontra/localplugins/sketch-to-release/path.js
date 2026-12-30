@@ -56,6 +56,9 @@ export function emptyRecord() {
   return { stageId: null, self: {}, brief: {} };
 }
 
+export const isEmptyRecord = ({ stageId, self, brief }) =>
+  !stageId && !Object.keys(self).length && !Object.values(brief).some((text) => text);
+
 const isRecord = (value) =>
   value !== null && typeof value === "object" && !Array.isArray(value);
 
@@ -73,7 +76,11 @@ function loadDocument(storage) {
 
 export function loadRecord(storage, projectId) {
   const projects = loadDocument(storage).projects;
-  const stored = Object.hasOwn(projects, projectId) ? projects[projectId] : null;
+  return cleanRecord(Object.hasOwn(projects, projectId) ? projects[projectId] : null);
+}
+
+/** A record with all its parts, whatever was stored. */
+export function cleanRecord(stored) {
   return {
     stageId: typeof stored?.stageId === "string" ? stored.stageId : null,
     self: isRecord(stored?.self) ? { ...stored.self } : {},

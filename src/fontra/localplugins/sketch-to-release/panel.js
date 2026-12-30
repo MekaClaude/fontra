@@ -2,12 +2,16 @@
 // checks.js decide, and it never changes the font.
 
 import { el as domEl } from "../_shared/dom.js";
+import { FontItem } from "../_shared/font-item.js";
+import { showText } from "../_shared/panel.js";
 import { charsForStage, runChecks } from "./checks.js";
 import { renderParts } from "./parts-view.js";
 import { PART_CHARS, analyseParts } from "./parts.js";
 import {
   BRIEF_FIELDS,
   filterResources,
+  cleanRecord,
+  isEmptyRecord,
   loadRecord,
   saveRecord,
   selfCheckId,
@@ -130,7 +134,22 @@ export class SketchToReleasePanel extends HTMLElement {
     } catch {
       this.storage = null;
     }
-    this.record = loadRecord(this.storage, this.projectId);
+    // The progress is in the font. If the font can't hold it, it is on this computer.
+    this.fontItem = new FontItem(
+      editorController.fontController,
+      "fontra.sketchToRelease",
+      (stored) => {
+        this.record = cleanRecord(stored);
+        this.render();
+      }
+    );
+    const inFont = this.fontItem.get();
+    this.record = inFont
+      ? cleanRecord(structuredClone(inFont))
+      : loadRecord(this.storage, this.projectId);
+    if (!inFont && this.fontItem.canSave && !isEmptyRecord(this.record)) {
+      this._save();
+    }
     this.view = this.record.stageId ? "stage" : "path";
     this.stageId = this.record.stageId;
     this.filter = { kind: "", cost: "", query: "" };
@@ -252,6 +271,12 @@ export class SketchToReleasePanel extends HTMLElement {
   }
 
   _save() {
+    if (this.fontItem.canSave) {
+      const { stageId, self, brief } = this.record;
+      // Never null in the font: not all formats can hold that
+      this.fontItem.set({ version: 1, ...(stageId ? { stageId } : {}), self, brief });
+      return;
+    }
     if (!saveRecord(this.storage, this.projectId, this.record)) {
       this.notice = translate("Your ticks could not be saved in this browser.");
     }
@@ -290,7 +315,7 @@ export class SketchToReleasePanel extends HTMLElement {
     const argument = split < 0 ? "" : action.slice(split + 1);
     this.notice = null;
     if (kind === "text") {
-      this._showText(argument);
+      showText(this.editorController, argument);
     } else if (kind === "fontinfo") {
       const url = new URL(globalThis.location);
       url.pathname = url.pathname.replace(/\/[^/]+\.html$/, "/fontinfo.html");
@@ -306,23 +331,6 @@ export class SketchToReleasePanel extends HTMLElement {
       this._openCourseLesson(COURSES[kind], argument);
     }
     if (this.notice) this.render();
-  }
-
-  /** Set the text, and zoom out to all of it once it has been laid out. */
-  _showText(text) {
-    const editor = this.editorController;
-    const { sceneSettings, sceneSettingsController } = editor.sceneController;
-    if (sceneSettings.text === text) {
-      editor.zoomFit?.();
-      return;
-    }
-    const zoom = () => {
-      sceneSettingsController.removeKeyListener("positionedLines", zoom);
-      editor.zoomFit?.();
-    };
-    sceneSettings.selectedGlyph = null;
-    sceneSettingsController.addKeyListener("positionedLines", zoom);
-    sceneSettings.text = text;
   }
 
   _export() {

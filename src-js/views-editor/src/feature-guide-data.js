@@ -244,6 +244,32 @@ export const FEATURE_GUIDE = [
     related: ["sketch-layer", "sketch-to-release"],
   },
   {
+    id: "test-page",
+    title: "Test Page: your font on paper",
+    category: "Editor UI",
+    status: "new",
+    since: "2026-12-30",
+    summary:
+      "See your font on a real page, from A6 to B2: a title, an introduction, body copy and a caption, in the colors you choose.",
+    howToUse: [
+      "Choose Font › Test Page. The page starts with a sample text, so there is something to look at right away.",
+      "Choose a format, such as A4 or B2, and set the margins.",
+      "Click a text on the page to change its words, size, line height, tracking, alignment and columns.",
+      "Click a color pair, or choose your own colors for the text and the background. The contrast tells you if the text is easy to read. Press X to swap the colors.",
+      "Choose a master, or move the axis sliders, to test another weight of the font.",
+      "Click “Save as PDF…” to print the page, or “Save as Picture…” to show it to somebody.",
+    ],
+    intention:
+      "Letters that look right one by one can still make a restless page. You find that out in a real text, at a real size.",
+    usefulFor: [
+      "Checking spacing and color of the text at 9 or 10 points.",
+      "Testing white letters on black, or on a colored background.",
+      "Seeing which letters are still missing for a real text.",
+    ],
+    where: ["Font › Test Page"],
+    related: ["image-crop"],
+  },
+  {
     id: "studio",
     title: "Studio: Workspaces and Tabs",
     category: "Editor UI",
@@ -972,8 +998,58 @@ export const FEATURE_GUIDE = [
       "Font menu → OpenType Features",
     ],
     related: [
+      "feature-builder",
       "export-as",
     ],
+  },
+  {
+    id: "feature-builder",
+    title: "Feature Builder",
+    category: "Automation & export",
+    status: "new",
+    since: "2026-12-30",
+    summary:
+      "Adds ligatures, small capitals, fractions and other OpenType features without code. You see each one on your own letters first.",
+    howToUse: [
+      "Choose the Features workspace at the top of the editor.",
+      "Pick a feature. The example shows what it does, and “On your own letters” shows it in your font.",
+      "Is a glyph missing? Click “Make it” and the app makes a first version for you to draw over.",
+      "Click “Add to my font”. The result appears on the canvas, and Undo takes it back.",
+      "Open “See the code” to read what the app wrote, line by line.",
+    ],
+    intention:
+      "A first feature should take a minute. You see the result, and the code comes after that.",
+    usefulFor: [
+      "Your first ligature or stylistic set.",
+      "Finding out which features your font is ready for.",
+      "Learning feature code from your own letters.",
+    ],
+    where: ["Features workspace → Features"],
+    related: ["feature-code", "auto-features", "opentype-course"],
+  },
+  {
+    id: "feature-code",
+    title: "Feature Code beside the canvas",
+    category: "Automation & export",
+    status: "new",
+    since: "2026-12-30",
+    summary:
+      "The OpenType code of the font next to your letters, with snippets, an explanation of each line and help with mistakes.",
+    howToUse: [
+      "Choose the Features workspace. The code is on the right.",
+      "Click “Snippets” and pick one. It says so when your font doesn't have the glyphs of the example yet.",
+      "Press Tab to go from one part of the snippet to the next.",
+      "Click a line to read what it does, under the code.",
+      "Click a message to go to the mistake.",
+    ],
+    intention:
+      "Code is easier to learn when every line says what it does and the letters are next to it.",
+    usefulFor: [
+      "Writing rules that the Feature Builder doesn't have.",
+      "Repairing a mistake that stops all features.",
+    ],
+    where: ["Features workspace → Code", "Font menu → OpenType Features (larger)"],
+    related: ["feature-builder", "auto-features", "opentype-course"],
   },
 
   // ------------------------------------------------------------------
@@ -1106,7 +1182,12 @@ export const FEATURE_GUIDE = [
       "Understanding the code that “Generate from glyph names” writes.",
     ],
     where: ["Learn tab → OpenType Features", "Plugin: opentype-course"],
-    related: ["auto-features", "type-design-school", "variable-components-course"],
+    related: [
+      "feature-builder",
+      "auto-features",
+      "type-design-school",
+      "variable-components-course",
+    ],
   },
   {
     id: "variable-components-course",
@@ -1252,7 +1333,7 @@ export const FEATURE_GUIDE = [
     category: "Plugins",
     status: "stable",
     summary:
-      "Draw free-hand sketches on top of glyphs; strokes live in glyph coordinates and are saved per project in localStorage.",
+      "Draw free-hand sketches on top of glyphs; strokes live in glyph coordinates and are saved in the font.",
     howToUse: [
       "Press S to toggle drawing mode.",
       "Sketch over the glyph; strokes follow it when you edit or move it.",

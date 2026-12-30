@@ -964,7 +964,7 @@ function cellCompare(cellA, cellB) {
     : -1;
 }
 
-function makeGlyphCountString(glyphs, glyphMap) {
+export function makeGlyphCountString(glyphs, glyphMap) {
   const numGlyphs = glyphs.length;
   const numDefinedGlyphs = glyphs.filter(
     (glyph) => glyphMap[glyph.glyphName] !== undefined

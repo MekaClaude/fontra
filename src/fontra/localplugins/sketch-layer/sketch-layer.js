@@ -8,6 +8,13 @@ import { installLayer } from "../_shared/layer.js";
 import { state, strokesFor } from "./sketch-store.js";
 import { translate } from "./texts.js";
 
+let fontStorage = null;
+
+/** Where to look for the sketch of a glyph, before it is drawn. */
+export function setFontStorage(storage) {
+  fontStorage = storage;
+}
+
 export const LAYER_IDENTIFIER = "com.fontra.plugins.sketch-layer.overlay";
 
 export const layerDef = {
@@ -30,6 +37,7 @@ export function drawSketches({ context, positionedGlyph }) {
     return;
   }
   const glyphName = positionedGlyph.glyphName;
+  fontStorage?.resolve(glyphName, positionedGlyph.varGlyph?.glyph?.customData);
   const strokes = strokesFor(projectId, glyphName);
   const activeStroke = state.activeStroke;
   const isActive = activeStroke && activeStroke.glyphName === glyphName;

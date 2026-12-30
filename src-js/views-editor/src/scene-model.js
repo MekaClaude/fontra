@@ -1402,9 +1402,9 @@ export class SceneModel {
     return lineMetrics?.descender?.value || this.fontController.unitsPerEm * -0.2;
   }
 
-  getSceneBounds() {
+  getSceneBounds(positionedLines = this.allPositionedLines) {
     let bounds = undefined;
-    for (const line of this.allPositionedLines) {
+    for (const line of positionedLines) {
       for (const glyph of line.glyphs) {
         if (!bounds) {
           bounds = glyph.bounds;

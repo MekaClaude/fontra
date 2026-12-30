@@ -156,14 +156,6 @@ export function saveQuickMenuSlots(slots) {
   }
 }
 
-export function resetQuickMenuSlots() {
-  try {
-    localStorage.removeItem(SLOTS_STORAGE_KEY);
-  } catch {
-    // nothing to clean up if storage is unavailable
-  }
-}
-
 // The layout the menu actually runs with: the user's saved slots if
 // they are valid, otherwise the default layout above.
 export function getQuickMenuSlots() {

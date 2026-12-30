@@ -19,7 +19,12 @@ export function computeApex(P0, P1, P2, P3) {
   const denom = d1x * d2y - d1y * d2x;
 
   if (Math.abs(denom) < 1e-6) {
-    return { apex: null, isSCurve: false };
+    // Parallel handles: an S-curve when they are on opposite sides of the baseline
+    const baselineX = P3.x - P0.x;
+    const baselineY = P3.y - P0.y;
+    const cross1 = d1x * baselineY - d1y * baselineX;
+    const cross2 = d2x * baselineY - d2y * baselineX;
+    return { apex: null, isSCurve: cross1 * cross2 < 0 };
   }
 
   const dx = P3.x - P0.x;
@@ -37,7 +42,7 @@ export function computeApex(P0, P1, P2, P3) {
  * Test whether a point lies inside or on the boundary of triangle ABC.
  * Uses the sign-of-cross-product method with a small epsilon tolerance.
  */
-export function pointInTriangle(pt, A, B, C, eps = 0.5) {
+export function pointInTriangle(pt, A, B, C, eps = 0.01) {
   function sign(ax, ay, bx, by, cx, cy) {
     return (ax - cx) * (by - cy) - (bx - cx) * (ay - cy);
   }
@@ -60,12 +65,4 @@ export function isDegenerate(P0, P1, P2, P3) {
   // Zero-length handle at end
   if (P3.x === P2.x && P3.y === P2.y) return true;
   return false;
-}
-
-/**
- * Draw a line between two points.
- */
-export function drawLine(ctx, a, b) {
-  ctx.moveTo(a.x, a.y);
-  ctx.lineTo(b.x, b.y);
 }

@@ -98,11 +98,10 @@ export const BRUSH_MODE_TO_TOOL_ID = {
 };
 
 /**
- * Settings that are engine-owned vs tool-owned. Used by the panel and tools
- * to know which set of bounds to apply and where to persist.
+ * Settings that are engine-owned; the others belong to a tool. Used by the panel
+ * and tools to know which set of bounds to apply and where to persist.
  */
 export const ENGINE_SETTINGS = new Set(Object.keys(DEFAULT_OPTIONS));
-export const TOOL_SETTINGS = new Set(Object.keys(BRUSH_TOOL_BOUNDS));
 
 /** Float-typed settings; used by the panel for slider step + value formatting. */
 export const FLOAT_SETTINGS = new Set([

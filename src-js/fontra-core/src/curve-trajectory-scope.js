@@ -9,8 +9,6 @@ import { SEVERITY_OK } from "./ideal-curve.js";
  * on which glyphs are in scope.
  */
 
-export const CURVE_TRAJECTORY_SCOPES = ["editing", "selected", "all"];
-
 export const SCOPE_SELECTION_MODES = {
   editing: "editing",
   selected: "selected",

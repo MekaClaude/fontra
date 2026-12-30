@@ -1,6 +1,6 @@
 # Start a built Fontra Pak Desktop on a hidden Windows desktop, for testing.
 #
-#   start-app.ps1 -Out D:\tmp\run1 [-Font font.fontra] [-Exe "...\Fontra Pak Desktop.exe"] [-Port 9377]
+#   start-app.ps1 -Out D:\tmp\run1 [-Font font.fontra] [-Exe "...\Fontra Pak Desktop.exe"] [-Port 9377] [-NoFont]
 #
 # The font is copied into -Out first, so the original is never changed.
 # -Out then holds run.json (what was started) and everything the tests write.
@@ -10,6 +10,7 @@ param(
   [string]$Font,
   [string]$Exe,
   [int]$Port = 9377,
+  [switch]$NoFont,
   [switch]$SharedSettings
 )
 $ErrorActionPreference = 'Stop'
@@ -76,7 +77,7 @@ if ($Font -like '*.designspace') {
 $name = "fontratest$Port"
 [void][HiddenDesktop]::CreateDesktop($name, [IntPtr]::Zero, [IntPtr]::Zero, 0, 0x10000000, [IntPtr]::Zero)
 $env:QTWEBENGINE_REMOTE_DEBUGGING = "$Port"
-$id = [HiddenDesktop]::Run("WinSta0\$name", "`"$Exe`" --new-instance `"$copy`"", $Out)
+$id = [HiddenDesktop]::Run("WinSta0\$name", $(if ($NoFont) { "`"$Exe`" --new-instance" } else { "`"$Exe`" --new-instance `"$copy`"" }), $Out)
 $env:QTWEBENGINE_REMOTE_DEBUGGING = ''
 @{ pid = $id; port = $Port; exe = $Exe; font = $copy } | ConvertTo-Json | Out-File -Encoding ascii "$Out\run.json"
 

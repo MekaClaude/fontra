@@ -1,11 +1,4 @@
-function vecAdd(a, b)  { return { x: a.x + b.x, y: a.y + b.y }; }
-function vecSub(a, b)  { return { x: a.x - b.x, y: a.y - b.y }; }
-function vecScale(v, s) { return { x: v.x * s, y: v.y * s }; }
 export function vecLen(v)     { return Math.hypot(v.x, v.y); }
-function vecNormalize(v) {
-  const len = vecLen(v);
-  return len === 0 ? { x: 0, y: 0 } : { x: v.x / len, y: v.y / len };
-}
 
 export function solveCubic(p0, p1, p2, p3, t) {
   const mt = 1 - t;

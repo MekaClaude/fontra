@@ -9,6 +9,7 @@
 // Copyright (c) 2026 Jérémie Hornus / U+Type — GPLv3, see LICENSE.
 
 import { PANEL_ID, TutorialsPanel } from "./panel.js";
+import { translate } from "./texts.js";
 import { offerTour, setEditor } from "./tour.js";
 
 export function init(editor, pluginPath) {
@@ -22,7 +23,7 @@ export function init(editor, pluginPath) {
   }
   // Fontra looks the tab's tooltip up in its own translations: set it here.
   const tab = document.querySelector(`.sidebar-tab[data-sidebar-name="${PANEL_ID}"]`);
-  if (tab) tab.title = "Tutorials";
+  if (tab) tab.title = translate("Tutorials");
   console.info(`Fontra Tutorials loaded from ${pluginPath}: the Tutorials panel is in the right sidebar.`);
   // The welcome, once the editor is up; not again once done or skipped.
   offerTour("editor");

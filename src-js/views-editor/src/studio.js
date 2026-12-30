@@ -17,6 +17,7 @@ import { StudioInterfaceSize } from "./studio-interface-size.js";
 import {
   addTab,
   adoptPanel,
+  WORKSPACE_WIDTHS,
   applyWorkspace,
   BUILTIN_WORKSPACES,
   customWorkspaceKey,
@@ -69,6 +70,7 @@ import { StudioToolBar } from "./studio-tool-bar.js";
 const WORKSPACE_ICONS = {
   draw: "tool-pen",
   space: "tool-sidebearing",
+  features: "panel-feature-builder",
   learn: "panel-course",
   focus: "studio-focus",
 };
@@ -105,6 +107,7 @@ export class Studio {
     }
     this.panels = new Map(); // identifier -> see addPanel()
     this.isStarted = false;
+    this.workspaceWidths = {}; // side -> the width that applyWorkspaceWidths() gave it
 
     document.documentElement.classList.add("studio-layout");
 
@@ -129,7 +132,10 @@ export class Studio {
       class: "cleanable-overlay",
     });
     document.querySelector(".editor-container").append(this.floatingLayer);
-    window.addEventListener("resize", () => this.placeFloatingPanels());
+    window.addEventListener("resize", () => {
+      this.placeFloatingPanels();
+      this.applyWorkspaceWidths(true);
+    });
 
     this.dropMarker = html.div({ class: "studio-drop-marker" });
     this.dropOutline = html.div({ class: "studio-drop-outline" });
@@ -264,6 +270,7 @@ export class Studio {
     };
     this.isStarted = true;
     this.update();
+    this.applyWorkspaceWidths();
   }
 
   makeSideButton(side) {
@@ -490,7 +497,7 @@ export class Studio {
             {
               type: "button",
               ariaPressed: `${workspace === this.state.workspace}`,
-              onclick: () => this.setState(applyWorkspace(this.state, workspace)),
+              onclick: () => this.chooseWorkspace(workspace),
               oncontextmenu: (event) => {
                 event.preventDefault();
                 const name = getCustomWorkspaceName(workspace);
@@ -975,6 +982,39 @@ export class Studio {
     }
   }
 
+  chooseWorkspace(workspace) {
+    this.setState(applyWorkspace(this.state, workspace));
+    this.applyWorkspaceWidths();
+  }
+
+  // A workspace can ask for wider sides. The width that the user gave them comes back
+  // in the other workspaces.
+  applyWorkspaceWidths(onlyUnchanged = false) {
+    const wanted = WORKSPACE_WIDTHS[this.state.workspace] ?? {};
+    const mostly = document.querySelector(".editor-container").offsetWidth * 0.28;
+    for (const sidebar of this.editorController.sidebars) {
+      const side = sidebar.identifier;
+      if (
+        onlyUnchanged &&
+        (!wanted[side] || sidebar.getDOMWidth() !== this.workspaceWidths[side])
+      ) {
+        continue; // Another workspace, or the user dragged the edge
+      }
+      const stored = sidebar.getStoredWidth();
+      const em = parseFloat(getComputedStyle(this.stacks[side]).fontSize);
+      const width = Math.round(Math.min((wanted[side] ?? 0) * em, mostly));
+      if (stored) {
+        sidebar.applyWidth(Math.max(stored, width));
+      } else {
+        sidebar.resetWidth();
+        if (width > sidebar.getDOMWidth() * em) {
+          sidebar.applyWidth(width);
+        }
+      }
+      this.workspaceWidths[side] = sidebar.getDOMWidth();
+    }
+  }
+
   // Panels that show a list fill the height they get, so they need one
   getPanelHeight(identifier) {
     if (identifier === STATUS_PANEL) {
@@ -1079,7 +1119,7 @@ export class Studio {
     const workspaceItem = (key) => ({
       title: this.getWorkspaceTitle(key),
       checked: key === workspace,
-      callback: () => this.setState(applyWorkspace(this.state, key)),
+      callback: () => this.chooseWorkspace(key),
     });
     const customName = this.savedWorkspaceName;
 
@@ -1109,7 +1149,7 @@ export class Studio {
     if (workspace) {
       items.push({
         title: translate("studio.reset-workspace", this.getWorkspaceTitle()),
-        callback: () => this.setState(applyWorkspace(this.state, workspace)),
+        callback: () => this.chooseWorkspace(workspace),
       });
     }
     items.push(

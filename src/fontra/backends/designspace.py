@@ -77,8 +77,8 @@ from ..core.glyphdependencies import GlyphDependencies
 from ..core.path import PackedPath, PackedPathPointPen, PointType
 from ..core.protocols import WritableFontBackend
 from ..core.security import validateImageIdentifier
-from ..core.workers import runInWorker
 from ..core.varutils import locationToTuple, makeDenseLocation, makeSparseLocation
+from ..core.workers import runInWorker
 from .base import WritableBaseBackend
 from .extras import (
     EXTRAS_LIB_KEY,
@@ -623,6 +623,7 @@ class DesignspaceBackend(SourceImagesMixin, WatchableBackend, WritableBaseBacken
 
     # Set this to False to write contents.plist after each glyph, as before
     canBatchGlyphWrites = True
+    canStoreCustomData = True  # of the font and of glyphs
 
     @contextmanager
     def batchGlyphWrites(self):

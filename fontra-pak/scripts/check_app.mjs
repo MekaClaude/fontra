@@ -6,10 +6,7 @@ import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import {
-  connect,
-  sleep,
-} from "../../.claude/skills/fontra-test-app/tools/driver.mjs";
+import { connect, sleep } from "../../.claude/skills/fontra-test-app/tools/driver.mjs";
 
 const [program, font, out] = process.argv.slice(2);
 fs.mkdirSync(out, { recursive: true });
@@ -45,9 +42,33 @@ function screenPicture(name) {
   }
 }
 
+const systemEvents = (command) =>
+  execFileSync("osascript", ["-e", `tell application "System Events" to ${command}`], {
+    timeout: 30000,
+  })
+    .toString()
+    .trim();
+
+// The windows of the app, with the Save dialog and messages. Only on macOS.
+const countWindows = () =>
+  Number(
+    systemEvents(`count windows of (first process whose unix id is ${started.pid})`)
+  );
+
+async function waitForWindows(condition, seconds) {
+  for (let i = 0; i < seconds * 2; i++) {
+    if (condition(countWindows())) return true;
+    await sleep(500);
+  }
+  return false;
+}
+
 // Type a path in the Save dialog, and press Enter
-async function saveAs(file) {
+async function saveAs(file, windowCount) {
   if (process.platform === "darwin") {
+    if (!(await waitForWindows((count) => count > windowCount, 40)))
+      console.log("no new window for the Save dialog");
+    await sleep(1000);
     const script = [
       `tell application "System Events"`,
       `keystroke "g" using {command down, shift down}`,
@@ -66,7 +87,9 @@ async function saveAs(file) {
     return;
   }
   const find = ["search", "--sync", "--onlyvisible", "--name", "^Export font"];
-  const id = execFileSync("xdotool", find, { timeout: 20000 }).toString().split("\n")[0];
+  const id = execFileSync("xdotool", find, { timeout: 20000 })
+    .toString()
+    .split("\n")[0];
   execFileSync("xdotool", ["windowfocus", "--sync", id]);
   execFileSync("xdotool", ["key", "ctrl+a"]);
   execFileSync("xdotool", ["type", "--delay", "20", file]);
@@ -97,8 +120,9 @@ try {
     .find((name) => /^A(\^1)?\.json$/.test(path.basename(name)));
   check(
     "save it in the font",
-    !!glyphFile && fs.readFileSync(glyphFile, "utf8") !==
-      fs.readFileSync(path.join(font, path.relative(copy, glyphFile)), "utf8")
+    !!glyphFile &&
+      fs.readFileSync(glyphFile, "utf8") !==
+        fs.readFileSync(path.join(font, path.relative(copy, glyphFile)), "utf8")
   );
   await editor.action("action.undo");
   check("undo", (await editor.summary()).coordinates === before.coordinates);
@@ -113,24 +137,33 @@ try {
 
   for (const format of ["ttf", "otf", "woff2"]) {
     const file = path.join(work, `exported.${format}`);
+    const isMac = process.platform === "darwin";
     try {
+      const windowCount = isMac ? countWindows() : 0;
       await editor.action(`action.export-as.${format}`, { wait: false });
       await sleep(2500);
       if (format === "ttf") screenPicture("export");
-      await saveAs(file);
+      await saveAs(file, windowCount);
       for (let i = 0; i < 90 && !fs.existsSync(file); i++) await sleep(1000);
       check(
         `export as ${format}`,
         fs.existsSync(file),
         fs.existsSync(file) ? `${fs.statSync(file).size} bytes` : ""
       );
-      if (fs.existsSync(file)) fs.copyFileSync(file, path.join(out, path.basename(file)));
+      if (!fs.existsSync(file)) {
+        screenPicture(`export-${format}-failed`);
+        break;
+      }
+      fs.copyFileSync(file, path.join(out, path.basename(file)));
       await sleep(2000);
       if (format === "ttf") screenPicture("exported");
       // Close the message about the axis that a font file can't have
-      if (process.platform === "darwin")
-        execFileSync("osascript", ["-e", 'tell application "System Events" to key code 36']);
-      else execFileSync("xdotool", ["key", "Return"]);
+      if (isMac) {
+        await waitForWindows((count) => count > windowCount, 20);
+        systemEvents("key code 36");
+        if (!(await waitForWindows((count) => count <= windowCount, 20)))
+          console.log("the message about the export is still open");
+      } else execFileSync("xdotool", ["key", "Return"]);
       await sleep(1500);
     } catch (error) {
       check(`export as ${format}`, false, error.message);

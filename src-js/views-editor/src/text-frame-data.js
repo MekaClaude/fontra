@@ -10,6 +10,10 @@
 // the active frame, as that would be a second copy of `sceneSettings.text`. The
 // list is empty as long as there is just one frame that hasn't been moved.
 //
+// Frames that someone made, moved or typed in on the canvas are "kept": these have
+// `kept: true`, and are saved in the font, see text-frame-storage.js. The text that the
+// editor was opened with is not, or else every letter one looks at would be.
+//
 // Everything in this module is plain data, so it can be tested without a browser.
 // The class that changes the scene is in text-frames.js. A "state" is { frames, activeId, text }.
 
@@ -52,9 +56,130 @@ export function activateFrame(state, id) {
   };
 }
 
+// The frames in the font can come from several windows, and even from copies of the
+// font, so a number that goes up by one isn't good enough
+export function newFrameId(frames = []) {
+  return Math.max(Date.now(), ...frames.map((frame) => frame.id + 1));
+}
+
+export function keepFrames(state, ids) {
+  return {
+    ...state,
+    frames: state.frames.map((frame) =>
+      ids.includes(frame.id) ? { ...frame, kept: true } : frame
+    ),
+  };
+}
+
+// What to save in the font: { id: { x, y, text } }
+export function getKeptPieces(state) {
+  const pieces = {};
+  for (const frame of state.frames) {
+    const text = getFrameText(state, frame);
+    if (frame.kept && text.trim()) {
+      pieces[frame.id] = { x: frame.x, y: frame.y, text };
+    }
+  }
+  return pieces;
+}
+
+// Keep only what is good: the font may have been changed by hand
+export function cleanPieces(pieces) {
+  return Object.fromEntries(
+    Object.entries(pieces ?? {}).filter(
+      ([id, piece]) =>
+        Number.isSafeInteger(Number(id)) &&
+        Number.isFinite(piece?.x) &&
+        Number.isFinite(piece?.y) &&
+        typeof piece.text === "string"
+    )
+  );
+}
+
+// The ids of the pieces that are not the same in both
+export function changedPieceIds(piecesA, piecesB) {
+  const isEqual = (a, b) =>
+    a === b || (a && b && a.x === b.x && a.y === b.y && a.text === b.text);
+  return [...new Set([...Object.keys(piecesA), ...Object.keys(piecesB)])]
+    .filter((id) => !isEqual(piecesA[id], piecesB[id]))
+    .map(Number);
+}
+
+// Give the frames with these ids the state they have in `pieces`
+export function updateFramesFromPieces(state, pieces, ids) {
+  for (const id of ids) {
+    const piece = pieces[id];
+    const frame = state.frames.find((frame) => frame.id === id);
+    if (!piece) {
+      state = frame ? removeFrame(state, id) : state;
+      continue;
+    }
+    const { x, y, text } = piece;
+    if (!frame) {
+      const frames = [...state.frames, { id, x, y, text, kept: true }];
+      state = { ...state, frames: frames.sort((a, b) => a.id - b.id) };
+    } else if (id === state.activeId) {
+      state = moveFrame(keepFrames({ ...state, text }, [id]), id, { x, y });
+    } else {
+      state = {
+        ...state,
+        frames: state.frames.map((frame) =>
+          frame.id === id ? { id, x, y, text, kept: true } : frame
+        ),
+      };
+    }
+  }
+  return state;
+}
+
+// Combine what is in the address of the page with the pieces in the font. The font
+// wins, because the address can be an old one. With `isSaved`, pieces that were kept
+// and are not in the font any more were deleted elsewhere.
+export function combineWithPieces(viewInfo, pieces, { lineHeight, isSaved }) {
+  let { textFrames = [], activeTextFrame, text = "" } = viewInfo;
+  const ids = Object.keys(pieces)
+    .map(Number)
+    .sort((a, b) => a - b);
+
+  if (!textFrames.length) {
+    if (!text && ids.length) {
+      // There is nothing to add to the pieces that are there
+      textFrames = ids.map((id) => ({ id, ...pieces[id], kept: true }));
+      const [{ id: activeId, text: activeText }] = textFrames;
+      delete textFrames[0].text;
+      return { textFrames, activeTextFrame: activeId, text: activeText };
+    }
+    // Put the text that the editor was opened with below the pieces
+    const lowest = Math.min(
+      ...ids.map((id) => {
+        const { y, text } = pieces[id];
+        return y - (text.split("\n").length - 1) * lineHeight;
+      })
+    );
+    const y = ids.length ? Math.round(lowest - 1.5 * lineHeight) : 0;
+    textFrames = [{ id: newFrameId(ids.map((id) => ({ id }))), x: 0, y }];
+    activeTextFrame = textFrames[0].id;
+  } else if (textFrames.length > 1 && !textFrames.some((frame) => frame.kept)) {
+    // From before there were pieces in the font
+    textFrames = textFrames.map((frame) => ({ ...frame, kept: true }));
+    isSaved = false;
+  }
+
+  let state = getTextFramesState({ textFrames, activeTextFrame, text });
+  const gone = isSaved
+    ? state.frames.filter(({ id, kept }) => kept && !pieces[id]).map(({ id }) => id)
+    : [];
+  // First what is new, so that there is something left when the others are removed
+  state = updateFramesFromPieces(state, pieces, [...ids, ...gone]);
+  return {
+    textFrames: state.frames,
+    activeTextFrame: state.activeId,
+    text: state.text,
+  };
+}
+
 // The new frame becomes the active one
-export function addFrame(state, { x, y, text = "" }) {
-  const id = Math.max(0, ...state.frames.map((frame) => frame.id)) + 1;
+export function addFrame(state, { x, y, text = "", id = newFrameId(state.frames) }) {
   const frame = { id, x: Math.round(x), y: Math.round(y), text };
   return activateFrame({ ...state, frames: [...state.frames, frame] }, id);
 }

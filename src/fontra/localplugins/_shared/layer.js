@@ -34,3 +34,14 @@ export function installLayer(editor, layerDef, pluginName) {
   editor.canvasController?.requestUpdate?.();
   return true;
 }
+
+/**
+ * Selects the glyphs that are in a selection mode, like `glyphSelector` in the
+ * editor's visualization-layer-definitions.js.
+ */
+export function glyphSelector(selectionMode) {
+  return (visContext, layer) => {
+    const glyphs = visContext.glyphsBySelectionMode[selectionMode] || [];
+    return layer.selectionFilter ? glyphs.filter(layer.selectionFilter) : glyphs;
+  };
+}

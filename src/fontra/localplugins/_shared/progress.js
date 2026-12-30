@@ -138,20 +138,6 @@ export function updateLearningProgress(storage, change) {
   return next;
 }
 
-export function withLessonDone(progress, lessonId, done) {
-  const next = { ...progress, lessons: { ...progress.lessons } };
-  if (done) next.lessons[lessonId] = true;
-  else delete next.lessons[lessonId];
-  return next;
-}
-
-export function withCheck(progress, checkId, checked) {
-  const next = { ...progress, checks: { ...progress.checks } };
-  if (checked) next.checks[checkId] = true;
-  else delete next.checks[checkId];
-  return next;
-}
-
 export function withTourState(progress, tourName, state) {
   const next = { ...progress, tours: { ...progress.tours } };
   if (state === undefined) delete next.tours[tourName];
@@ -181,10 +167,6 @@ export function withStageCheck(progress, stageNumber, checkId, checked) {
     else delete checks[checkId];
     return { ...record, checks };
   });
-}
-
-export function isStageDone(progress, stageNumber) {
-  return !!progress?.stages?.[String(stageNumber)]?.done;
 }
 
 export function isStageCheckDone(progress, stageNumber, checkId) {

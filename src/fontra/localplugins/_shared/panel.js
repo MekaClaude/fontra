@@ -51,3 +51,44 @@ export function isPanelShown(panel) {
   const container = panel.parentElement;
   return !container?.classList || container.classList.contains("selected");
 }
+
+/** Show a panel of the sidebar. toggleSidebar() closes one that is already open. */
+export function showSidebarPanel(editor, panelId) {
+  const tab = document.querySelector(`.sidebar-tab[data-sidebar-name="${panelId}"]`);
+  if (!tab?.classList.contains("selected")) {
+    editor.toggleSidebar(panelId, true);
+  }
+}
+
+/** Open another page of the app, such as "fontinfo", for the same font. */
+export function openPage(editor, name, hash = "") {
+  const url = new URL(globalThis.location);
+  url.pathname = url.pathname.replace(/\/[^/]+\.html$/, `/${name}.html`);
+  url.hash = hash;
+  globalThis.open(url.toString(), `fontra.${name}.${editor.projectIdentifier || "font"}`);
+}
+
+/** Set the text, and zoom out to all of it once it has been laid out. */
+export function showText(editor, text) {
+  const { sceneSettings, sceneSettingsController } = editor.sceneController;
+  if (sceneSettings.text === text) {
+    editor.zoomFit?.();
+    return;
+  }
+  const zoom = () => {
+    sceneSettingsController.removeKeyListener("positionedLines", zoom);
+    editor.zoomFit?.();
+  };
+  sceneSettings.selectedGlyph = null;
+  sceneSettingsController.addKeyListener("positionedLines", zoom);
+  sceneSettings.text = text;
+}
+
+/** A measurement for people: at most one decimal, and a dash for nothing. */
+export function formatNumber(value) {
+  if (value == null || !Number.isFinite(value)) {
+    return "—";
+  }
+  const rounded = Math.round(value * 10) / 10;
+  return String(rounded);
+}

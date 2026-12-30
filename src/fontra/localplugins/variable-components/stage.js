@@ -1,20 +1,11 @@
 // stage.js — a letter made of strokes, with sliders under it.
 
+import { svg } from "../_shared/dom.js";
 import { svgPath } from "./lab.js";
 import { AXES, LETTERS, WORD, X_HEIGHT, copyLetter, settingsOf } from "./stroke.js";
 import { translate } from "./texts.js";
 
-const SVG = "http://www.w3.org/2000/svg";
 const PAD = 30;
-
-function svg(tag, attributes, ...children) {
-  const element = document.createElementNS(SVG, tag);
-  for (const [name, value] of Object.entries(attributes)) {
-    element.setAttribute(name, value);
-  }
-  element.append(...children);
-  return element;
-}
 
 function picture([xMin, yMin, xMax, yMax], label, ...layers) {
   const guide = (y) =>

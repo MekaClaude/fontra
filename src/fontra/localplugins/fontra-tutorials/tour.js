@@ -21,6 +21,7 @@
 
 import { TOURS } from "./tours/index.js";
 import { el } from "./tours/lib.js";
+import { translate, translateDocument } from "./texts.js";
 import {
   loadLearningProgress,
   updateLearningProgress,
@@ -33,12 +34,12 @@ const POLL = 300; // ms, between two looks at a step's `until`
 const NARROW = 900; // px: below, the bubble sits at the bottom of the screen
 
 // Where a step on another page is, said in the bubble.
-const VIEW_NAMES = {
+const VIEW_NAMES = translateDocument({
   fontoverview: "the Font overview (Font menu › Font overview)",
   fontinfo: "Font Info (Font menu › Font Info)",
   applicationsettings: "Settings (Fontra menu › Application settings)",
-};
-const PANEL_NAMES = {
+});
+const PANEL_NAMES = translateDocument({
   "font-info-panel": "Font info",
   "axes-panel": "Axes",
   "sources-panel": "Sources",
@@ -51,7 +52,7 @@ const PANEL_NAMES = {
   "shortcuts-panel": "Shortcuts",
   "display-language-panel": "Display language",
   "clipboard-panel": "Clipboard",
-};
+});
 
 const STYLE = `
 .fontra-tour, .fontra-tour-ring { box-sizing: border-box; }
@@ -251,7 +252,7 @@ export class Tour {
     const view = stepView(this.tour, step);
     if (view === "editor") return null;
     const panel = step.hash && PANEL_NAMES[step.hash] ? `, ${PANEL_NAMES[step.hash]}` : "";
-    return el("p", { class: "where" }, el("b", {}, "Where: "), `in ${VIEW_NAMES[view] || view}${panel}.`);
+    return el("p", { class: "where" }, el("b", {}, translate("Where: ")), translate("in %0.", `${VIEW_NAMES[view] || view}${panel}`));
   }
 
   show(index) {
@@ -269,25 +270,25 @@ export class Tour {
     const parts = [
       el("span", { class: "arrow", hidden: "" }),
       count ? el("span", { class: "count" }, count) : null,
-      el("h3", {}, step.title, el("span", { class: "check", "aria-label": "done" }, "✓")),
+      el("h3", {}, step.title, el("span", { class: "check", "aria-label": translate("done") }, "✓")),
       this.where(),
       el("p", {}, forKeyboard(step.text)),
       step.learn
-        ? el("p", { class: "more" }, el("a", { class: "learn", href: step.learn, target: "_blank", rel: "noopener" }, "Learn more ↗"))
+        ? el("p", { class: "more" }, el("a", { class: "learn", href: step.learn, target: "_blank", rel: "noopener" }, translate("Learn more ↗")))
         : null,
       el(
         "div",
         { class: "row" },
         el("span", { class: "grow" }),
-        first ? null : el("button", { type: "button", class: "plain", onclick: () => this.back() }, "Back"),
+        first ? null : el("button", { type: "button", class: "plain", onclick: () => this.back() }, translate("Back")),
         last
           ? null
-          : el("button", { type: "button", class: "link", onclick: () => this.end("skipped") }, step.skip || "Skip"),
+          : el("button", { type: "button", class: "link", onclick: () => this.end("skipped") }, step.skip || translate("Skip")),
         last && TOURS[this.tour.then]
           ? el(
               "button",
               { type: "button", class: "plain", onclick: () => this.keepGoing() },
-              "Keep going: " + TOURS[this.tour.then].title
+              translate("Keep going: %0", TOURS[this.tour.then].title)
             )
           : null,
         this.primary
@@ -317,9 +318,9 @@ export class Tour {
     let text;
     let waiting = false;
     if (step.until && !this.done) {
-      text = "I did it";
+      text = translate("I did it");
       waiting = true;
-    } else text = step.next || (last ? "Done" : "Next");
+    } else text = step.next || translate(last ? "Done" : "Next");
     this.primary.textContent = text;
     this.primary.classList.toggle("waiting", waiting);
   }

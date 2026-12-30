@@ -164,6 +164,20 @@ describe("studio-layout tests", () => {
     ]);
   });
 
+  it("shows the feature panels in their own workspace only", () => {
+    const panels = ["feature-builder", "feature-code"];
+    for (const [name, workspace] of Object.entries(studio.BUILTIN_WORKSPACES)) {
+      let result = studio.normalizeLayout(workspace);
+      for (const identifier of panels) {
+        result = studio.adoptPanel(result, identifier, "right");
+        expect(
+          studio.isPanelShown(result, identifier),
+          `${name}: ${identifier}`
+        ).to.equal(name === "features");
+      }
+    }
+  });
+
   it("saves, applies and deletes workspaces", () => {
     let state = { ...studio.defaultStudioState(), current: layout };
     state = studio.saveWorkspace(state, "draw"); // same name as a built-in one

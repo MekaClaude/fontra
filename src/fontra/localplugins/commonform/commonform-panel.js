@@ -19,7 +19,7 @@ import {
 import { buildQuery, collectCandidates, selectContour } from "./commonform-font.js";
 import { state, clearSearch, tierEnabled } from "./commonform-state.js";
 import { el } from "../_shared/dom.js";
-import { Panel } from "../_shared/panel.js";
+import { Panel, formatNumber } from "../_shared/panel.js";
 import { addGlyphsToText } from "../_shared/scene.js";
 import { translate } from "./texts.js";
 
@@ -71,7 +71,6 @@ export default class CommonformPanel extends Panel {
       background: var(--ui-element-background-color); color: var(--ui-element-foreground-color); opacity: .8; }
     .cf-table th:first-child, .cf-table td:first-child { text-align: left; }
     .cf-table td { padding: 2px 4px; text-align: right; font-variant-numeric: tabular-nums; }
-    .cf-table tr.cf-bad td { color: var(--ui-error-color); }
     .cf-table tr.cf-near td { color: var(--ui-warning-color); }
     .cf-glyph-button { height: auto; background: none; border: none; padding: 0; font: inherit; color: var(--accent-color);
       cursor: pointer; text-decoration: underline; }
@@ -639,14 +638,6 @@ export default class CommonformPanel extends Panel {
             : "cf-hint";
     this._status.className = `cf-status ${colourClass}`;
   }
-}
-
-function formatNumber(value) {
-  if (value == null || !Number.isFinite(value)) {
-    return "—";
-  }
-  const rounded = Math.round(value * 10) / 10;
-  return String(rounded);
 }
 
 if (!customElements.get("panel-commonform-plugin")) {

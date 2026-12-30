@@ -83,7 +83,7 @@ export class FontController {
     this._rootObject.axes = ensureDenseAxes(await this.font.getAxes());
     this._rootObject.sources = ensureDenseSources(await this.font.getSources());
     this._rootObject.unitsPerEm = await this.font.getUnitsPerEm();
-    this._rootObject.customData = await this.font.getCustomData();
+    this._rootObject.customData = (await this.font.getCustomData()) ?? {};
     this._rootObject.metaInfo = await this.font.getMetaInfo();
     this._rootClassDef = (await getClassSchema())["Font"];
     this.backendInfo = await this.font.getBackEndInfo();
@@ -797,6 +797,59 @@ export class FontController {
     this.notifyEditListeners("editFinal", senderID);
   }
 
+  // Can data that only this app knows about be saved in the font?
+  get canStoreCustomData() {
+    return !this.readOnly && !!this.backendInfo?.features?.["custom-data"];
+  }
+
+  /**
+   * Edit one item of the custom data of the font. `editFunc` gets the value that is
+   * there, or a new object, and can change it, or return another one. An empty object
+   * is removed. This is not a step in the undo history.
+   *
+   * Never store null: some font formats can't, and the original Fontra stops with an
+   * error on export.
+   */
+  async editCustomDataItem(key, editFunc, editLabel, senderID) {
+    const root = { customData: this.customData };
+    const changes = recordChanges(root, (root) =>
+      editItem(root.customData, key, editFunc)
+    );
+    if (changes.hasChange) {
+      await this.postChange(
+        changes.change,
+        changes.rollbackChange,
+        editLabel ?? `edit ${key}`,
+        senderID
+      );
+    }
+    return changes.hasChange;
+  }
+
+  /**
+   * The same for the custom data of a glyph. Not in the undo history of the glyph, and
+   * also possible if the glyph is locked, as that is about the outline.
+   */
+  async editGlyphCustomDataItem(glyphName, key, editFunc, editLabel, senderID) {
+    const glyph = (await this.getGlyph(glyphName))?.glyph;
+    if (!glyph) {
+      throw new Error(`glyph "${glyphName}" does not exist`);
+    }
+    const changes = recordChanges(glyph, (glyph) =>
+      editItem(glyph.customData, key, editFunc)
+    );
+    if (changes.hasChange) {
+      const path = ["glyphs", glyphName];
+      await this.postChange(
+        consolidateChanges(changes.change, path),
+        consolidateChanges(changes.rollbackChange, path),
+        editLabel ?? `edit ${key}`,
+        senderID
+      );
+    }
+    return changes.hasChange;
+  }
+
   async applyChange(change, isExternalChange) {
     if (!isExternalChange && this.readOnly) {
       console.log("can't edit font in read-only mode");
@@ -1481,6 +1534,27 @@ class InstanceRequestQueue {
       this.requests.delete(requestID);
     }
   }
+}
+
+function editItem(customData, key, editFunc) {
+  if (!(key in customData)) {
+    const value = {};
+    const newValue = editFunc(value) ?? value;
+    if (!isObjectEmpty(newValue)) {
+      customData[key] = newValue;
+    }
+    return;
+  }
+  const newValue = editFunc(customData[key]);
+  if (isObjectEmpty(newValue ?? customData[key])) {
+    delete customData[key];
+  } else if (newValue !== undefined) {
+    customData[key] = newValue;
+  }
+}
+
+function isObjectEmpty(value) {
+  return Object.keys(value).length === 0;
 }
 
 function makeBackgroundImageIdentifierMapping(backgroundImageData) {

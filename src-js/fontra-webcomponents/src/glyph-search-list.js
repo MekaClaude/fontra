@@ -9,6 +9,7 @@ import {
   makeUPlusStringFromCodePoint,
   throttleCalls,
 } from "@fontra/core/utils.ts";
+import { getPartKind } from "./glyph-cell.js";
 import { GlyphSearchField } from "./glyph-search-field.js";
 import { UIList } from "./ui-list.js";
 import { translateText } from "@fontra/core/translate-text.js";
@@ -201,15 +202,6 @@ export class GlyphSearchList extends SimpleElement {
   getFilteredGlyphNames() {
     return this.glyphNamesList.items.map((item) => item.glyphName);
   }
-}
-
-function getPartKind(glyphName) {
-  for (const kind of ["part", "corner", "smart"]) {
-    if (glyphName?.startsWith(`_${kind}.`)) {
-      return kind;
-    }
-  }
-  return null;
 }
 
 customElements.define("glyph-search-list", GlyphSearchList);

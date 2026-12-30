@@ -2,6 +2,7 @@
 // font-edit.js, after a press on a button that says so, and with an Undo.
 
 import { el as domEl } from "../_shared/dom.js";
+import { openPage, showSidebarPanel, showText } from "../_shared/panel.js";
 import {
   LESSONS,
   changedLetter,
@@ -120,9 +121,9 @@ export class VariableComponentsPanel extends HTMLElement {
   perform(action) {
     const [kind, argument] = action.split(":");
     if (kind === "text") {
-      this._showText(argument);
+      showText(this.editorController, argument);
     } else if (kind === "fontinfo") {
-      this._openFontInfo(argument);
+      openPage(this.editorController, "fontinfo", argument);
     } else if (kind === "workshop") {
       this.workshop = argument;
       this.open("workshop");
@@ -144,33 +145,6 @@ export class VariableComponentsPanel extends HTMLElement {
     }[kind];
   }
 
-  /** Set the text, and zoom out to all of it once it has been laid out. */
-  _showText(text) {
-    const editor = this.editorController;
-    const { sceneSettings, sceneSettingsController } = editor.sceneController;
-    if (sceneSettings.text === text) {
-      editor.zoomFit?.();
-      return;
-    }
-    const zoom = () => {
-      sceneSettingsController.removeKeyListener("positionedLines", zoom);
-      editor.zoomFit?.();
-    };
-    sceneSettings.selectedGlyph = null;
-    sceneSettingsController.addKeyListener("positionedLines", zoom);
-    sceneSettings.text = text;
-  }
-
-  _openFontInfo(page) {
-    const url = new URL(globalThis.location);
-    url.pathname = url.pathname.replace(/\/[^/]+\.html$/, "/fontinfo.html");
-    url.hash = `#${page}`;
-    globalThis.open(
-      url.toString(),
-      `fontra.fontinfo.${this.editorController.projectIdentifier || "font"}`
-    );
-  }
-
   /** Show something in one of the other learning panels. */
   _openPanel(tagName, panelId, pluginName, go) {
     const panel = document.querySelector(tagName);
@@ -179,11 +153,7 @@ export class VariableComponentsPanel extends HTMLElement {
       return;
     }
     go(panel);
-    // toggleSidebar() closes a panel that is already open.
-    const tab = document.querySelector(`.sidebar-tab[data-sidebar-name="${panelId}"]`);
-    if (!tab?.classList.contains("selected")) {
-      this.editorController.toggleSidebar(panelId, true);
-    }
+    showSidebarPanel(this.editorController, panelId);
   }
 
   // --- the open font ---------------------------------------------------------

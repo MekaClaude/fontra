@@ -241,7 +241,7 @@ export function generateAutoFeatures(glyphMap) {
 // Markers inside a feature block, such as the `# Automatic Code` insertion
 // points Fontra uses in `feature kern` and `feature curs`, are ignored: they
 // mark where generated kerning code goes, not the end of the user's code.
-function findAutoFeatureMarkerIndex(lines) {
+export function findAutoFeatureMarkerIndex(lines) {
   let depth = 0;
   let legacyMarkerIndex = -1;
   for (let i = 0; i < lines.length; i++) {

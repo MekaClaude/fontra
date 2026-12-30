@@ -18,6 +18,7 @@ module.exports = (_env, argv) => {
             editor: require.resolve("@fontra/views-editor/editor.html"),
             featureguide: require.resolve("@fontra/views-editor/featureguide.html"),
             images: require.resolve("@fontra/views-editor/images.html"),
+            testpage: require.resolve("@fontra/views-editor/testpage.html"),
             fontinfo: require.resolve("@fontra/views-fontinfo/fontinfo.html"),
             fontoverview:
               require.resolve("@fontra/views-fontoverview/fontoverview.html"),

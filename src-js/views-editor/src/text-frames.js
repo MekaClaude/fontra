@@ -7,6 +7,7 @@ import {
   diffStates,
   getFrameText,
   getTextFramesState,
+  keepFrames,
   moveFrame,
   offsetPositionedLine,
   removeFrame,
@@ -31,7 +32,14 @@ export class TextFrames {
     if (diff) {
       const info = { label, glyphEditCount: this.glyphEditCount };
       this.undoStack.pushUndoRecord({ diff, info });
+      this._keepChangedFrames(diff);
     }
+  }
+
+  // From now on these are saved in the font
+  _keepChangedFrames(diff) {
+    const ids = diff.changes.map(({ id }) => id);
+    this.sceneSettings.textFrames = keepFrames(this.state, ids).frames;
   }
 
   // Return the info of the change that is next to be undone, if it came after the
@@ -46,6 +54,7 @@ export class TextFrames {
   doUndoRedo(isRedo) {
     const { diff } = this.undoStack.popUndoRedoRecord(isRedo);
     this.setState(applyDiff(this.state, diff, isRedo));
+    this._keepChangedFrames(diff);
   }
 
   get state() {

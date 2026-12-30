@@ -743,7 +743,13 @@ export class SceneController {
     if (!this.autoViewBox) {
       return;
     }
-    let bounds = this.getSceneBounds();
+    // Show the text that the editor was opened with, also if there are other pieces
+    const { frames, activeId } = this.textFrames.state;
+    const isOpenedText = !frames.find(({ id }) => id === activeId).kept;
+    let bounds =
+      (isOpenedText &&
+        this.sceneModel.getSceneBounds(this.sceneSettings.positionedLines)) ||
+      this.getSceneBounds();
     if (!bounds) {
       return;
     }

@@ -23,7 +23,7 @@ import { getPresetNames, loadPreset } from "./cadence-presets.js";
 import { state } from "./cadence-state.js";
 import { controlStyles } from "../_shared/controls.js";
 import { el } from "../_shared/dom.js";
-import { Panel } from "../_shared/panel.js";
+import { Panel, formatNumber } from "../_shared/panel.js";
 import { translate } from "./texts.js";
 
 // `el` is imported from ../_shared/dom.js (single source of truth).
@@ -1293,14 +1293,6 @@ export default class CadenceSpacerPanel extends Panel {
   _requestCanvasUpdate() {
     this.editorController.canvasController?.requestUpdate();
   }
-}
-
-function formatNumber(value) {
-  if (value == null || !Number.isFinite(value)) {
-    return "—";
-  }
-  const rounded = Math.round(value * 10) / 10;
-  return String(rounded);
 }
 
 function formatSummary(result) {

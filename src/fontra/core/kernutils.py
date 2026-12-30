@@ -6,8 +6,6 @@ from typing import Any
 
 from fontTools.feaLib.error import FeatureLibError
 from fontTools.fontBuilder import FontBuilder
-from ufo2ft.featureWriters.kernFeatureWriter import unicodeBidiType
-from ufo2ft.util import classifyGlyphs
 
 from .classes import FontAxis, Kerning
 
@@ -116,6 +114,11 @@ def classifyGlyphsByDirection(
     }
 
     nameBasedSubstitutions = makeNameBasedSubstitutions(glyphMap.keys())
+
+    # Imported here, because ufo2ft loads a font compiler, with some 150 modules. The
+    # server doesn't need those for most fonts.
+    from ufo2ft.featureWriters.kernFeatureWriter import unicodeBidiType
+    from ufo2ft.util import classifyGlyphs
 
     classifications = classifyGlyphs(
         unicodeBidiType, cmap=cmap, extra_substitutions=nameBasedSubstitutions

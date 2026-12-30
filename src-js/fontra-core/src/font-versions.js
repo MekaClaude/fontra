@@ -17,6 +17,7 @@ import {
   getSiblingIdentifier,
   groupByDay,
 } from "./font-versions-support.js";
+import { packProject } from "./pack-project.js";
 import { getFontName } from "./utils.ts";
 
 const PREVIEWS_PER_PAGE = 60; // the server gives at most 100 at once
@@ -29,6 +30,9 @@ export function registerVersionActions(fontController, projectIdentifier) {
   );
   registerActionCallbacks("action.duplicate-font", () =>
     duplicateFont(fontController, projectIdentifier)
+  );
+  registerActionCallbacks("action.pack-project", () =>
+    packProject(fontController, { formatSize, showError })
   );
 }
 

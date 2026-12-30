@@ -1365,6 +1365,82 @@ export const texts = {
     "Votre contour ne change pas. Pour annuler, utilisez le message en haut du panneau.",
   "Double-click the n in the editor. The old letter is behind it, on the same baseline.":
     "Double-cliquez sur le n dans l’éditeur. La lettre ancienne est derrière lui, sur la même ligne de base.",
+  "Adds ligatures, small capitals, fractions and other OpenType features without code. You see each one on your own letters first.":
+    "Ajoute des ligatures, des petites capitales, des fractions et d’autres fonctions OpenType sans code. Vous voyez d’abord chacune sur vos propres lettres.",
+  "Feature Builder": "Assistant de fonctions",
+  "Choose the Features workspace at the top of the editor.":
+    "Choisissez l’espace Fonctions en haut de l’éditeur.",
+  "Pick a feature. The example shows what it does, and “On your own letters” shows it in your font.":
+    "Choisissez une fonction. L’exemple montre son effet, et « Sur vos propres lettres » la montre dans votre police.",
+  "Is a glyph missing? Click “Make it” and the app makes a first version for you to draw over.":
+    "Il manque un glyphe ? Cliquez sur « Créer » : l’application en prépare une première version, à redessiner.",
+  "Click “Add to my font”. The result appears on the canvas, and Undo takes it back.":
+    "Cliquez sur « Ajouter à ma police ». Le résultat apparaît sur le canevas, et « Annuler » revient en arrière.",
+  "Open “See the code” to read what the app wrote, line by line.":
+    "Ouvrez « Voir le code » pour lire, ligne par ligne, ce que l’application a écrit.",
+  "A first feature should take a minute. You see the result, and the code comes after that.":
+    "Une première fonction doit prendre une minute. Vous voyez le résultat, le code vient ensuite.",
+  "Your first ligature or stylistic set.":
+    "Votre première ligature ou votre premier jeu stylistique.",
+  "Finding out which features your font is ready for.":
+    "Savoir quelles fonctions votre police peut déjà recevoir.",
+  "Learning feature code from your own letters.":
+    "Apprendre le code des fonctions à partir de vos propres lettres.",
+  "Features workspace → Features": "Espace Fonctions → Fonctions",
+  "Feature Code beside the canvas": "Code des fonctions à côté du canevas",
+  "The OpenType code of the font next to your letters, with snippets, an explanation of each line and help with mistakes.":
+    "Le code OpenType de la police à côté de vos lettres, avec des modèles, une explication de chaque ligne et une aide en cas d’erreur.",
+  "Choose the Features workspace. The code is on the right.":
+    "Choisissez l’espace Fonctions. Le code est à droite.",
+  "Click “Snippets” and pick one. It says so when your font doesn't have the glyphs of the example yet.":
+    "Cliquez sur « Modèles » et choisissez-en un. Il signale les glyphes de l’exemple que votre police n’a pas encore.",
+  "Press Tab to go from one part of the snippet to the next.":
+    "Appuyez sur Tab pour passer d’une partie du modèle à la suivante.",
+  "Click a line to read what it does, under the code.":
+    "Cliquez sur une ligne pour lire son effet, sous le code.",
+  "Click a message to go to the mistake.":
+    "Cliquez sur un message pour aller à l’erreur.",
+  "Code is easier to learn when every line says what it does and the letters are next to it.":
+    "Le code s’apprend mieux quand chaque ligne dit ce qu’elle fait et que les lettres sont à côté.",
+  "Writing rules that the Feature Builder doesn't have.":
+    "Écrire des règles que l’assistant ne propose pas.",
+  "Repairing a mistake that stops all features.":
+    "Corriger une erreur qui bloque toutes les fonctions.",
+  "Features workspace → Code": "Espace Fonctions → Code",
+  "Font menu → OpenType Features (larger)":
+    "Menu Police → Fonctions OpenType (en plus grand)",
+  "Add your first OpenType feature, without writing code.":
+    "Ajouter votre première fonction OpenType, sans écrire de code.",
+  "Open Features.": "Ouvrez Fonctions.",
+  "The Features workspace at the top of the editor has everything together.":
+    "L’espace Fonctions, en haut de l’éditeur, réunit tout.",
+  "Click “Ligatures” and look at the example.":
+    "Cliquez sur « Ligatures » et regardez l’exemple.",
+  "“Before” is what people type. “After” is what they see.":
+    "« Avant » : ce que l’on saisit. « Après » : ce que l’on voit.",
+  "Is a glyph missing in your font? Click “Make it” for a first version.":
+    "Il manque un glyphe dans votre police ? Cliquez sur « Créer » pour une première version.",
+  "It is a new glyph. The letters it comes from do not change.":
+    "C’est un nouveau glyphe. Les lettres d’origine ne changent pas.",
+  "Click “Add to my font”, and see the ligature on the canvas.":
+    "Cliquez sur « Ajouter à ma police » et regardez la ligature sur le canevas.",
+  "Undo in the message takes it back.":
+    "« Annuler », dans le message du panneau, revient en arrière.",
+  "Open “See the code” to read what the app wrote for you.":
+    "Ouvrez « Voir le code » pour lire ce que l’application a écrit pour vous.",
+  "Put a snippet in the code and read what it does.":
+    "Insérer un modèle dans le code et lire ce qu’il fait.",
+  "Open Feature Code.": "Ouvrez Code des fonctions.",
+  "Click “Snippets” and insert “Swap one letter”.":
+    "Cliquez sur « Modèles » et insérez « Remplacer une lettre ».",
+  "The names are examples. The snippet tells which of them your font doesn't have.":
+    "Les noms sont des exemples. Le modèle indique ceux que votre police n’a pas.",
+  "Press Tab to go to the next name, and type the glyph you want.":
+    "Appuyez sur Tab pour passer au nom suivant, et saisissez le glyphe voulu.",
+  "Read under the code what the line does. Is there a message? Click it to go to the mistake.":
+    "Lisez sous le code ce que fait la ligne. Un message s’affiche ? Cliquez dessus pour aller à l’erreur.",
+  "Ctrl+Z (Cmd+Z on a Mac) in the code takes your changes back.":
+    "Ctrl+Z (Cmd+Z sur un Mac) dans le code annule vos changements.",
   "Versions and Duplicate": "Versions et duplication",
   "Save versions of a font, see which glyphs changed, and go back with the whole font or with single glyphs.":
     "Enregistrez des versions d’une police, voyez quels glyphes ont changé et revenez en arrière, pour toute la police ou pour certains glyphes.",
@@ -1436,4 +1512,49 @@ export const texts = {
     "Sous « Utilisé dans », cliquez sur le nom du glyphe pour l’ouvrir, puis dessinez par-dessus l’image.",
   "Back on the Images page, drag a side of the crop, and click “Update in glyphs”. The crop changes, and the letter stays in its place.":
     "De retour sur la page Images, tirez un côté du recadrage et cliquez sur « Mettre à jour dans les glyphes ». Le recadrage change et la lettre reste à sa place.",
+  "Test Page: your font on paper": "Page d’épreuve : votre police sur le papier",
+  "See your font on a real page, from A6 to B2: a title, an introduction, body copy and a caption, in the colors you choose.":
+    "Voyez votre police sur une vraie page, de l’A6 au B2 : un titre, un chapô, du texte courant et une légende, dans les couleurs de votre choix.",
+  "Choose Font › Test Page. The page starts with a sample text, so there is something to look at right away.":
+    "Choisissez Police › Page d’épreuve. La page contient déjà un texte type : vous avez tout de suite quelque chose à regarder.",
+  "Choose a format, such as A4 or B2, and set the margins.":
+    "Choisissez un format, par exemple A4 ou B2, et réglez les marges.",
+  "Click a text on the page to change its words, size, line height, tracking, alignment and columns.":
+    "Cliquez sur un texte de la page pour modifier ses mots, son corps, son interlignage, son interlettrage, son alignement et ses colonnes.",
+  "Click a color pair, or choose your own colors for the text and the background. The contrast tells you if the text is easy to read. Press X to swap the colors.":
+    "Cliquez sur une paire de couleurs, ou choisissez vous-même celles du texte et du fond. Le contraste vous indique si le texte est facile à lire. Appuyez sur X pour inverser les couleurs.",
+  "Choose a master, or move the axis sliders, to test another weight of the font.":
+    "Choisissez un master, ou déplacez les curseurs des axes, pour essayer une autre graisse de la police.",
+  "Click “Save as PDF…” to print the page, or “Save as Picture…” to show it to somebody.":
+    "Cliquez sur « Enregistrer en PDF… » pour imprimer la page, ou sur « Enregistrer en image… » pour la montrer à quelqu’un.",
+  "Letters that look right one by one can still make a restless page. You find that out in a real text, at a real size.":
+    "Des lettres réussies une à une peuvent donner une page agitée. On ne le voit que dans un vrai texte, au vrai corps.",
+  "Checking spacing and color of the text at 9 or 10 points.":
+    "Vérifier l’approche et le gris typographique en corps 9 ou 10.",
+  "Testing white letters on black, or on a colored background.":
+    "Essayer des lettres blanches sur fond noir ou sur un fond de couleur.",
+  "Seeing which letters are still missing for a real text.":
+    "Voir quelles lettres manquent encore pour composer un vrai texte.",
+  "Font › Test Page": "Police › Page d’épreuve",
+  "Look at your font as a reader does: on a page, in a real text.":
+    "Regarder votre police comme un lecteur : sur une page, dans un vrai texte.",
+  "Choose Font › Test Page.": "Choisissez Police › Page d’épreuve.",
+  "Letters that are not in the font yet show as empty frames. Click “Only use letters in the font” at the bottom for a text without them.":
+    "Les lettres qui ne sont pas encore dans la police apparaissent comme des cadres vides. Cliquez en bas sur « N’utiliser que les lettres de la police » pour obtenir un texte qui s’en passe.",
+  "Under “Format”, choose A4. Then click the percentage at the bottom right to see the page at real size, and read the body copy.":
+    "Sous « Format », choisissez A4. Cliquez ensuite sur le pourcentage en bas à droite pour voir la page en taille réelle, et lisez le texte courant.",
+  "“Whole page” at the bottom brings the whole page back.":
+    "« Page entière », en bas, affiche de nouveau toute la page.",
+  "Click the body copy on the page, and drag the “Size (pt)” slider to 9. Do the words still hold together?":
+    "Cliquez sur le texte courant dans la page et amenez le curseur « Corps (pt) » à 9. Les mots tiennent-ils encore ensemble ?",
+  "If you see holes or dark spots, look at the spacing of those letters first.":
+    "Si vous voyez des trous ou des taches sombres, regardez d’abord l’approche de ces lettres.",
+  "Under “Colors”, click white on black. Do the letters look bolder now?":
+    "Sous « Couleurs », cliquez sur la paire blanc sur noir. Les lettres paraissent-elles plus grasses ?",
+  "That is normal: light shapes seem to grow on a dark background. Press X to swap the colors and compare.":
+    "C’est normal : les formes claires semblent grossir sur un fond sombre. Appuyez sur X pour inverser les couleurs et comparer.",
+  "Click the title, and type the name of your font.":
+    "Cliquez sur le titre et tapez le nom de votre police.",
+  "Click “Save as PDF…”, and print the page at 100%. Paper shows things that a screen hides.":
+    "Cliquez sur « Enregistrer en PDF… » et imprimez la page à 100 %. Le papier montre ce que l’écran cache.",
 };

@@ -16,7 +16,7 @@ import threading
 import time
 import traceback
 import webbrowser
-from contextlib import aclosing
+from contextlib import aclosing, suppress
 from datetime import datetime
 from importlib.metadata import entry_points
 from random import uniform
@@ -193,6 +193,13 @@ def shouldUsePreviousExport():
     return applicationSettings.value("usePreviousExport", False, type=bool)
 
 
+projectFolderLabel = "Give each new font a project folder"
+
+
+def shouldMakeProjectFolder():
+    return applicationSettings.value("makeProjectFolder", True, type=bool)
+
+
 def shouldCheckForUpdates():
     return applicationSettings.value("checkForUpdates", True, type=bool)
 
@@ -218,6 +225,19 @@ class FontraApplication(QApplication):
             return super().event(event)
 
         return True
+
+
+moveFontLabel = "Move Font into a Project Folder..."
+
+# The keys are from fontra.core.projectfolder
+moveFontErrors = {
+    "no-project": "“%0” can’t be moved into a project folder.",
+    "has-project": "“%0” already has a project folder.",
+    "exists": "There is already a folder named “%0”.",
+    "shared-ufo": "“%0” uses the same UFO files.",
+    "outside": "The font uses “%0”, which is in another folder.",
+    "fixed-path": "The font finds “%0” by a path that would be wrong after moving it.",
+}
 
 
 def getFontPath(path, fileType, mapping):
@@ -448,6 +468,7 @@ class FontraMainWidget(QMainWindow):
         self.recentMenu = fileMenu.addMenu(translate("Open Recent"))
         self.recentMenu.setToolTipsVisible(True)
         self.recentMenu.aboutToShow.connect(self.updateRecentFilesMenu)
+        fileMenu.addAction(translate(moveFontLabel), self.moveIntoProjectFolder)
         fileMenu.addSeparator()
         closeAction = fileMenu.addAction(
             translate("Close"),
@@ -655,6 +676,7 @@ class FontraMainWidget(QMainWindow):
         self.openMenu.addAction(translate("New Font..."), self.newFont)
         self.openMenu.addAction(translate("Open Font..."), self.openFont)
         self.openMenu.addMenu(self.recentMenu)
+        self.openMenu.addAction(translate(moveFontLabel), self.moveIntoProjectFolder)
         self.openMenu.addSeparator()
         self.openMenu.addAction(translate("Preferences..."), self.preferences)
         self.openMenu.addAction(translate("AI Agents..."), self.showAIAgents)
@@ -694,6 +716,7 @@ class FontraMainWidget(QMainWindow):
             "new": self.newFont,
             "open": self.openFont,
             "quit": self.quit,
+            "aiAgents": self.showAIAgents,
         }
         self.setupNativeFrame()
         self.updateRecentList()
@@ -884,10 +907,27 @@ class FontraMainWidget(QMainWindow):
         applicationSettings.setValue("activeFolder", os.path.dirname(fontPath))
 
         from fontra.backends.populate import createNewFontAndPopulate
+        from fontra.core.projectfolder import getPathInProjectFolder, markProjectFolder
+
+        if shouldMakeProjectFolder():
+            fontPath = str(getPathInProjectFolder(fontPath))
+            if os.path.exists(fontPath):
+                # The file dialog only warned for a font next to the project folder
+                showMessageDialog(
+                    translate("There is already a font with this name"),
+                    translate(
+                        "It is in the project folder “%0”.", os.path.dirname(fontPath)
+                    ),
+                    parent=self,
+                )
+                return
 
         # Create a new empty project on disk
         try:
+            os.makedirs(os.path.dirname(fontPath), exist_ok=True)
             asyncio.run(createNewFontAndPopulate(fontPath))
+            if shouldMakeProjectFolder():
+                markProjectFolder(os.path.dirname(fontPath))
         except Exception as e:
             showMessageDialog(
                 translate("The new font could not be saved"), repr(e), parent=self
@@ -896,6 +936,40 @@ class FontraMainWidget(QMainWindow):
 
         if os.path.exists(fontPath):
             openFile(fontPath, self.port)
+
+    def moveIntoProjectFolder(self):
+        """Only if the user asks for it: fonts can be used by other apps"""
+        from fontra.core.projectfolder import moveIntoProjectFolder
+        from fontra.core.versions import VersionsError
+
+        dialog = OpenFontDialog(self, self.activeFolder)
+        dialog.setWindowTitle(translate(moveFontLabel).rstrip(".…"))
+        paths = dialog.fontPaths if dialog.exec() else []
+        for path in self._filterFontPaths(paths)[:1]:
+            path = path.resolve()
+            if any(isProjectAtPath(project, path) for project in self.openProjects):
+                showMessageDialog(
+                    translate("“%0” is open", path.name),
+                    translate("Close the font first."),
+                    parent=self,
+                )
+                return
+            try:
+                newPath = moveIntoProjectFolder(path)
+            except (OSError, VersionsError) as e:
+                message = moveFontErrors.get(getattr(e, "key", None))
+                showMessageDialog(
+                    translate("The font was not moved"),
+                    translate(message, *e.arguments) if message else str(e),
+                    parent=self,
+                )
+                return
+            recentFiles = applicationSettings.value("recentFiles", [], type=list)
+            applicationSettings.setValue(
+                "recentFiles",
+                [str(newPath) if p == str(path) else p for p in recentFiles],
+            )
+            openFile(newPath, self.port)
 
     def openFont(self):
         dialog = OpenFontDialog(self, self.activeFolder)
@@ -994,20 +1068,31 @@ class FontraMainWidget(QMainWindow):
 
         self.showMainWindow(True)
 
+        from fontra.core.projectfolder import exportsFolderName, getSubFolder
+
+        try:
+            exportsFolder = getSubFolder(sourcePath, exportsFolderName)
+        except OSError:
+            exportsFolder = None
+
         destPath, fileType = QFileDialog.getSaveFileName(
             self,
             translate("Export font..."),
-            os.path.join(self.activeFolder, sourcePath.stem),
+            os.path.join(exportsFolder or self.activeFolder, sourcePath.stem),
             exportExtensionMapping["." + fileExtension],
         )
 
         if not destPath:
             # User cancelled
+            if exportsFolder is not None:
+                with suppress(OSError):
+                    exportsFolder.rmdir()  # only if it is empty
             return
 
         destPath = getFontPath(destPath, fileType, exportFileTypesMapping)
 
-        applicationSettings.setValue("activeFolder", os.path.dirname(destPath))
+        if exportsFolder is None:
+            applicationSettings.setValue("activeFolder", os.path.dirname(destPath))
 
         destPath = pathlib.Path(destPath)
 
@@ -1388,6 +1473,19 @@ class PreferencesWindow(QWidget):
         formLayout.addRow(translate("Plugins folder:"), pluginsFolderLayout)
         formLayout.addRow("", self.restartNote)
 
+        projectFolderCheckBox = CheckBox(translate(projectFolderLabel))
+        projectFolderCheckBox.setToolTip(
+            translate(
+                "A folder with the name of the font, that also has its exports, test "
+                "prints and large scans."
+            )
+        )
+        projectFolderCheckBox.setChecked(shouldMakeProjectFolder())
+        projectFolderCheckBox.toggled.connect(
+            lambda s: applicationSettings.setValue("makeProjectFolder", s)
+        )
+        formLayout.addRow("", projectFolderCheckBox)
+
         previousExportCheckBox = CheckBox(translate(usePreviousExportLabel))
         previousExportCheckBox.setToolTip(
             translate(
@@ -1675,6 +1773,13 @@ def openFile(path, port):
     openFontURL(f"http://localhost:{port}/{view}.html?{urlParams}{urlFragment}")
 
 
+def isProjectAtPath(projectIdentifier, path):
+    projectPath = pathlib.Path(projectIdentifier)
+    if not projectPath.drive:
+        projectPath = pathlib.Path("/" + projectIdentifier)
+    return projectPath.resolve() == path
+
+
 def getPathFromURL(url):
     """The path of the font that is open in one of our pages, see openFile()"""
     project = parse_qs(url.query(QUrl.ComponentFormattingOption.FullyEncoded)).get(
@@ -1813,6 +1918,8 @@ class SingleInstanceServer(QObject):
     def __init__(self, mainWindow):
         super().__init__()
         self.mainWindow = mainWindow
+        self.pathsToReopen = None  # A list when we are quitting
+        self.mustReopen = False
         self.server = QLocalServer(self)
         self.server.newConnection.connect(self.newConnection)
         self.server.setSocketOptions(QLocalServer.SocketOption.UserAccessOption)
@@ -1824,6 +1931,8 @@ class SingleInstanceServer(QObject):
 
     def newConnection(self):
         socket = self.server.nextPendingConnection()
+        if socket is None:
+            return
         socket.disconnected.connect(socket.deleteLater)
         socket.readyRead.connect(lambda: self.readPaths(socket))
         if socket.bytesAvailable():
@@ -1840,10 +1949,48 @@ class SingleInstanceServer(QObject):
         if not isinstance(paths, list):
             return
         socket.disconnectFromServer()
-        if paths:
-            self.mainWindow.openFiles([p for p in paths if isinstance(p, str)])
+        paths = [p for p in paths if isinstance(p, str)]
+        if self.pathsToReopen is not None:
+            self.pathsToReopen.extend(paths)
+            self.mustReopen = True
+        elif paths:
+            self.mainWindow.openFiles(paths)
         else:
             self.mainWindow.showMainWindow()
+
+    # While we are quitting, the last edits may still have to be written. If the app is
+    # started again in the meantime, that has to wait: the font on disk is not complete.
+    # So we remember it, and start the app when we are done.
+
+    def startQuitting(self):
+        self.pathsToReopen = []
+        self.server.newConnection.disconnect(self.newConnection)
+
+    def checkConnections(self):
+        """There is no event loop anymore, so ask"""
+        while (
+            self.server.hasPendingConnections()
+            or self.server.waitForNewConnection(0)[0]
+        ):
+            socket = self.server.nextPendingConnection()
+            if socket is None:
+                break
+            if socket.bytesAvailable() or socket.waitForReadyRead(1000):
+                self.readPaths(socket)
+
+    def close(self):
+        self.checkConnections()
+        self.server.close()
+
+    def reopen(self):
+        if not self.mustReopen:
+            return
+        command = [sys.executable, *self.pathsToReopen]
+        if not getattr(sys, "frozen", False):
+            command.insert(1, os.path.abspath(__file__))
+        # Tell PyInstaller that this is not one of our own helper processes
+        environment = {**os.environ, "PYINSTALLER_RESET_ENVIRONMENT": "1"}
+        subprocess.Popen(command, env=environment)
 
 
 def importFontWindowManager():
@@ -1865,11 +2012,13 @@ def logException(*exceptionInfo):
     logging.error("Unexpected error", exc_info=exceptionInfo)
 
 
-def waitForFonts(serverProcess, fontsAreSaved, timeout=180):
+def waitForFonts(serverProcess, fontsAreSaved, timeout=180, whileWaiting=None):
     """Wait until the server has written all edits. The timeout is only for a server
     that hangs: it is far longer than saving the largest fonts takes."""
     endTime = time.monotonic() + timeout
     while serverProcess.is_alive() and time.monotonic() < endTime:
+        if whileWaiting is not None:
+            whileWaiting()
         if fontsAreSaved.wait(0.1):
             return True
     return fontsAreSaved.is_set()
@@ -1931,7 +2080,13 @@ def main():
         thread.join()
         # The last edits can still be waiting, while a version of a large font is saved.
         # Never end the server before they are written.
-        waitForFonts(serverProcess, fontsAreSaved)
+        if singleInstanceServer is not None:
+            singleInstanceServer.startQuitting()
+        waitForFonts(
+            serverProcess,
+            fontsAreSaved,
+            whileWaiting=singleInstanceServer and singleInstanceServer.checkConnections,
+        )
         # Give the server a moment to shutdown gracefully before forcing termination.
         serverProcess.join(timeout=5)
         if serverProcess.is_alive():
@@ -1942,8 +2097,12 @@ def main():
                 else:
                     p.terminate()
             serverProcess.join()
+        if singleInstanceServer is not None:
+            singleInstanceServer.close()
         if mainWindow.updateToInstall is not None:
             updater.launchInstaller(mainWindow.updateToInstall)
+        elif singleInstanceServer is not None:
+            singleInstanceServer.reopen()
 
     app.aboutToQuit.connect(cleanup)
 
@@ -1955,8 +2114,7 @@ def main():
     mainWindow = FontraMainWidget(port, parentWatchWrite)
     app.fileOpenedSignal.connect(lambda path: mainWindow.openFiles([path]))
 
-    if singleInstance:
-        singleInstanceServer = SingleInstanceServer(mainWindow)  # noqa: F841
+    singleInstanceServer = SingleInstanceServer(mainWindow) if singleInstance else None
 
     # The native styles only partly follow our colors
     app.setStyle("Fusion")

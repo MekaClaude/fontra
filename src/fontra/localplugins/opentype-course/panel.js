@@ -5,6 +5,7 @@
 // a press on "Add to my font", and its Undo.
 
 import { el as domEl } from "../_shared/dom.js";
+import { openPage, showSidebarPanel, showText } from "../_shared/panel.js";
 import {
   LESSONS,
   countDone,
@@ -121,12 +122,12 @@ export class OpenTypeCoursePanel extends HTMLElement {
     const [kind, ...rest] = action.split(":");
     const argument = rest.join(":");
     if (kind === "text") {
-      this._showText(argument);
+      showText(this.editorController, argument.replaceAll("\\n", "\n"));
     } else if (kind === "try") {
       const [tag, ...text] = argument.split(":");
       this._tryFeature(tag, text.join(":"));
     } else if (kind === "fontinfo") {
-      this._openFontInfo(argument);
+      openPage(this.editorController, "fontinfo", argument);
     } else {
       this.open(kind);
     }
@@ -143,27 +144,9 @@ export class OpenTypeCoursePanel extends HTMLElement {
     }[kind];
   }
 
-  /** Set the text, and zoom out to all of it once it has been laid out. */
-  _showText(text) {
-    const editor = this.editorController;
-    const { sceneSettings, sceneSettingsController } = editor.sceneController;
-    text = text.replaceAll("\\n", "\n");
-    if (sceneSettings.text === text) {
-      editor.zoomFit?.();
-      return;
-    }
-    const zoom = () => {
-      sceneSettingsController.removeKeyListener("positionedLines", zoom);
-      editor.zoomFit?.();
-    };
-    sceneSettings.selectedGlyph = null;
-    sceneSettingsController.addKeyListener("positionedLines", zoom);
-    sceneSettings.text = text;
-  }
-
   async _tryFeature(tag, text) {
     const { sceneSettings } = this.editorController.sceneController;
-    if (text) this._showText(text);
+    if (text) showText(this.editorController, text.replaceAll("\\n", "\n"));
     sceneSettings.applyTextShaping = true;
     sceneSettings.featureSettings = { ...sceneSettings.featureSettings, [tag]: true };
     const tags = await this._tagsInFont();
@@ -180,16 +163,6 @@ export class OpenTypeCoursePanel extends HTMLElement {
     );
   }
 
-  _openFontInfo(page) {
-    const url = new URL(globalThis.location);
-    url.pathname = url.pathname.replace(/\/[^/]+\.html$/, "/fontinfo.html");
-    url.hash = `#${page}`;
-    globalThis.open(
-      url.toString(),
-      `fontra.fontinfo.${this.editorController.projectIdentifier || "font"}`
-    );
-  }
-
   /** Go to a lesson or stage of one of the other learning panels. */
   _openPanel(tagName, panelId, pluginName, go) {
     const panel = document.querySelector(tagName);
@@ -198,11 +171,7 @@ export class OpenTypeCoursePanel extends HTMLElement {
       return;
     }
     go(panel);
-    // toggleSidebar() closes a panel that is already open.
-    const tab = document.querySelector(`.sidebar-tab[data-sidebar-name="${panelId}"]`);
-    if (!tab?.classList.contains("selected")) {
-      this.editorController.toggleSidebar(panelId, true);
-    }
+    showSidebarPanel(this.editorController, panelId);
   }
 
   _openSchool(lessonId) {
@@ -273,7 +242,7 @@ export class OpenTypeCoursePanel extends HTMLElement {
             "The feature code of your font has an error already. Repair that first."
           ),
           btn(translate("Open the feature code"), () =>
-            this._openFontInfo(FEATURE_CODE_PAGE)
+            openPage(this.editorController, "fontinfo", FEATURE_CODE_PAGE)
           )
         );
         return false;
@@ -312,7 +281,7 @@ export class OpenTypeCoursePanel extends HTMLElement {
         ),
         btn(translate("Undo"), () => this._undoAdd(before, after)),
         btn(translate("Open the feature code"), () =>
-          this._openFontInfo(FEATURE_CODE_PAGE)
+          openPage(this.editorController, "fontinfo", FEATURE_CODE_PAGE)
         )
       );
       return true;
@@ -331,7 +300,7 @@ export class OpenTypeCoursePanel extends HTMLElement {
           "The feature code has changed since. Remove the part you do not want by hand."
         ),
         btn(translate("Open the feature code"), () =>
-          this._openFontInfo(FEATURE_CODE_PAGE)
+          openPage(this.editorController, "fontinfo", FEATURE_CODE_PAGE)
         )
       );
       return;
@@ -749,7 +718,7 @@ export class OpenTypeCoursePanel extends HTMLElement {
         { class: "row" },
         btn(translate("Look again"), () => this._refreshMyFont()),
         btn(translate("Open the feature code"), () =>
-          this._openFontInfo(FEATURE_CODE_PAGE)
+          openPage(this.editorController, "fontinfo", FEATURE_CODE_PAGE)
         )
       ),
     ];

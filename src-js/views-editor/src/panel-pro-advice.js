@@ -171,11 +171,6 @@ export default class ProAdvicePanel extends Panel {
       font-style: italic;
     }
 
-    .pro-advice-term {
-      border-bottom: 1px dotted currentColor;
-      cursor: help;
-    }
-
     @media (forced-colors: active) {
       .pro-advice-section,
       .pro-advice-warning {

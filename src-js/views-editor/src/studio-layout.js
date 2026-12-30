@@ -31,6 +31,10 @@ export const STATUS_PANEL = "tool-hints";
 // There is always a way back to selecting things
 export const REQUIRED_TOOL = "pointer-tool";
 
+// These have a workspace of their own. In a layout that doesn't mention them, they are
+// hidden, and not added to a tab: nobody's own layout changes because they exist.
+const OPTIONAL_PANELS = ["feature-builder", "feature-code"];
+
 // The tab that a panel belongs to when a layout does not say anything about it
 const HOME_TABS = {
   "glyph-search": "glyphs",
@@ -41,6 +45,8 @@ const HOME_TABS = {
   "type-design-course": "learn",
   "sketch-to-release": "learn",
   "opentype-course": "learn",
+  "feature-builder": "features",
+  "feature-code": "features",
   "type-revival": "learn",
   "fontra-tutorials": "learn",
   "pro-advice": "learn",
@@ -122,6 +128,25 @@ export const BUILTIN_WORKSPACES = {
       "kerning-manager",
       "shape-coach",
     ],
+  },
+  features: {
+    left: makeTabs({
+      features: ["feature-builder"],
+      glyphs: ["glyph-search", "designspace-navigation"],
+    }),
+    right: makeTabs({
+      code: ["feature-code"],
+      try: ["text-entry", "characters-glyphs"],
+      learn: ["opentype-course"],
+    }),
+    open: [
+      "feature-builder",
+      "feature-code",
+      "text-entry",
+      "opentype-course",
+      "glyph-search",
+    ],
+    hideOthers: true,
   },
   learn: {
     left: makeTabs({
@@ -256,6 +281,8 @@ const COMFORTABLE_WIDTHS = {
   "cadence-spacer-panel-plugin": 340,
   "characters-glyphs": 460,
   "designspace-navigation": 340,
+  "feature-builder": 380,
+  "feature-code": 420,
   "glyph-search": 340,
   "kerning-manager": 420,
   "opentype-course": 480,
@@ -266,6 +293,11 @@ const COMFORTABLE_WIDTHS = {
   "type-design-course": 420,
   "type-revival": 480,
   "variable-components": 480,
+};
+
+// Sides that a built-in workspace likes to have wider than normal, in em
+export const WORKSPACE_WIDTHS = {
+  features: { left: 28, right: 32 },
 };
 
 export function getComfortableWidth(identifier) {
@@ -636,7 +668,9 @@ export function adoptPanel(layout, identifier, defaultSide = "right") {
   if (findTabOfPanel(layout, identifier) || layout.hidden.includes(identifier)) {
     return layout;
   }
-  return layout.hideOthers || identifier === STATUS_PANEL
+  return layout.hideOthers ||
+    identifier === STATUS_PANEL ||
+    OPTIONAL_PANELS.includes(identifier)
     ? hidePanel(layout, identifier)
     : showPanel(layout, identifier, defaultSide);
 }

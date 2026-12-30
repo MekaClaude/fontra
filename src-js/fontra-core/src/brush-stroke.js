@@ -27,16 +27,11 @@ export class StrokeInput {
     this.pressure = new Float32Array(capacity);
     this.time = new Float64Array(capacity);
     this._length = 0;
-    this._pathLength = 0;
+    this._pathLength = 0; // between KEPT samples (mirrors strokeLength)
   }
 
   get pointCount() {
     return this._length;
-  }
-
-  /** Path length accumulated between KEPT samples (mirrors strokeLength). */
-  get pathLength() {
-    return this._pathLength;
   }
 
   clear() {
@@ -164,10 +159,6 @@ export class SpatialGrid {
   constructor(cellSize) {
     this.cellSize = Math.max(1, cellSize);
     this.cells = new Map();
-  }
-
-  get cellCount() {
-    return this.cells.size;
   }
 
   insert(id, x, y) {

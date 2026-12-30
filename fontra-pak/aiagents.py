@@ -38,6 +38,8 @@ STRINGS = {
         "allow": "Allow AI agents",
         "folders": "Folders they can use",
         "no-folder": "No folder yet. Add the one that contains your fonts.",
+        "formats": "They can open .fontra, .designspace, .ufo, .ttf, .otf and .woff"
+        " fonts. For .glyphs and .rcjk fonts, export a .fontra copy first.",
         "missing-folder": "{folder} (not found)",
         "add": "Add Folder...",
         "remove": "Remove",
@@ -78,6 +80,8 @@ STRINGS = {
         "allow": "Autoriser les agents IA",
         "folders": "Dossiers accessibles",
         "no-folder": "Aucun dossier pour l’instant. Ajoutez celui de vos polices.",
+        "formats": "Ils peuvent ouvrir les polices .fontra, .designspace, .ufo, .ttf, .otf"
+        " et .woff. Pour une police .glyphs ou .rcjk, exportez d’abord une copie .fontra.",
         "missing-folder": "{folder} (introuvable)",
         "add": "Ajouter un dossier…",
         "remove": "Retirer",
@@ -275,6 +279,7 @@ class AIAgentsDialog(QDialog):
         detailsLayout.addWidget(self.makeSectionTitle(tr("folders")))
         detailsLayout.addWidget(self.folderList)
         detailsLayout.addWidget(self.noFolderLabel)
+        detailsLayout.addWidget(self.makeNote(tr("formats")))
         detailsLayout.addLayout(folderButtons)
         detailsLayout.addSpacing(8)
         detailsLayout.addWidget(self.writeCheckBox)

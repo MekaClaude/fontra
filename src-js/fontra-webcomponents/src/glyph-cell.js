@@ -521,7 +521,7 @@ export class GlyphCell extends UnlitElement {
   }
 }
 
-function getPartKind(glyphName) {
+export function getPartKind(glyphName) {
   for (const kind of ["part", "corner", "smart"]) {
     if (glyphName?.startsWith(`_${kind}.`)) {
       return kind;

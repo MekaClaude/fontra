@@ -1,586 +1,62 @@
-import {
-  autocompletion,
-  closeBrackets,
-  closeBracketsKeymap,
-  completionKeymap,
-} from "@codemirror/autocomplete";
-import {
-  defaultKeymap,
-  history,
-  historyKeymap,
-  indentWithTab,
-  redo,
-  redoDepth,
-  undo,
-  undoDepth,
-} from "@codemirror/commands";
-import {
-  bracketMatching,
-  foldGutter,
-  foldKeymap,
-  HighlightStyle,
-  indentOnInput,
-  LanguageSupport,
-  StreamLanguage,
-  syntaxHighlighting,
-} from "@codemirror/language";
-import { simpleMode } from "@codemirror/legacy-modes/mode/simple-mode";
-import { lintKeymap } from "@codemirror/lint";
-import { highlightSelectionMatches, searchKeymap } from "@codemirror/search";
-import { Compartment, EditorSelection, EditorState } from "@codemirror/state";
-
-import {
-  crosshairCursor,
-  drawSelection,
-  dropCursor,
-  EditorView,
-  highlightActiveLine,
-  highlightActiveLineGutter,
-  highlightSpecialChars,
-  keymap,
-  lineNumbers,
-  rectangularSelection,
-} from "@codemirror/view";
 import { applicationSettingsController } from "@fontra/core/application-settings.js";
-import { applyAutoFeatures, generateAutoFeatures } from "@fontra/core/auto-features.js";
 import * as html from "@fontra/core/html-utils.js";
-import { addStyleSheet } from "@fontra/core/html-utils.js";
 import { translate } from "@fontra/core/localization.js";
 import { ShaperController } from "@fontra/core/shaper-controller.js";
-import { compare, scheduleCalls } from "@fontra/core/utils.ts";
-import { dialogSetup, message } from "@fontra/web-components/modal-dialog.js";
-import { themeColorCSS } from "@fontra/web-components/theme-support.js";
-import { Tag } from "@lezer/highlight";
+import { FeatureCodeEditor } from "@fontra/web-components/feature-code-editor.js";
 import { BaseInfoPanel } from "./panel-base.js";
 
-const colors = {
-  "comment-color": ["#676e78", "#a2a2a2"],
-  "keyword-color": ["#0b57d0", "#75bfff"],
-  "glyph-class-color": ["#b90063", "#ff7de9"],
-  "named-glyph-class-color": ["#198639", "#86de74"],
-  "glyph-range-color": ["#b95a00", "#ffbe7d"],
-  "feature-error-box-color": ["#f885", "#f885"],
-  "feature-warning-box-color": ["#bf84", "#bf84"],
-  "feature-error-highlight-color": ["#d665", "#d665"],
-  "feature-warning-highlight-color": ["#6e44", "#6e44"],
-};
-
-addStyleSheet(`
-  ${themeColorCSS(colors, ":root")}
-
+html.addStyleSheet(`
 #opentype-feature-code-panel {
   height: 100%;
 }
 
 .font-info-opentype-feature-code-container {
-  display: grid;
-  grid-template-rows: min-content auto min-content;
   background-color: var(--ui-element-background-color);
-  border-radius: 0.5em;
+  border-radius: var(--ui-radius-l);
   overflow: hidden;
 }
-
-.font-info-opentype-feature-code-header {
-  display: grid;
-  grid-template-columns: max-content auto max-content;
-  align-items: center;
-  gap: 1em;
-  font-weight: bold;
-  padding: 0.6em 1em 0.6em 1em;
-}
-
-.auto-features-preview {
-  font-family: monospace;
-  font-size: 1.05em;
-  line-height: 1.4;
-  max-height: 50vh;
-  min-width: 24em;
-  overflow: auto;
-  white-space: pre;
-  border-radius: 0.35em;
-  border: 0.5px solid var(--horizontal-rule-color);
-  background-color: var(--ui-element-background-color);
-  padding: 0.4em 0.6em;
-  color: var(--ui-element-foreground-color);
-}
-
-.auto-features-diff-line {
-  white-space: pre;
-  padding: 0 0.15em;
-}
-
-.auto-features-diff-added {
-  background-color: #4caf5044;
-}
-
-.auto-features-diff-removed {
-  background-color: #f4433644;
-}
-
-#font-info-opentype-feature-code-error-box {
-  display: grid;
-  grid-template-columns: auto;
-  justify-content: stretch;
-  gap: 0.2em;
-  margin-top: 0.2em;
-  max-height: 30vh;
-  overflow-y: auto;
-}
-
-
-#font-info-opentype-feature-code-error-box.hidden {
-  display: none;
-}
-
-.font-info-opentype-feature-code-message-box {
-  display: grid;
-  grid-template-columns: min-content minmax(max-content, 12em) minmax(max-content, 4em) auto;
-  justify-content: start;
-  align-items: center;
-  gap: 0.5em;
-  padding: 0.2em 0.5em 0.2em 0.5em;
-  border-radius: 0.5em;
-  background-color: var(--feature-error-box-color);
-  cursor: pointer;
-}
-
-.font-info-opentype-feature-code-message-box.warning {
-  background-color: var(--feature-warning-box-color);
-}
-
-.font-info-opentype-feature-code-message-box > inline-svg {
-  display: inline-block;
-  width: 1.25em;
-  height: 1.25em;
-}
-
-.font-info-opentype-feature-code-message-box > pre {
-  margin: 0;
-}
-
-.font-info-opentype-feature-code-message-box .fea-error-highlight {
-  font-weight: bold;
-  background-color: var(--feature-warning-highlight-color);
-}
-
-.font-info-opentype-feature-code-message-box.error .fea-error-highlight {
-  background-color: var(--feature-error-highlight-color);
-}
-
-.font-info-opentype-feature-code-show-more-less {
-  justify-self: start;
-  padding: 0em 1em 0.2em 1em;
-  cursor: pointer;
-}
-
-#font-info-opentype-feature-code-text-entry-textarea {
-  font-size: 1.1em;
-  height: 100%;
-  overflow: hidden;
-}
-
-#font-info-opentype-feature-code-text-entry-textarea > .cm-editor {
-  height: 100%;
-}
-
-#font-info-opentype-feature-code-text-entry-textarea > .cm-scroller {
-  overflow: auto;
-}
-
-#font-info-opentype-feature-code-text-entry-textarea > .cm-editor.cm-focused {
-  outline: none;
-}
-
 `);
-
-const openTypeFeatureCodeSimpleMode = simpleMode({
-  start: [
-    { regex: /#.*/, token: "comment" },
-    {
-      regex:
-        /\b(?:anchor|anchorDef|anon|anonymous|by|contourpoint|cursive|device|enum|enumerate|exclude_dflt|feature|from|ignore|IgnoreBaseGlyphs|IgnoreLigatures|IgnoreMarks|include|include_dflt|language|languagesystem|lookup|lookupflag|mark|MarkAttachmentType|markClass|nameid|NULL|parameters|pos|position|required|reversesub|RightToLeft|rsub|script|sub|substitute|subtable|table|useExtension|useMarkFilteringSet|valueRecordDef|excludeDFLT|includeDFLT)\b/,
-      token: "keyword",
-    },
-    {
-      regex: /\[\s*(\\?[a-zA-Z0-9_.]+)\s*-\s*(\\?[a-zA-Z0-9_.]+)\s*\]/,
-      token: "glyphRange",
-    },
-    {
-      regex: /\[\s*\\?[a-zA-Z0-9_.-]+(?:\s+\\?[a-zA-Z0-9_.-]+)*\s*\]/,
-      token: "glyphClass",
-    },
-    { regex: /@[a-zA-Z0-9_.-]+/, token: "namedGlyphClass" },
-  ],
-  languageData: {
-    commentTokens: { line: "#" },
-    autocomplete: myCompletions,
-  },
-});
-
-openTypeFeatureCodeSimpleMode.tokenTable = {
-  comment: Tag.define(),
-  keyword: Tag.define(),
-  glyphClass: Tag.define(),
-  glyphRange: Tag.define(),
-  namedGlyphClass: Tag.define(),
-};
-
-const openTypeFeatureCodeStreamLanguage = StreamLanguage.define(
-  openTypeFeatureCodeSimpleMode
-);
-
-const openTypeFeatureCodeHighlighter = syntaxHighlighting(
-  HighlightStyle.define([
-    {
-      tag: openTypeFeatureCodeSimpleMode.tokenTable.comment,
-      color: "var(--comment-color)",
-    },
-    {
-      tag: openTypeFeatureCodeSimpleMode.tokenTable.keyword,
-      color: "var(--keyword-color)",
-    },
-    {
-      tag: openTypeFeatureCodeSimpleMode.tokenTable.glyphClass,
-      color: "var(--glyph-class-color)",
-    },
-    {
-      tag: openTypeFeatureCodeSimpleMode.tokenTable.glyphRange,
-      color: "var(--glyph-range-color)",
-    },
-    {
-      tag: openTypeFeatureCodeSimpleMode.tokenTable.namedGlyphClass,
-      color: "var(--named-glyph-class-color)",
-    },
-  ])
-);
-
-const openTypeFeatureLanguage = new LanguageSupport(openTypeFeatureCodeStreamLanguage, [
-  openTypeFeatureCodeHighlighter,
-]);
-
-const themeConfig = new Compartment();
-const OT_CODE_EDITOR_FONT_SCALE_BASE = 1.05;
-const OT_CODE_EDITOR_FONT_SCALE_MINIMUM = -6;
-const OT_CODE_EDITOR_FONT_SCALE_KEY = "fontra-opentype-code-editor-font-scale";
-
-function getCustomFontScale() {
-  return parseFloat(localStorage.getItem(OT_CODE_EDITOR_FONT_SCALE_KEY) ?? 0);
-}
-
-function getCustomThemeData() {
-  const fontScale = 100 * OT_CODE_EDITOR_FONT_SCALE_BASE ** getCustomFontScale();
-
-  return {
-    ".cm-content": {
-      fontSize: `${fontScale}%`,
-    },
-    ".cm-cursor": {
-      borderLeft: "2px solid var(--fontra-red-color)",
-    },
-    ".cm-gutters": {
-      fontSize: `${fontScale}%`,
-      backgroundColor: "var(--ui-element-background-color)",
-      color: "var(--horizontal-rule-color)",
-      borderRight: "1px solid var(--horizontal-rule-color)",
-    },
-    ".cm-activeLine": {
-      backgroundColor: "#8D8D8D10",
-    },
-    ".cm-activeLineGutter": {
-      backgroundColor: "transparent",
-      color: "var(--ui-element-foreground-color)",
-    },
-    ".cm-scroller > .cm-selectionLayer .cm-selectionBackground": {
-      backgroundColor: "#BBB5",
-    },
-    "&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground": {
-      backgroundColor: "#A6CCF250",
-    },
-    ".cm-selectionMatch": {
-      backgroundColor: "#99ff7750",
-    },
-    ".cm-tooltip": {
-      backgroundColor: "var(--background-color)",
-      border: "0.5px solid gray",
-      borderRadius: "4px",
-      boxShadow: "2px 3px 10px #00000020",
-      padding: "0.5em 0",
-      fontFamily: "monospace",
-      fontSize: "1.1em",
-    },
-    ".cm-tooltip-autocomplete": {
-      "& > ul > li[aria-selected]": {
-        backgroundColor: "var(--fontra-red-color)",
-      },
-    },
-    ".cm-tooltip.cm-completionInfo": {
-      fontSize: "1em",
-      padding: "0.5em 0.8em 0.7em 0.8em",
-    },
-  };
-}
-
-const zoomFactor = 1.05;
 
 export class OpenTypeFeatureCodePanel extends BaseInfoPanel {
   static title = "opentype-feature-code.title";
   static id = "opentype-feature-code-panel";
   static fontAttributes = ["features", "glyphMap", "conditionalSubstitutions"];
 
+  // This is called again for every change that comes from another window. The code
+  // editor takes over changed code by itself, and keeps the cursor and the undo steps.
   async setupUI() {
-    this.updateFeatureCode = scheduleCalls(
-      (update) => this._updateFeatureCode(update),
-      350
-    );
+    if (this.codeEditor) {
+      await this.codeEditor.checkCode();
+      return;
+    }
 
-    this.shaperController = new ShaperController(
-      this.fontController,
-      applicationSettingsController
-    );
-    const features = await this.fontController.getFeatures();
-    this.panelElement.innerHTML = "";
-    const container = html.div(
-      { class: "font-info-opentype-feature-code-container" },
-      []
-    );
-    container.appendChild(
-      html.div({ class: "font-info-opentype-feature-code-header" }, [
-        translate("opentype-feature-code.title"),
-        html.div(),
-        html.button(
-          {
-            id: "font-info-opentype-feature-code-generate-button",
-            title: translate("opentype-feature-code.generate-button.tooltip"),
-            disabled: this.fontController.readOnly,
-            onclick: () => this.generateAutomaticFeatures(),
-          },
-          [translate("opentype-feature-code.generate-button")]
-        ),
-      ])
-    );
-
-    const editorContainer = html.div(
-      { id: "font-info-opentype-feature-code-text-entry-textarea" },
-      []
-    );
-
-    const customSetup = (() => [
-      lineNumbers(),
-      highlightActiveLineGutter(),
-      highlightSpecialChars(),
-      history(),
-      foldGutter(),
-      drawSelection(),
-      dropCursor(),
-      EditorState.allowMultipleSelections.of(true),
-      indentOnInput(),
-      bracketMatching(),
-      closeBrackets(),
-      autocompletion(),
-      rectangularSelection(),
-      crosshairCursor(),
-      highlightActiveLine(),
-      highlightSelectionMatches(),
-      keymap.of([
-        indentWithTab,
-        ...closeBracketsKeymap,
-        ...defaultKeymap,
-        ...searchKeymap,
-        ...historyKeymap,
-        ...foldKeymap,
-        ...completionKeymap,
-        ...lintKeymap,
-      ]),
-    ])();
-
-    this.editorView = new EditorView({
-      doc: features.text,
-      extensions: [
-        openTypeFeatureLanguage,
-        customSetup,
-        themeConfig.of(EditorView.theme(getCustomThemeData())),
-        EditorView.lineWrapping,
-        EditorView.updateListener.of((update) => {
-          if (update.docChanged) {
-            this.updateFeatureCode(update);
-          }
-        }),
-        EditorState.readOnly.of(this.fontController.readOnly),
-        EditorView.editable.of(!this.fontController.readOnly),
-        EditorView.contentAttributes.of({ tabindex: "0" }),
-      ],
-      parent: editorContainer,
+    const codeEditor = new FeatureCodeEditor({
+      fontController: this.fontController,
+      shaperController: new ShaperController(
+        this.fontController,
+        applicationSettingsController
+      ),
+      heading: translate("opentype-feature-code.title"),
     });
+    this.codeEditor = codeEditor;
 
-    container.appendChild(editorContainer);
-
-    this.panelElement.appendChild(container);
-
-    container.appendChild(
-      html.div({ id: "font-info-opentype-feature-code-error-box", class: "hidden" }, [
-        "",
-      ])
+    this.panelElement.innerHTML = "";
+    this.panelElement.appendChild(
+      html.div({ class: "font-info-opentype-feature-code-container" }, [codeEditor])
     );
-
-    this.editorView.focus();
-
-    this.showAllErrors = false;
-    await this.checkCompileErrors();
+    this.isReady = codeEditor.setup();
+    await this.isReady;
+    codeEditor.focus();
 
     this.navigateToURLData(this._initialURLData);
   }
 
-  setURLData(urlData) {
-    if (!this.editorView) {
+  async setURLData(urlData) {
+    if (!this.codeEditor?.editorView) {
       this._initialURLData = urlData;
     } else {
       this.navigateToURLData(urlData);
     }
-  }
-
-  async generateAutomaticFeatures() {
-    if (this.fontController.readOnly) {
-      await message(
-        translate("dialog.cant-edit-font.title"),
-        translate("dialog.cant-edit-glyph.content")
-      );
-      return;
-    }
-    const oldText = this.editorView.state.doc.toString();
-    const glyphMap = this.fontController.glyphMap || {};
-    const generated = generateAutoFeatures(glyphMap);
-    const newText = applyAutoFeatures(oldText, generated);
-
-    if (newText === oldText) {
-      await message(
-        translate("opentype-feature-code.generate-button.title"),
-        translate("opentype-feature-code.generate-button.nothing-to-do")
-      );
-      return;
-    }
-
-    const preview = html.div({ class: "auto-features-preview" });
-    for (const { type, line } of diffLines(oldText, newText)) {
-      const prefix = type === "added" ? "+ " : type === "removed" ? "- " : "  ";
-      preview.appendChild(
-        html.div(
-          {
-            class:
-              "auto-features-diff-line" +
-              (type === "context" ? "" : ` auto-features-diff-${type}`),
-          },
-          [prefix + line]
-        )
-      );
-    }
-
-    const theDialog = await dialogSetup(
-      translate("opentype-feature-code.generate-button.title"),
-      translate("opentype-feature-code.generate-button.description"),
-      [
-        { title: translate("dialog.cancel"), isCancelButton: true },
-        {
-          title: translate("opentype-feature-code.generate-button.apply"),
-          isDefaultButton: true,
-        },
-      ]
-    );
-    theDialog.setContent(preview);
-    if (!(await theDialog.run())) {
-      return;
-    }
-
-    const doc = this.editorView.state.doc;
-    this.editorView.dispatch({
-      changes: { from: 0, to: doc.length, insert: newText },
-    });
-    this.editorView.focus();
-  }
-
-  async _updateFeatureCode(update) {
-    const undoLabel = translate("edit OpenType feature code"); // TODO: translation
-    const changes = await this.fontController.performEdit(
-      undoLabel,
-      "features",
-      (root) => {
-        root.features.text = update.state.doc.toString();
-      }
-    );
-
-    await this.checkCompileErrors();
-  }
-
-  async checkCompileErrors() {
-    const { errors, messages, formattedMessages } =
-      await this.shaperController.getShaperFontData(true);
-
-    const errorElement = document.querySelector(
-      "#font-info-opentype-feature-code-error-box"
-    );
-
-    errorElement.innerText = "";
-
-    // Messages don't always arrived sorted by position in fea source
-    messages.sort(feaMessageCompare);
-    const numMessages = messages.length;
-
-    for (const message of this.showAllErrors ? messages : messages.slice(0, 1)) {
-      let [spanFrom, spanTo] = message.span;
-      const lineInfo = this.editorView.state.doc.lineAt(spanFrom);
-      spanTo = Math.min(spanTo, lineInfo.to);
-      const spanInLineFrom = spanFrom - lineInfo.from;
-      const spanInLineTo = spanTo - lineInfo.from;
-      const isWarning = message.level == "warning";
-      const isException = message.level == "exception";
-
-      const lineNumberString = isException ? "" : translate("Line %0", lineInfo.number);
-      const lineItems = isException
-        ? [""]
-        : [
-            lineInfo.text.slice(0, spanInLineFrom),
-            html.span({ class: "fea-error-highlight" }, [
-              lineInfo.text.slice(spanInLineFrom, spanInLineTo),
-            ]),
-            lineInfo.text.slice(spanInLineTo),
-          ];
-
-      errorElement.appendChild(
-        html.div(
-          {
-            class: `font-info-opentype-feature-code-message-box ${message.level}`,
-            onclick: () => (isException ? () => null : this.goToSpan(spanFrom, spanTo)),
-          },
-          [
-            html.createDomElement("inline-svg", {
-              class: "font-info-opentype-feature-code-error-icon",
-              src: isWarning
-                ? "/tabler-icons/alert-triangle.svg"
-                : "/tabler-icons/bug.svg",
-            }),
-            message.text,
-            html.div({ class: "fea-error-line-number" }, [lineNumberString]),
-            html.pre({ class: "fea-error-line" }, lineItems),
-          ]
-        )
-      );
-    }
-
-    if (numMessages > 1) {
-      errorElement.appendChild(
-        html.div(
-          {
-            class: "font-info-opentype-feature-code-show-more-less",
-            onclick: (event) => {
-              this.showAllErrors = !this.showAllErrors;
-              this.checkCompileErrors();
-            },
-          },
-          [this.showAllErrors ? translate("Show less...") : translate("Show more...")]
-        )
-      );
-    }
-
-    errorElement.classList.toggle("hidden", !messages.length);
   }
 
   navigateToURLData(urlData) {
@@ -602,7 +78,7 @@ export class OpenTypeFeatureCodePanel extends BaseInfoPanel {
     const COL = match.groups.COL ? parseInt(match.groups.COL) : 0;
 
     if (lineNumbers) {
-      const doc = this.editorView.state.doc;
+      const doc = this.codeEditor.editorView.state.doc;
       if (N <= doc.lines) {
         const lineN = doc.line(N);
         const lineM = M >= N ? doc.line(Math.min(M, doc.lines)) : undefined;
@@ -614,23 +90,7 @@ export class OpenTypeFeatureCodePanel extends BaseInfoPanel {
       }
     }
 
-    this.goToSpan(N, M);
-  }
-
-  goToSpan(spanFrom, spanTo) {
-    this.editorView.dispatch({
-      selection: EditorSelection.create(
-        [
-          spanTo != undefined
-            ? EditorSelection.range(spanTo, spanFrom)
-            : EditorSelection.cursor(spanFrom),
-        ],
-        0
-      ),
-      effects: EditorView.scrollIntoView(spanFrom, { y: "center" }),
-    });
-
-    this.editorView.focus();
+    this.codeEditor.goToSpan(N, M);
   }
 
   getUndoRedoLabel(isRedo) {
@@ -638,28 +98,22 @@ export class OpenTypeFeatureCodePanel extends BaseInfoPanel {
   }
 
   canUndoRedo(isRedo) {
-    return !!(isRedo
-      ? redoDepth(this.editorView.state)
-      : undoDepth(this.editorView.state));
+    return this.codeEditor.canUndoRedo(isRedo);
   }
 
   async doUndoRedo(isRedo) {
-    if (isRedo) {
-      redo(this.editorView);
-    } else {
-      undo(this.editorView);
-    }
+    this.codeEditor.doUndoRedo(isRedo);
   }
 
   visibilityChanged(onOff) {
     super.visibilityChanged(onOff);
-    if (onOff && this.editorView) {
-      this.editorView.focus();
+    if (onOff) {
+      this.codeEditor?.focus();
     }
   }
 
   zoomIn() {
-    this.doZoom(1);
+    this.codeEditor.doZoom(1);
   }
 
   canZoomIn() {
@@ -667,224 +121,10 @@ export class OpenTypeFeatureCodePanel extends BaseInfoPanel {
   }
 
   zoomOut() {
-    this.doZoom(-1);
+    this.codeEditor.doZoom(-1);
   }
 
   canZoomOut() {
-    return getCustomFontScale() > OT_CODE_EDITOR_FONT_SCALE_MINIMUM;
+    return this.codeEditor.canZoomOut();
   }
-
-  doZoom(delta) {
-    localStorage.setItem(
-      OT_CODE_EDITOR_FONT_SCALE_KEY,
-      Math.max(getCustomFontScale() + delta, OT_CODE_EDITOR_FONT_SCALE_MINIMUM)
-    );
-
-    this.editorView.dispatch({
-      effects: themeConfig.reconfigure(EditorView.theme(getCustomThemeData())),
-    });
-  }
-}
-
-// For details, please see:
-// https://codemirror.net/try/?example=Custom%20completions
-const completions = [
-  {
-    label: "feature",
-    type: "keyword",
-    info: `Example:
-    feature case {
-      # lookups and rules
-    } case;`,
-    apply: `feature xxxx {
-  # lookups and rules
-} xxxx;`,
-  },
-  {
-    label: "lookup",
-    type: "keyword",
-    info: `Example:
-    lookup LookupName {
-      # rules
-    } LookupName;`,
-    apply: `lookup LookupName {
-  # rules
-} LookupName`,
-  },
-  {
-    label: "sub",
-    type: "keyword",
-    info: `Examples:
-    sub A by A.ss01;
-    sub [a b c] by [A.sc B.sc C.sc];
-    sub @FIGURES_DFLT by @FIGURES_TLF ;`,
-    detail: "substitution",
-    // apply: `sub A by A.ss01;`,
-  },
-  {
-    label: "pos",
-    type: "keyword",
-    info: `Example:
-    pos @A V -100;`,
-    detail: "position",
-  },
-  {
-    label: "ignore",
-    type: "keyword",
-    info: `Example:
-    ignore sub w o r' d s exclam;
-    sub w o r' d s by r.alt;`,
-  },
-  {
-    label: "script",
-    type: "keyword",
-    info: `Example:
-    script latn;`,
-  },
-  {
-    label: "language",
-    type: "keyword",
-    info: `Example:
-    language TRK  exclude_dflt; # Turkish
-    sub i by i.dot;`,
-  },
-  {
-    label: "languagesystem",
-    type: "keyword",
-    info: `Example:
-    languagesystem DFLT dflt;
-    languagesystem latn AFK ;`,
-  },
-  // TODO: Extend with helpful completions
-];
-
-function myCompletions(context) {
-  let before = context.matchBefore(/\w+/);
-  if (!context.explicit && !before) return null;
-  return {
-    from: before ? before.from : context.pos,
-    options: completions.map((completion) => ({
-      ...completion,
-      info: completion.info?.replace(/^Examples?:/, (heading) => translate(heading)),
-      detail: completion.detail && translate(completion.detail),
-    })),
-    validFor: /^\w*$/,
-  };
-}
-
-// Above this many cells the diff falls back to "removed, then added": a
-// quadratically sized table can exhaust memory on large feature files.
-const MAX_DIFF_CELLS = 4_000_000;
-
-// Line-based LCS diff, used to preview generated feature code.
-function diffLines(oldText, newText) {
-  const a = oldText.split(/\r\n|\r|\n/);
-  const b = newText.split(/\r\n|\r|\n/);
-
-  // Trim the common prefix and suffix first: the changed part of a generated
-  // block is usually small, while the surrounding feature code can be huge.
-  let prefixLength = 0;
-  while (
-    prefixLength < a.length &&
-    prefixLength < b.length &&
-    a[prefixLength] === b[prefixLength]
-  ) {
-    prefixLength++;
-  }
-  let suffixLength = 0;
-  while (
-    suffixLength < a.length - prefixLength &&
-    suffixLength < b.length - prefixLength &&
-    a[a.length - 1 - suffixLength] === b[b.length - 1 - suffixLength]
-  ) {
-    suffixLength++;
-  }
-  const aMiddle = a.slice(prefixLength, a.length - suffixLength);
-  const bMiddle = b.slice(prefixLength, b.length - suffixLength);
-
-  const result = [];
-  for (let i = 0; i < prefixLength; i++) {
-    result.push({ type: "context", line: a[i] });
-  }
-
-  const n = aMiddle.length;
-  const m = bMiddle.length;
-  if (n * m > MAX_DIFF_CELLS) {
-    for (const line of aMiddle) {
-      result.push({ type: "removed", line });
-    }
-    for (const line of bMiddle) {
-      result.push({ type: "added", line });
-    }
-  } else {
-    const dp = Array.from({ length: n + 1 }, () => new Uint32Array(m + 1));
-    for (let i = n - 1; i >= 0; i--) {
-      for (let j = m - 1; j >= 0; j--) {
-        dp[i][j] =
-          aMiddle[i] === bMiddle[j]
-            ? dp[i + 1][j + 1] + 1
-            : Math.max(dp[i + 1][j], dp[i][j + 1]);
-      }
-    }
-
-    let i = 0;
-    let j = 0;
-    while (i < n && j < m) {
-      if (aMiddle[i] === bMiddle[j]) {
-        result.push({ type: "context", line: aMiddle[i] });
-        i++;
-        j++;
-      } else if (dp[i + 1][j] >= dp[i][j + 1]) {
-        result.push({ type: "removed", line: aMiddle[i] });
-        i++;
-      } else {
-        result.push({ type: "added", line: bMiddle[j] });
-        j++;
-      }
-    }
-    while (i < n) {
-      result.push({ type: "removed", line: aMiddle[i] });
-      i++;
-    }
-    while (j < m) {
-      result.push({ type: "added", line: bMiddle[j] });
-      j++;
-    }
-  }
-
-  for (let i = a.length - suffixLength; i < a.length; i++) {
-    result.push({ type: "context", line: a[i] });
-  }
-  return result;
-}
-
-function parseFeaMessages(messages) {
-  const feaErrorRegex = /^in .+? at (\d+):(\d+)$/gm;
-
-  const chunks = [{ startIndex: 0 }];
-
-  while (true) {
-    const result = feaErrorRegex.exec(messages);
-    if (!result) {
-      chunks.at(-1).endIndex = messages.length;
-      break;
-    }
-    chunks.at(-1).endIndex = result.index;
-    chunks.push({
-      startIndex: result.index,
-      lineNumber: parseInt(result[1]),
-      charNumber: parseInt(result[2]),
-    });
-  }
-
-  return chunks;
-}
-
-const feaMessageLevels = ["error", "warning", "info"];
-
-function feaMessageCompare(a, b) {
-  return (
-    compare(feaMessageLevels.indexOf(a.level), feaMessageLevels.indexOf(b.level)) ||
-    compare(a.span[0], b.span[0])
-  );
 }

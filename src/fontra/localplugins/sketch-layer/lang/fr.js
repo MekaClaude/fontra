@@ -17,8 +17,6 @@ export const texts = {
   "Clear all (project)": "Tout effacer (projet)",
   "Clear every sketch in this project?\n\nYou can undo this until you reload the page.":
     "Effacer tous les croquis de ce projet ?\n\nVous pourrez annuler tant que la page n’est pas rechargée.",
-  "Draw on the canvas while drawing mode is on. Toggle it with the S key, exit with Esc. E switches between pen and eraser, Ctrl/Cmd+Z undoes. Sketches are saved per project in this browser; export them to keep a copy or move them to another one.":
-    "En mode dessin, tracez sur le canevas. S active ou quitte ce mode, Échap le quitte. E alterne crayon et gomme, Ctrl/Cmd + Z annule. Les croquis sont enregistrés par projet dans ce navigateur : exportez-les pour en garder une copie ou les transférer.",
   "Sketch": "Croquis",
   "Drawing mode": "Mode dessin",
   "Color": "Couleur",
@@ -46,4 +44,14 @@ export const texts = {
   "Sketch layer: toggle drawing mode": "Croquis : activer ou quitter le dessin",
   "Sketch layer: clear sketch on selected glyph":
     "Croquis : effacer le croquis du glyphe",
+  "Sketches are saved in the font.": "Les croquis sont enregistrés dans la police.",
+  "This font can't hold sketches, or it is read-only: they are saved on this computer. Export them to keep a copy.":
+    "Cette police ne peut pas contenir de croquis, ou elle est en lecture seule : ils sont enregistrés sur cet ordinateur. Exportez-les pour en garder une copie.",
+  "Sketches from other fonts (%0)": "Croquis d’autres polices (%0)",
+  "Older sketches on this computer. If you renamed or moved this font, its own sketches may be here.":
+    "Anciens croquis sur cet ordinateur. Si vous avez renommé ou déplacé cette police, ses croquis sont peut-être ici.",
+  "Add to this font": "Ajouter à cette police",
+  "Added (%0)": "Ajoutés (%0)",
+  "Draw on the canvas while drawing mode is on. Toggle it with the S key, exit with Esc. E switches between pen and eraser, Ctrl/Cmd+Z undoes.":
+    "En mode dessin, tracez sur le canevas. S active ou quitte ce mode, Échap le quitte. E alterne crayon et gomme, Ctrl/Cmd + Z annule.",
 };

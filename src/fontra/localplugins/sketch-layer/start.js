@@ -2,7 +2,8 @@
 // overlay, the sidebar panel, and the editor actions.
 
 import * as store from "./sketch-store.js";
-import { LAYER_IDENTIFIER, registerLayer } from "./sketch-layer.js";
+import { SketchFontStorage } from "./sketch-font-storage.js";
+import { LAYER_IDENTIFIER, registerLayer, setFontStorage } from "./sketch-layer.js";
 import { SketchOverlay } from "./sketch-overlay.js";
 import SketchLayerPanel from "./sketch-panel.js";
 import { translate } from "./texts.js";
@@ -24,7 +25,13 @@ export function registerPlugin(editor, pluginPath) {
     return editor.__sketchLayer;
   }
 
-  store.setProject(editor.projectIdentifier || "default");
+  const projectId = editor.projectIdentifier || "default";
+  const { fontController } = editor;
+  const fontStorage = fontController
+    ? new SketchFontStorage(fontController, projectId)
+    : null;
+  store.setProject(projectId, fontStorage?.canSave ? () => fontStorage.save() : null);
+  setFontStorage(fontStorage);
   store.loadPenSettings();
   registerLayer(editor);
 
@@ -34,7 +41,22 @@ export function registerPlugin(editor, pluginPath) {
     editor,
     overlay,
     state: store.state,
-    strokeCount: store.strokeCount,
+
+    // Are the sketches in the font? Else, they are on this computer.
+    get isInFont() {
+      return !!fontStorage?.canSave;
+    },
+
+    strokeCount(projectId, glyphName) {
+      if (fontStorage) {
+        const glyph =
+          editor.sceneController?.sceneModel?.getSelectedPositionedGlyph?.();
+        if (glyph?.glyphName === glyphName) {
+          fontStorage.resolve(glyphName, glyph.varGlyph?.glyph?.customData);
+        }
+      }
+      return store.strokeCount(projectId, glyphName);
+    },
 
     setMode(onOff) {
       store.state.mode = !!onOff;
@@ -67,7 +89,8 @@ export function registerPlugin(editor, pluginPath) {
       }
     },
 
-    exportSketches() {
+    async exportSketches() {
+      await fontStorage?.load();
       const json = store.serializeProject(store.ensureProject(store.state.projectId));
       const url = URL.createObjectURL(new Blob([json], { type: "application/json" }));
       const link = document.createElement("a");
@@ -88,7 +111,9 @@ export function registerPlugin(editor, pluginPath) {
           return;
         }
         try {
-          if (!store.importSketches(store.state.projectId, await file.text())) {
+          const raw = await file.text();
+          await fontStorage?.load([...store.parseSketches(raw).keys()]);
+          if (!store.importSketches(store.state.projectId, raw)) {
             throw new Error(translate("there are no sketches in it"));
           }
           sketchesChanged();
@@ -101,16 +126,34 @@ export function registerPlugin(editor, pluginPath) {
       picker.click();
     },
 
-    clearGlyph() {
+    async clearGlyph() {
       const glyphName = editor.sceneController?.sceneSettings?.selectedGlyphName;
       if (!glyphName) {
         return;
+      }
+      if (fontStorage) {
+        await fontStorage.load([glyphName]);
       }
       store.clearGlyph(store.state.projectId, glyphName);
       sketchesChanged();
     },
 
-    clearAll() {
+    // Sketches on this computer of other fonts, or of this one before it was renamed
+    otherSketches() {
+      return fontStorage?.canSave ? fontStorage.findOthers() : [];
+    },
+
+    async addSketchesFrom(projectId) {
+      const count = await fontStorage.addFrom(projectId);
+      editor.canvasController.requestUpdate();
+      panel?.refreshStatus();
+      return count;
+    },
+
+    async clearAll() {
+      if (fontStorage) {
+        await fontStorage.load();
+      }
       store.clearProject(store.state.projectId);
       editor.canvasController.requestUpdate();
       panel?.refreshStatus();
@@ -132,6 +175,22 @@ export function registerPlugin(editor, pluginPath) {
   const panel = new SketchLayerPanel(editor);
   plugin.panel = panel;
   editor.addSidebarPanel(panel, "right");
+
+  if (fontStorage) {
+    fontStorage.moveIn().then(
+      (count) => {
+        if (count) {
+          editor.canvasController.requestUpdate();
+        }
+        panel.refreshStatus();
+      },
+      (error) => {
+        // They are still in localStorage. The next time the font is opened, this is tried
+        // again.
+        console.warn("[Sketch Layer] could not copy sketches into the font:", error);
+      }
+    );
+  }
 
   const actionExecutor = editor.actionExecutor;
   if (actionExecutor) {
@@ -192,7 +251,7 @@ export function registerPlugin(editor, pluginPath) {
     true
   );
 
-  // Make sure pending sketch edits reach localStorage before the page goes.
+  // Make sure pending sketch edits are saved before the page goes.
   window.addEventListener("pagehide", () => {
     store.persist(store.state.projectId);
   });

@@ -3,6 +3,7 @@
 // button that says so, and with an Undo.
 
 import { el as domEl } from "../_shared/dom.js";
+import { openPage, showSidebarPanel } from "../_shared/panel.js";
 import { takeSnapshot } from "../sketch-to-release/snapshot.js";
 import { LightTable } from "./bench.js";
 import {
@@ -163,9 +164,9 @@ export class TypeRevivalPanel extends HTMLElement {
     if (kind === "text") {
       this._showText(argument);
     } else if (kind === "fontinfo") {
-      this._openPage("fontinfo", `#${argument}`);
+      openPage(this.editorController, "fontinfo", `#${argument}`);
     } else if (kind === "images") {
-      this._openPage("images");
+      openPage(this.editorController, "images");
     } else if (kind === "stage") {
       this._openCourse(SKETCH, (panel) => panel.open("stage", argument));
     } else if (kind === "parts") {
@@ -173,7 +174,7 @@ export class TypeRevivalPanel extends HTMLElement {
     } else if (kind === "opentype") {
       this._openCourse(OPENTYPE, (panel) => panel.openLesson(argument));
     } else if (kind === "panel") {
-      this._showPanel(argument);
+      showSidebarPanel(this.editorController, argument);
     } else {
       this.open(kind);
     }
@@ -218,17 +219,6 @@ export class TypeRevivalPanel extends HTMLElement {
     });
   }
 
-  /** Another page of the app, for the same font. */
-  _openPage(name, hash = "") {
-    const url = new URL(globalThis.location);
-    url.pathname = url.pathname.replace(/\/[^/]+\.html$/, `/${name}.html`);
-    url.hash = hash;
-    globalThis.open(
-      url.toString(),
-      `fontra.${name}.${this.editorController.projectIdentifier || "font"}`
-    );
-  }
-
   /** Show something in one of the other learning panels, when its plug-in is on. */
   _openCourse({ id, title }, go) {
     const panel = document.querySelector(`${id}-panel`);
@@ -243,15 +233,7 @@ export class TypeRevivalPanel extends HTMLElement {
       return;
     }
     go(panel);
-    this._showPanel(id);
-  }
-
-  _showPanel(id) {
-    // toggleSidebar() closes a panel that is already open.
-    const tab = document.querySelector(`.sidebar-tab[data-sidebar-name="${id}"]`);
-    if (!tab?.classList.contains("selected")) {
-      this.editorController.toggleSidebar(id, true);
-    }
+    showSidebarPanel(this.editorController, id);
   }
 
   // --- the open font ---------------------------------------------------------

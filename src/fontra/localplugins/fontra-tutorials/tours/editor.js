@@ -15,8 +15,7 @@ export const editor = {
       id: "welcome",
       title: "Welcome to Fontra",
       text:
-        "This is Fontra, the font editor: its interface runs in your browser, your files stay " +
-        "with you. A two-minute tour of the editor? It is in the Tutorials panel whenever you " +
+        "This is Fontra, the font editor. Your fonts stay on your computer. A two-minute tour of the editor? It is in the Tutorials panel whenever you " +
         "want it again.",
       next: "Take the tour",
       skip: "Not now",

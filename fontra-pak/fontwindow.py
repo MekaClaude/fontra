@@ -16,6 +16,7 @@ import pathlib
 import secrets
 import sys
 
+import psutil
 from PyQt6.QtCore import (
     QBuffer,
     QIODevice,
@@ -75,11 +76,17 @@ SERVER_RETRY_MS = 100
 DISCARDABLE_PAGES = {"/featureguide.html", "/applicationsettings.html"}
 DISCARD_DELAY_MS = 5 * 60 * 1000
 
+# When pages have been opened or closed, wait this long before giving back the memory
+# they don't use anymore: the user can be busy with the next page
+TIDY_DELAY_MS = 5 * 1000
+
 # All pages come from our own server, so they don't need to be isolated from each
 # other. One shared process uses a lot less memory than one for each font.
 CHROMIUM_FLAGS = [
     "--process-per-site",
     "--disable-features=SpareRendererForSitePerProcess",
+    # Lets us ask the JavaScript engine to clean up, see FontWindowManager.tidy()
+    "--js-flags=--expose-gc-as=fontraPakCollectGarbage",
 ]
 
 if sys.platform == "darwin":
@@ -168,6 +175,12 @@ SHELL_SCRIPT = """
 """ % json.dumps(
     SHELL_MESSAGE
 )
+# Wait until the page has nothing to do, so the user doesn't notice it
+COLLECT_GARBAGE_SCRIPT = """
+window.fontraPakCollectGarbage && requestIdleCallback(
+  () => window.fontraPakCollectGarbage({ type: "major", execution: "async" })
+);
+"""
 IN_TAB_SCRIPT = (
     "window.fontraPak = Object.assign(window.fontraPak ?? {}, { isInTab: %s });"
 )
@@ -262,6 +275,13 @@ class FontWindowManager:
             attributes.ScrollAnimatorEnabled,
         ]:
             webSettings.setAttribute(attribute, True)
+
+        # The processes that have shown our pages
+        self.pageProcesses: dict[int, psutil.Process] = {}
+        self.tidyTimer = QTimer()
+        self.tidyTimer.setSingleShot(True)
+        self.tidyTimer.setInterval(TIDY_DELAY_MS)
+        self.tidyTimer.timeout.connect(self.tidy)
 
         self.serverIsReady = False
         self.pendingLoads: list[tuple[PageView, QUrl]] = []
@@ -406,9 +426,46 @@ class FontWindowManager:
         # We are called by a signal of the view, and we just gave up the last
         # reference: the lambda keeps the view alive until the signal is handled.
         QTimer.singleShot(0, lambda: view.deleteLater())
+        self.tidyTimer.start()
         if not self.views and self.allClosedCallback is not None:
             callback, self.allClosedCallback = self.allClosedCallback, None
             QTimer.singleShot(0, callback)
+
+    def rememberProcess(self, page: QWebEnginePage) -> None:
+        pid = page.renderProcessPid()
+        if pid <= 0:
+            return  # The page has no process, and 0 is a process of the system
+        try:
+            self.pageProcesses[pid] = psutil.Process(pid)
+        except psutil.Error:
+            pass  # It has just ended
+        self.tidyTimer.start()
+
+    def tidy(self) -> None:
+        """Give back memory that pages don't use anymore"""
+        pages = [page for view in self.views for page in view.allPages()]
+        if any(page.isLoading() for page in pages):
+            # We can't be sure yet which process it will use
+            self.tidyTimer.start()
+            return
+        pagesByProcess = {page.renderProcessPid(): page for page in pages}
+
+        # The web engine doesn't always end the process of pages that were closed,
+        # and that process then keeps all their memory
+        for pid in set(self.pageProcesses) - set(pagesByProcess):
+            process = self.pageProcesses.pop(pid)
+            try:
+                # This also checks that it is still the same process: the number of a
+                # process that has ended can be given to another program
+                process.terminate()
+            except psutil.Error:
+                pass  # It has already ended
+
+        # A process that is still in use holds on to what it had loaded for pages that
+        # were closed. The JavaScript engine only cleans up when it needs the space.
+        for pid, page in pagesByProcess.items():
+            if pid in self.pageProcesses:
+                page.runJavaScript(COLLECT_GARBAGE_SCRIPT)
 
     def closeAll(self, callback) -> None:
         """Close all pages, then call the callback"""
@@ -612,6 +669,11 @@ class PageView(QWebEngineView):
         if not self.isClosed and abs(self.zoomFactor() - zoom) > 0.001:
             self.setZoomFactor(zoom)
 
+    def allPages(self) -> list[QWebEnginePage]:
+        """Our page, and the pages of the windows that belong to it"""
+        views = [self, self.devToolsView, self.sourceView]
+        return [view.page() for view in views if view is not None]
+
     def callShell(self, name, *args):
         """Call a function that the page gave us"""
         arguments = ", ".join(json.dumps(arg) for arg in args)
@@ -659,6 +721,7 @@ class PageView(QWebEngineView):
 
     def pageLoaded(self, ok):
         self.updateZoom()
+        self.manager.rememberProcess(self.page())
         if not self.hasNewMenus and (self.menus or self.project):
             # Another page than before, without menus
             self.menus = []

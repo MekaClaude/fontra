@@ -10,7 +10,7 @@
 // at the glyph the learner is working on and show what the Glyph Advisor
 // says about it.
 
-import { el as domEl, div, span, button } from "../_shared/dom.js";
+import { el as domEl } from "../_shared/dom.js";
 import { isPanelShown } from "../_shared/panel.js";
 import { addGlyphsToText } from "../_shared/scene.js";
 import { loadLearningProgress, updateLearningProgress } from "../_shared/progress.js";

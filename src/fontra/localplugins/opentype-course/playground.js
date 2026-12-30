@@ -1,5 +1,6 @@
 // playground.js — code on top, the result under it. Compiles as you type.
 
+import { svg } from "../_shared/dom.js";
 import {
   choiceCount,
   explainMessage,
@@ -10,17 +11,7 @@ import {
 import { DEFAULT_ON } from "./lab.js";
 import { translate } from "./texts.js";
 
-const SVG = "http://www.w3.org/2000/svg";
 const TYPING_DELAY = 250;
-
-function svg(tag, attributes, ...children) {
-  const element = document.createElementNS(SVG, tag);
-  for (const [name, value] of Object.entries(attributes)) {
-    element.setAttribute(name, value);
-  }
-  element.append(...children);
-  return element;
-}
 
 /** A shaped line as a picture. Swapped glyphs get the accent colour. */
 export function drawLine(glyphs, font, label) {

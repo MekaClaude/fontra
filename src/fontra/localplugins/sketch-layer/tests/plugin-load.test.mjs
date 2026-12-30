@@ -337,7 +337,7 @@ function makeFakeEditor() {
 
   const editor = {
     projectIdentifier: "test-project",
-    fontController: {},
+    fontController: { glyphMap: {}, customData: {} },
     actionExecutor: { registerAction: (...args) => actions.push(args) },
     canvasController: {
       canvas,
@@ -598,10 +598,10 @@ test("Escape exits drawing mode via the window keydown listener", () => {
   assert.equal(plugin.state.mode, false);
 });
 
-test("clearGlyph and clearAll remove strokes and refresh the canvas", () => {
+test("clearGlyph and clearAll remove strokes and refresh the canvas", async () => {
   const { fake, plugin } = freshPlugin();
   // Wipe whatever earlier tests left on this glyph.
-  plugin.clearGlyph();
+  await plugin.clearGlyph();
   assert.equal(plugin.strokeCount("test-project", "A"), 0);
 
   store.addStroke("test-project", "A", {
@@ -611,7 +611,7 @@ test("clearGlyph and clearAll remove strokes and refresh the canvas", () => {
   });
   assert.equal(plugin.strokeCount("test-project", "A"), 1);
 
-  plugin.clearGlyph();
+  await plugin.clearGlyph();
   assert.equal(plugin.strokeCount("test-project", "A"), 0);
 
   store.addStroke("test-project", "A", {
@@ -619,14 +619,14 @@ test("clearGlyph and clearAll remove strokes and refresh the canvas", () => {
     width: 10,
     points: [[0, 0]],
   });
-  plugin.clearAll();
+  await plugin.clearAll();
   assert.equal(plugin.strokeCount("test-project", "A"), 0);
 
   // Flush the debounce timer so no persistence work dangles after the tests.
   store.persist("test-project");
 });
 
-test("in drawing mode, Ctrl+Z undoes the last stroke and E picks the eraser", () => {
+test("in drawing mode, Ctrl+Z undoes the last stroke and E picks the eraser", async () => {
   const { plugin } = freshPlugin();
   const press = (event) => {
     let stopped = false;
@@ -639,7 +639,7 @@ test("in drawing mode, Ctrl+Z undoes the last stroke and E picks the eraser", ()
     });
     return stopped;
   };
-  plugin.clearAll();
+  await plugin.clearAll();
   assert.equal(press({ key: "z", ctrlKey: true }), false); // not drawing: the editor's
   plugin.setMode(true);
   const overlay = plugin.overlay.element;

@@ -16,9 +16,8 @@
 // either inlined below or reached through the editor instance handed to
 // `registerPlugin()`.
 
-import { installLayer } from "../_shared/layer.js";
+import { glyphSelector, installLayer } from "../_shared/layer.js";
 import { state, tierEnabled } from "./commonform-state.js";
-import { translate } from "./texts.js";
 
 export const LAYER_IDENTIFIER = "com.fontra.plugins.commonform.highlight";
 
@@ -163,16 +162,6 @@ function segmentsOfContour(path, contourIndex) {
     return [];
   }
   return segments;
-}
-
-// `glyphSelector` selects the glyphs that are in a given selection mode. It is
-// tiny, so it is inlined rather than imported from the editor bundle
-// (visualization-layer-definitions.js:40-45).
-function glyphSelector(selectionMode) {
-  return (visContext, layer) => {
-    const glyphs = visContext.glyphsBySelectionMode[selectionMode] || [];
-    return layer.selectionFilter ? glyphs.filter(layer.selectionFilter) : glyphs;
-  };
 }
 
 /** Register the highlight layer with the running editor. */

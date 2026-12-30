@@ -56,6 +56,8 @@ LAYER_EXTRAS_DESCRIPTIONS = {
 
 
 class RCJKBackend(SourceImagesMixin, _RCJKBackend):
+    canStoreCustomData = True  # of the font and of glyphs
+
     def __init__(self, path: PathLike, *, create: bool = False):
         super().__init__(path, create=create)
         # Descriptions of the written data that only Fontra can read back

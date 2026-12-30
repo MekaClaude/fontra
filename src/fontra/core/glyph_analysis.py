@@ -7,11 +7,10 @@ glyph measurements.
 
 from __future__ import annotations
 
-import math
 from dataclasses import dataclass, field
 from typing import Optional
 
-from .path import ContourInfo, PackedPath, PointType
+from .path import PackedPath, PointType
 
 
 @dataclass
@@ -58,35 +57,6 @@ class GlyphAnalysis:
     boundingBox: Optional[tuple[float, float, float, float]] = None
     hasCurves: bool = False
     numContours: int = 0
-
-
-def _get_on_curve_points(
-    packed_path: PackedPath,
-) -> list[list[tuple[float, float]]]:
-    """Extract lists of on-curve points per contour from a PackedPath.
-
-    Returns:
-        A list of contours, where each contour is a list of (x, y) tuples
-        for on-curve points only.
-    """
-    contours = []
-    start_idx = 0
-    coordinates = packed_path.coordinates
-    point_types = packed_path.pointTypes
-
-    for contour_info in packed_path.contourInfo:
-        end_idx = contour_info.endPoint + 1
-        on_curve_points = []
-        for i in range(start_idx, end_idx):
-            pt_type = point_types[i]
-            if pt_type in (PointType.ON_CURVE, PointType.ON_CURVE_SMOOTH):
-                x = coordinates[i * 2]
-                y = coordinates[i * 2 + 1]
-                on_curve_points.append((x, y))
-        contours.append(on_curve_points)
-        start_idx = end_idx
-
-    return contours
 
 
 def _get_all_points_per_contour(

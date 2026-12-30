@@ -167,7 +167,7 @@ test("the runtime state does not cause a localStorage write", async () => {
 });
 
 test("a saved setting is picked up again by a new store", async () => {
-  const { SimpleObservable } = await import("../commonform-state.js");
+  const { SimpleObservable } = await import("../../_shared/observable.js");
   const storageKey = "fontra.commonform.test-settings";
   const store = new SimpleObservable({ toleranceFloor: 2, scaleInvariant: true });
   store.synchronizeKeysWithLocalStorage(storageKey, [

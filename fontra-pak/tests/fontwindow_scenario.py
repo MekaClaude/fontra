@@ -583,6 +583,16 @@ def main():
 
         check("closes a tab", closes)
 
+        def canCleanUp():
+            return (
+                js(overview, "return typeof window.fontraPakCollectGarbage")
+                == "function"
+            )
+
+        check("can ask a page to clean up its memory", canCleanUp)
+
+        pageProcesses = list(manager.pageProcesses.values())
+
         def allClosed():
             for view in list(views):
                 view.requestClose()
@@ -594,6 +604,15 @@ def main():
             return [len(views), list(mainWindow().openProjects)]
 
         check("server knows the font was closed", allClosed)
+
+        def endsProcesses():
+            if not pageProcesses:
+                return "no processes"
+            return bool(
+                waitFor(lambda: not any(p.is_running() for p in pageProcesses), 20)
+            )
+
+        check("ends the processes of closed pages", endsProcesses)
 
         def quits():
             window = mainWindow()

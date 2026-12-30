@@ -28,35 +28,6 @@ from .base import BaseFilter, registerFilterAction
 
 logger = logging.getLogger(__name__)
 
-# Unicode combining class ranges
-# See: https://www.unicode.org/reports/tr44/#Combining_Class
-COMBINING_CLASSES = {
-    # Spacing and enclosing marks
-    0: "Not_Reordered",  # Other
-    1: "Overlay",
-    3: "Nukta",
-    4: "Virama",
-    # Diacritic marks
-    5: "Vowel_Sign",
-    6: "Vowel_Sign_Below",
-    7: "Vowel_Sign_Above",
-    8: "Vowel_Sign_Top",
-    9: "Vowel_Sign_Bottom",
-    # More diacritics
-    11: "Vowel_Sign_Top_Bottom",
-    12: "Vowel_Sign_Bottom_Above",
-    13: "Vowel_Sign_Top_Bottom_Above",
-    14: "Vowel_Sign_Top_Bottom_Below",
-    15: "Vowel_Sign_Above_Below",
-    # Consonant marks
-    16: "Consonant",
-    17: "Consonant_Below",
-    18: "Consonant_Above",
-    19: "Consonant_Preceding",
-    20: "Consonant_Following",
-    21: "Consonant_Succeeding",
-}
-
 # Common Latin/Greek/Cyrillic combining marks and their typical anchor positions
 # These are used as defaults when no explicit anchors are defined
 # Suggestions are stored on the layer (``StaticGlyph`` has no customData of

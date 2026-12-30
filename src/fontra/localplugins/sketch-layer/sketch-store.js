@@ -1,6 +1,9 @@
 import { translate } from "./texts.js";
 // Persistence + stroke bookkeeping for the Sketch Layer plugin.
 //
+// Sketches are saved in the font (see sketch-font-storage.js). Fonts that can't hold
+// them, or that can't be changed, have their sketches in localStorage, as all fonts had.
+//
 // Pure data logic: no DOM and no editor imports, so this module is
 // unit-tested directly. All values coming out of localStorage are validated
 // (guarded JSON.parse, type checks, clamping, size caps) so a corrupted or
@@ -45,11 +48,25 @@ const persistTimers = new Map();
 // ---------------------------------------------------------------------
 // Project access
 
-export function setProject(projectId) {
+/** With `fontSaver` (an async function), the sketches are in the font. */
+export function setProject(projectId, fontSaver = null) {
   state.projectId = projectId;
+  saveToFont = fontSaver;
   if (!projects.has(projectId)) {
-    projects.set(projectId, loadProject(projectId));
+    projects.set(projectId, fontSaver ? new Map() : loadProject(projectId));
   }
+}
+
+let saveToFont = null;
+
+// projectId -> Set of glyph names whose sketch is not yet in the font
+const changedGlyphs = new Map();
+
+export function changedGlyphsFor(projectId) {
+  if (!changedGlyphs.has(projectId)) {
+    changedGlyphs.set(projectId, new Set());
+  }
+  return changedGlyphs.get(projectId);
 }
 
 export function ensureProject(projectId) {
@@ -94,6 +111,10 @@ export function clearProject(projectId) {
     projectId,
     [...ensureProject(projectId).keys()].map((glyphName) => [glyphName, []])
   );
+  if (saveToFont) {
+    persist(projectId);
+    return;
+  }
   lastPersistError = null;
   storeUsage = 0;
   try {
@@ -122,7 +143,42 @@ function historyFor(projectId) {
   return histories.get(projectId);
 }
 
+/**
+ * Put in the strokes that the font has. If they are not the ones we had, the undo steps
+ * of this glyph are dropped: these would bring back the older sketch.
+ */
+export function setLoadedStrokes(projectId, glyphName, strokes) {
+  const present = strokesFor(projectId, glyphName);
+  if (
+    present.length === strokes.length &&
+    present.every(
+      (stroke, i) => serializeStroke(stroke) === serializeStroke(strokes[i])
+    )
+  ) {
+    return false;
+  }
+  const history = historyFor(projectId);
+  for (const key of ["undo", "redo"]) {
+    history[key] = history[key]
+      .map((step) => step.filter((item) => item.glyphName !== glyphName))
+      .filter((step) => step.length);
+  }
+  putStrokes(projectId, glyphName, strokes);
+  return true;
+}
+
+/** The strokes that are not in `known`. */
+export function strokesNotIn(strokes, known) {
+  const keys = new Set(known.map(serializeStroke));
+  return strokes.filter((stroke) => !keys.has(serializeStroke(stroke)));
+}
+
 function setStrokes(projectId, glyphName, strokes) {
+  putStrokes(projectId, glyphName, strokes);
+  changedGlyphsFor(projectId).add(glyphName);
+}
+
+function putStrokes(projectId, glyphName, strokes) {
   const glyphs = ensureProject(projectId);
   if (strokes.length) {
     glyphs.set(glyphName, strokes);
@@ -389,6 +445,37 @@ function round2(value) {
   return Math.round(value * 100) / 100;
 }
 
+// The form in the font. The points are a string, because a font format may write each
+// number of a list on a line of its own.
+export function packSketch(strokes) {
+  return {
+    version: 1,
+    strokes: strokes.map(({ color, width, points }) => ({
+      color,
+      width: round2(width),
+      points: points.map(([x, y]) => `${round2(x)},${round2(y)}`).join(" "),
+    })),
+  };
+}
+
+/** The strokes of a sketch in the font. Damaged strokes are left out. */
+export function unpackSketch(sketch) {
+  if (!sketch || typeof sketch !== "object" || !Array.isArray(sketch.strokes)) {
+    return [];
+  }
+  return sketch.strokes
+    .map((stroke) =>
+      parseStroke({
+        c: stroke?.color,
+        w: stroke?.width,
+        p: String(stroke?.points ?? "")
+          .split(/[ ,]+/)
+          .map((number) => (number ? Number(number) : NaN)),
+      })
+    )
+    .filter((stroke) => stroke);
+}
+
 // ---------------------------------------------------------------------
 // Parsing (all input validated)
 
@@ -400,6 +487,26 @@ export function loadProject(projectId) {
     return new Map();
   }
   return parseSketches(raw);
+}
+
+/** All fonts that have sketches in localStorage: [{ projectId, glyphCount }, ...] */
+export function listStoredProjects() {
+  const result = [];
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (key.startsWith(STORAGE_KEY_PREFIX)) {
+        const projectId = key.slice(STORAGE_KEY_PREFIX.length);
+        const glyphCount = loadProject(projectId).size;
+        if (glyphCount) {
+          result.push({ projectId, glyphCount });
+        }
+      }
+    }
+  } catch (error) {
+    // Storage unavailable
+  }
+  return result;
 }
 
 /**
@@ -496,6 +603,10 @@ export function schedulePersist(projectId, delay = 400) {
   if (!projectId) {
     return;
   }
+  if (saveToFont) {
+    persist(projectId);
+    return;
+  }
   clearTimeout(persistTimers.get(projectId));
   persistTimers.set(
     projectId,
@@ -522,10 +633,37 @@ export function getPersistError() {
   return lastPersistError;
 }
 
-/** Write the project's sketches to localStorage. Never throws. */
+function setPersistError(message) {
+  lastPersistError = message;
+  // Tell the panel: a save is not finished when the stroke is, so the panel can't
+  // see it by itself.
+  if (typeof window !== "undefined" && window.dispatchEvent) {
+    window.dispatchEvent(
+      new CustomEvent("fontra-sketch-layer-persist-error", { detail: message })
+    );
+  }
+}
+
+/** Save the project's sketches, in the font or in localStorage. Never throws. */
 export function persist(projectId) {
   if (!projectId) {
     return false;
+  }
+  if (saveToFont) {
+    saveToFont().then(
+      () => {
+        if (lastPersistError) {
+          setPersistError(null);
+        }
+      },
+      (error) => {
+        console.warn("[Sketch Layer] could not save sketches:", error);
+        setPersistError(
+          translate("Sketches could not be saved: %0", error?.message || error)
+        );
+      }
+    );
+    return true;
   }
   clearTimeout(persistTimers.get(projectId));
   persistTimers.delete(projectId);
@@ -548,21 +686,13 @@ export function persist(projectId) {
     return true;
   } catch (error) {
     console.warn("[Sketch Layer] could not save sketches:", error);
-    lastPersistError =
+    setPersistError(
       error?.name === "QuotaExceededError" || error?.code === 22
         ? translate(
             "Sketches could not be saved: this browser's storage is full. Clear the sketches you no longer need, or use a different browser profile."
           )
-        : translate("Sketches could not be saved: %0", error?.message || error);
-    // Tell the panel: the save happens on a timer, so it cannot report the
-    // failure by itself.
-    if (typeof window !== "undefined" && window.dispatchEvent) {
-      window.dispatchEvent(
-        new CustomEvent("fontra-sketch-layer-persist-error", {
-          detail: lastPersistError,
-        })
-      );
-    }
+        : translate("Sketches could not be saved: %0", error?.message || error)
+    );
     return false;
   }
 }

@@ -1,13 +1,12 @@
 import Panel from "./panel.js";
 import { div, label, input, span } from "@fontra/core/html-utils.js";
 import { ObservableController } from "@fontra/core/observable-object.js";
-import { parseSelection } from "@fontra/core/utils.js";
 
 import {
   computeApex,
   pointInTriangle,
   isDegenerate,
-} from "./edit-tools-triangle-guardian.js";
+} from "./triangle-guardian-geometry.js";
 import { translateText } from "@fontra/core/translate-text.js";
 
 const TRIANGLE_GUARDIAN_IDENTIFIER = "fontra.triangle.guardian";

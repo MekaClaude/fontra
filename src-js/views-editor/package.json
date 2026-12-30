@@ -11,7 +11,10 @@
     "./featureguide.html": "./featureguide.html",
     "./images.js": "./src/images.js",
     "./images-start.js": "./src/images-start.js",
-    "./images.html": "./images.html"
+    "./images.html": "./images.html",
+    "./testpage.js": "./src/testpage.js",
+    "./testpage-start.js": "./src/testpage-start.js",
+    "./testpage.html": "./testpage.html"
   },
   "type": "module",
   "fontra": {

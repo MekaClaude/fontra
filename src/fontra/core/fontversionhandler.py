@@ -16,6 +16,12 @@ from fontTools.pens.svgPathPen import SVGPathPen
 from ..backends import getFileSystemBackend
 from .classes import VariableGlyph
 from .instancer import FontInstancer, GlyphInstancer
+from .projectfolder import (
+    getMissingFeatures,
+    getProjectContents,
+    getProjectFolder,
+    packProject,
+)
 from .protocols import ReadBackgroundImage, WritableFontBackend, WriteBackgroundImage
 from .versions import FontVersions, VersionsError
 from .workers import runInWorker
@@ -280,6 +286,32 @@ class FontVersionHandler:
             await backend.putFontInfo(fontInfo)
 
         return path.relative_to(self.versions.fontPath.parent).as_posix()
+
+    # The project folder, see projectfolder.py. This is here because it is about the same
+    # files.
+
+    async def command_getProjectInfo(self) -> dict[str, Any]:
+        fontPath = self.versions.fontPath
+        folder = getProjectFolder(fontPath)
+        return {
+            "folderName": folder.name if folder is not None else None,
+            "contents": await runInWorker(getProjectContents, fontPath),
+            "missingFeatures": await runInWorker(getMissingFeatures, fontPath),
+        }
+
+    async def command_packProject(
+        self, includeVersions: bool = False, includeNotes: bool = True
+    ) -> dict[str, Any]:
+        async def pack():
+            return await packProject(
+                self.versions.fontPath,
+                includeVersions=bool(includeVersions),
+                includeNotes=bool(includeNotes),
+            )
+
+        path = await self.fontHandler.runExclusively(pack)
+        size = await runInWorker(lambda: path.stat().st_size)
+        return {"folder": str(path.parent), "fileName": path.name, "size": size}
 
 
 def _fixLocationBases(glyph: VariableGlyph, oldSources, sources) -> VariableGlyph:

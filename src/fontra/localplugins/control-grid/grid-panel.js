@@ -7,7 +7,8 @@
 // mirroring the sketch-layer plugin.
 
 import { controlStyles } from "../_shared/controls.js";
-import { el } from "../_shared/dom.js";
+import { button, div, el, input, label } from "../_shared/dom.js";
+import { SimpleElement } from "../_shared/panel.js";
 import {
   applyPreset,
   BUILT_IN_PRESETS,
@@ -21,30 +22,6 @@ import {
   userPresets,
 } from "./grid-store.js";
 import { translate } from "./texts.js";
-
-class SimpleElement extends HTMLElement {
-  constructor() {
-    super();
-    this.attachShadow({ mode: "open" });
-    this._appendStyleLink("/css/shared.css");
-    if (this.constructor.styles) {
-      this._appendStyle(this.constructor.styles);
-    }
-  }
-
-  _appendStyle(cssText) {
-    const style = document.createElement("style");
-    style.textContent = cssText;
-    this.shadowRoot.appendChild(style);
-  }
-
-  _appendStyleLink(href) {
-    const link = document.createElement("link");
-    link.rel = "stylesheet";
-    link.href = href;
-    this.shadowRoot.appendChild(link);
-  }
-}
 
 class Panel extends SimpleElement {
   constructor(plugin) {
@@ -60,11 +37,6 @@ class Panel extends SimpleElement {
 
   async toggle(on, focus) {}
 }
-
-const div = (attrs, ...children) => el("div", attrs, children);
-const label = (attrs, ...children) => el("label", attrs, children);
-const input = (attrs) => el("input", attrs);
-const button = (attrs, ...children) => el("button", attrs, children);
 
 export default class ControlGridPanel extends Panel {
   identifier = "control-grid-plugin";

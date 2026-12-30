@@ -9,6 +9,7 @@ import { translate } from "@fontra/core/localization.js";
 import { checkOutline } from "@fontra/core/outline-checks.js";
 import { difference, union } from "@fontra/core/set-ops.js";
 import { makeUPlusStringFromCodePoint } from "@fontra/core/utils.ts";
+import { makeGlyphCountString } from "@fontra/web-components/glyph-cell-view.js";
 
 const ROW_CHUNK_SIZE = 300;
 const ROW_LOOK_AHEAD = 150;
@@ -728,16 +729,6 @@ export class GlyphListView extends HTMLElement {
     }
     nextRow.scrollIntoView({ block: "nearest" });
   }
-}
-
-function makeGlyphCountString(glyphs, glyphMap) {
-  const numGlyphs = glyphs.length;
-  const numDefinedGlyphs = glyphs.filter(
-    (glyph) => glyphMap[glyph.glyphName] !== undefined
-  ).length;
-  return numGlyphs === numDefinedGlyphs
-    ? `(${numGlyphs})`
-    : `(${numDefinedGlyphs}/${numGlyphs})`;
 }
 
 customElements.define("glyph-list-view", GlyphListView);

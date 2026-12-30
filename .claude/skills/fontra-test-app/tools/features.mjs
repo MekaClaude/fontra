@@ -241,14 +241,23 @@ await draw("shape-tool-rectangle", [
   [111, 333],
 ]);
 const drawn = await editor.summary();
-await sleep(3000);
+report("two shapes drawn", drawn.contours === 3, `${drawn.contours} contours`);
 const file = path.join(app.run.font, "glyphs", "B^1.json");
-const { layers } = JSON.parse(fs.readFileSync(file, "utf8"));
-const saved = Object.values(layers).map((layer) => layer.glyph.path?.contours.length);
+const savingStarted = Date.now();
+let saved = [];
+while (!saved.includes(drawn.contours) && Date.now() < savingStarted + 30000) {
+  await sleep(200);
+  try {
+    const { layers } = JSON.parse(fs.readFileSync(file, "utf8"));
+    saved = Object.values(layers).map((layer) => layer.glyph.path?.contours.length);
+  } catch {
+    // It is being written
+  }
+}
 report(
   "saved to disk",
-  saved.includes(drawn.contours) && drawn.contours === 3,
-  `drawn ${drawn.contours}, saved ${saved.join(", ")}`
+  saved.includes(drawn.contours),
+  `drawn ${drawn.contours}, saved ${saved.join(", ")}, after ${Date.now() - savingStarted} ms`
 );
 
 console.log(

@@ -44,9 +44,6 @@ logger = logging.getLogger(__name__)
 # The transform fields in the order they are encoded in the binary.
 TRANSFORM_FIELDS = tuple(VAR_TRANSFORM_MAPPING)
 
-# Defaults of a DecomposedTransform field.
-_FIELD_DEFAULTS = {field: (1 if field in ("scaleX", "scaleY") else 0) for field in TRANSFORM_FIELDS}
-
 
 def _normalizeLocation(font, location: dict) -> dict:
     """Map a user-space location to normalized (-1..1) coordinates, with avar."""

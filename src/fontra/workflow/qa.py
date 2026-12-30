@@ -24,7 +24,6 @@ import shutil
 import subprocess
 from dataclasses import dataclass, field
 from io import BytesIO
-from typing import Any
 
 from fontTools.ttLib import TTFont, TTLibError
 

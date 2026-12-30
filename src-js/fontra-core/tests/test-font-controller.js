@@ -192,4 +192,62 @@ describe("FontController tests", async () => {
     expect(fontController.getUndoRedoInfo("A", false)?.label).to.equal("set 501");
     expect(fontController.getUndoRedoInfo("A", true)?.label).to.equal("set 502");
   });
+
+  it("custom data items", async () => {
+    const fontController = await getFontController(mutatorSansPath);
+    expect(fontController.canStoreCustomData).to.equal(false);
+    fontController.readOnly = false;
+    fontController.backendInfo = { features: { "custom-data": true } };
+    expect(fontController.canStoreCustomData).to.equal(true);
+    const posted = [];
+    const engine = fontController.font;
+    fontController.font = {
+      editFinal: async (change, rollbackChange) =>
+        posted.push([change, rollbackChange]),
+      getGlyph: (glyphName) => engine.getGlyph(glyphName),
+    };
+    const { customData } = fontController;
+
+    expect(await fontController.editCustomDataItem("test.key", () => {})).to.equal(
+      false
+    );
+    expect(posted).to.deep.equal([]);
+
+    await fontController.editCustomDataItem("test.key", (data) => {
+      data.a = 1;
+    });
+    expect(customData["test.key"]).to.deep.equal({ a: 1 });
+    await fontController.editCustomDataItem("test.key", (data) => {
+      data.b = 2;
+    });
+    expect(posted.at(-1)[0]).to.deep.equal({
+      p: ["customData", "test.key"],
+      f: "=",
+      a: ["b", 2],
+    });
+    await fontController.editCustomDataItem("test.key", () => ({ c: 3 }));
+    expect(customData["test.key"]).to.deep.equal({ c: 3 });
+    await fontController.editCustomDataItem("test.key", () => ({}));
+    expect("test.key" in customData).to.equal(false);
+    expect(posted.at(-1)[0]).to.deep.equal({
+      p: ["customData"],
+      f: "d",
+      a: ["test.key"],
+    });
+    expect(posted.at(-1)[1]).to.deep.equal({
+      p: ["customData"],
+      f: "=",
+      a: ["test.key", { c: 3 }],
+    });
+
+    await fontController.editGlyphCustomDataItem("A", "test.key", () => ({ d: 4 }));
+    expect(posted.at(-1)[0]).to.deep.equal({
+      p: ["glyphs", "A", "customData"],
+      f: "=",
+      a: ["test.key", { d: 4 }],
+    });
+    const { glyph } = await fontController.getGlyph("A");
+    expect(glyph.customData["test.key"]).to.deep.equal({ d: 4 });
+    expect(fontController.getUndoRedoInfo("A", true)).to.equal(undefined);
+  });
 });

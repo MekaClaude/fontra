@@ -730,6 +730,7 @@
     [data-sidebar-name="glyph-search"],
     [data-sidebar-name="designspace-navigation"],
     [data-sidebar-name="characters-glyphs"],
+    [data-sidebar-name="feature-code"],
     [data-sidebar-name="related-glyphs"],
     [data-sidebar-name="reference-font"],
     [data-sidebar-name="text-entry"],
@@ -741,7 +742,11 @@
   resize: vertical;
 }
 
-.studio-panel > .sidebar-content[data-sidebar-name="text-entry"] {
+.studio-panel
+  > .sidebar-content:is(
+    [data-sidebar-name="text-entry"],
+    [data-sidebar-name="feature-code"]
+  ) {
   height: 30rem;
 }
 
@@ -752,6 +757,7 @@
         [data-sidebar-name="glyph-search"],
         [data-sidebar-name="designspace-navigation"],
         [data-sidebar-name="characters-glyphs"],
+        [data-sidebar-name="feature-code"],
         [data-sidebar-name="related-glyphs"],
         [data-sidebar-name="reference-font"],
         [data-sidebar-name="text-entry"],

@@ -471,6 +471,17 @@ async def test_rcjk(tmp_path):
     assert listFiles(path) == before
 
 
+def test_compareSourceImages(tmp_path):
+    ufoPath = tmp_path / "Font.ufo"
+    shutil.copytree(designspaceDir / "MutatorSansLightCondensed.ufo", ufoPath)
+    versions = FontVersions(ufoPath)
+    version = versions.save("Mine")
+    imagePath = ufoPath / "data" / "xyz.fontra.source-images" / "scan.png"
+    imagePath.parent.mkdir(parents=True)
+    imagePath.write_bytes(b"scan")
+    assert versions.compare(version.identifier)["others"] == ["images"]
+
+
 def _makeSavingSlow(openFont, monkeypatch):
     versions = openFont.handler.versionHandler.versions
     save = versions.save
