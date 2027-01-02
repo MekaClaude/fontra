@@ -579,7 +579,7 @@ def main():
 
         def closesWhileSaving():
             """Close a tab while its Save dialog asks about replacing a file"""
-            from PyQt6.QtWidgets import QFileDialog, QMessageBox
+            from PyQt6.QtWidgets import QDialogButtonBox, QFileDialog, QMessageBox
 
             count = len(views)
             js(overview, "window.open(location.href)")
@@ -604,7 +604,9 @@ def main():
                 question = next((w for w in boxes if w.isVisible()), None)
                 if not steps and dialog is not None and dialog.isVisible():
                     steps.append("dialog")
-                    dialog.accept()  # returns when the question is answered
+                    # accept() is not allowed on Linux. Returns after the question.
+                    buttons = dialog.findChild(QDialogButtonBox)
+                    buttons.button(QDialogButtonBox.StandardButton.Save).click()
                 elif steps == ["dialog"] and question is not None:
                     steps.append("question")
                     view.requestClose()
