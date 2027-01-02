@@ -12,9 +12,13 @@
 - [editor/reference font] The font remembers the names of the reference fonts that were used for it. The files themselves stay on your computer.
 - Pack a project: make a zip file of a font and everything in its project folder, with or without the sketches and the saved versions.
 - [fontra-pak] Each new font gets a project folder, with a place for exports, test prints and large scans. This can be turned off in the preferences. "Move Font into a Project Folder" in the File menu does the same for an existing font.
+- [editor] Add Smart Shapes: draw circles, stars, bowls, arches and stems, and keep changing them with sliders afterwards, also after saving. They are ordinary outlines, so they export like any other.
+- [editor] Add the Curve Harmonizer: take the bumps out of curves (shift-H), set how full they are, take over the fullness of another letter, or turn straight lines into curves.
+- [editor] Add Shape Effects: live symmetry while you drag, make a shape symmetric, change the thickness of stems and bars, pucker and bloat, and repeat a shape.
 - [editor] Add a Shape Builder tool: drag across the pieces of overlapping shapes to merge them, or alt-drag to erase them.
 - [images] Add an Images page (Font menu): keep scans and sketches in the font, straighten and adjust them, crop letters with a rectangle, an ellipse or a pen path that stay editable, and place the crops in glyphs as background images. Works with .fontra, .designspace, .ufo and .rcjk.
 - [test page] Add a Test Page (Font menu): try the font on formats such as A4 and B2, with a title, an introduction, body copy and a caption. Choose the colors of the text and the background with a contrast check, and save the page as a PDF or a picture.
+- [test page] Edit the Test Page on the page itself: write in the texts, and drag, resize, turn and align them. Add texts, glyphs and shapes from the tool bar, and edit their points without changing the font. Ready-made layouts make a poster, an alphabet, or a list of sizes or masters.
 - [fontra-pak] Fontra Pak Desktop finds, downloads and installs new versions. It asks first, and opens your fonts again afterwards.
 - [fontra-pak] Fontra Pak Desktop comes with the MCP server for AI agents, so Claude can work on your fonts without installing Python. It is off until you allow it: choose Settings > AI Agents (File > AI Agents on macOS), pick the folders it can use, and add Fontra to Claude with one click.
 - [mcp] AI agents can look at pictures of the letters they make, build accented letters, set the spacing in all masters, check glyphs, and undo what they changed.
@@ -23,7 +27,9 @@
 
 - [tutorials] The welcome message and the guided tours are available in French.
 - [fontra-pak] The Settings menu of every page opens "AI Agents", also when a font is in front.
+- [fontra-pak] "Check for Updates" is also in the Help menu of every page. Before, it was only on the home screen.
 - [fontra-pak] Starting the app while it is still saving the last edits opens it again when that is done.
+- [fontra-pak] On Windows, Fontra Pak Desktop no longer keeps data of all installed fonts in memory. With a few thousand fonts, that saves about 50 MB.
 - [fontra-pak] Fontra Pak Desktop gives back the memory of closed tabs. Before, the web engine sometimes kept it.
 - [mcp] A font can be open in Fontra while an agent works on it: edits of the person are kept. Questions about a whole font are answered much faster.
 - [export] Everything in a font survives exporting as .ufo, .designspace or .rcjk and opening the result in Fontra again: vertical kerning, sources that are switched off, custom line metrics, names of layers and axes, custom data, etc.
@@ -35,6 +41,10 @@
 
 ### Fixes
 
+- When Fontra can't write to a folder, the message says which folder it is and what to do. If a version can't be saved while you work, you are told once.
+- [fontra-pak] A new font takes its family name from its file name. Before, exported fonts were called "New Font" in other apps.
+- [fontra-pak] The message after an export as .ufo, .designspace or .rcjk shows the whole explanation, not only its first letter.
+- [fontra-pak] Closing a tab while it asks where to save a file no longer makes the app crash.
 - [version history] Scans that changed in a .ufo or .designspace font are listed as images, not as settings.
 - The first shape that is drawn after the font was loaded again, for example because another program changed it, is no longer lost.
 - Edits are no longer lost when a font is closed right after them, or when they are made while a version is being saved.

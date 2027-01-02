@@ -12,7 +12,7 @@
 //
 // An entry can have a mini tutorial: see feature-tutorials.js.
 
-export const FEATURE_GUIDE_VERSION = "2026-12-30";
+export const FEATURE_GUIDE_VERSION = "2027-01-02";
 
 export const FEATURE_GUIDE = [
   // ------------------------------------------------------------------
@@ -250,11 +250,15 @@ export const FEATURE_GUIDE = [
     status: "new",
     since: "2026-12-30",
     summary:
-      "See your font on a real page, from A6 to B2: a title, an introduction, body copy and a caption, in the colors you choose.",
+      "See your font on a real page, from A6 to B2, and make a page to present it: write, move and draw right on the paper.",
     howToUse: [
       "Choose Font › Test Page. The page starts with a sample text, so there is something to look at right away.",
       "Choose a format, such as A4 or B2, and set the margins.",
-      "Click a text on the page to change its words, size, line height, tracking, alignment and columns.",
+      "Click something on the page to choose it, and drag it where you want. Dotted lines show when it is in line with something else. Pull the squares to resize it, and the circle to turn it.",
+      "Double-click a text to write on the page. Its size, line height, tracking, alignment and columns are in the panel at the right.",
+      "The bar at the bottom has more: text, glyphs, rectangles, ellipses, polygons, stars, lines and arrows. Click one, or drag it onto the page.",
+      "Double-click a shape or a glyph to move its points. That makes a copy on the page: the glyph in the font stays as it is. Click “Edit in the Font” to change the glyph itself.",
+      "“Ready-made layouts” make a poster, the alphabet, a list of sizes or a list of masters. Everything in them can be changed.",
       "Click a color pair, or choose your own colors for the text and the background. The contrast tells you if the text is easy to read. Press X to swap the colors.",
       "Choose a master, or move the axis sliders, to test another weight of the font.",
       "Click “Save as PDF…” to print the page, or “Save as Picture…” to show it to somebody.",
@@ -265,6 +269,7 @@ export const FEATURE_GUIDE = [
       "Checking spacing and color of the text at 9 or 10 points.",
       "Testing white letters on black, or on a colored background.",
       "Seeing which letters are still missing for a real text.",
+      "Making a poster or a specimen page when your font is finished.",
     ],
     where: ["Font › Test Page"],
     related: ["image-crop"],
@@ -635,6 +640,83 @@ export const FEATURE_GUIDE = [
     ],
     where: ["Tools toolbar", "Shift+M"],
     related: ["transformation-panel", "brush-tool"],
+  },
+  {
+    id: "smart-shapes",
+    title: "Smart Shapes",
+    category: "Editor UI",
+    status: "new",
+    since: "2027-01-02",
+    summary:
+      "Draw circles, stars, bowls, arches and stems, and keep changing them with sliders afterwards.",
+    howToUse: [
+      "Double-click a glyph to edit it, and open Smart Shapes in the right sidebar.",
+      "Choose a shape, and drag on the canvas to draw it. Hold Shift for the same width and height.",
+      "Move the sliders. The shape changes while you look at it.",
+      "Move or stretch the shape as usual. Select it later to get its sliders back, also after saving.",
+      "Combine shapes with the Shape Builder to make a letter.",
+    ],
+    intention:
+      "Get from nothing to the first letters in minutes, with parts that fit together.",
+    usefulFor: [
+      "The first n and o of a new font.",
+      "Trying how thick a stem should be.",
+      "Dots, stars and other symbols.",
+    ],
+    where: ["Right sidebar → Smart Shapes", "Tools toolbar"],
+    related: ["shape-builder", "curve-harmonizer", "shape-effects"],
+  },
+  {
+    id: "curve-harmonizer",
+    title: "Curve Harmonizer",
+    category: "Editor UI",
+    status: "new",
+    since: "2027-01-02",
+    summary:
+      "Make the curves of a letter flow with one click, and set how round or square they are.",
+    howToUse: [
+      "Double-click a glyph to edit it, and open Curve Harmonizer in the right sidebar.",
+      "Click “Harmonize Curves”, or press Shift+H. Flow shows how well the curves run into each other.",
+      "Choose a curve, from soft to square, or move the Fullness slider.",
+      "Select some points first to change only their curves.",
+      "Type a letter at “Same curves as” to give this letter the curves of that one.",
+    ],
+    intention:
+      "Smooth curves take years of practice. Get them now, and see what makes them smooth.",
+    usefulFor: [
+      "Cleaning up a traced or a quickly drawn letter.",
+      "Giving all round letters the same character.",
+      "Turning a geometric font into a squarer one.",
+    ],
+    where: [
+      "Right sidebar → Curve Harmonizer",
+      "Shift+H",
+      "Type Design → right-click menu",
+    ],
+    related: ["speedpunk", "shape-coach", "smart-shapes"],
+  },
+  {
+    id: "shape-effects",
+    title: "Shape Effects",
+    category: "Editor UI",
+    status: "new",
+    since: "2027-01-02",
+    summary:
+      "Live symmetry, thicker or thinner strokes, pucker and bloat, and repeated shapes.",
+    howToUse: [
+      "Double-click a glyph to edit it, and open Shape Effects in the right sidebar.",
+      "Turn on live symmetry, and drag a point of a symmetric shape. Its mirror image moves along.",
+      "Move the Stems or Horizontals slider to make strokes thicker or thinner. The height stays the same.",
+      "Set the copies, distance and turn, and click “Repeat shape”.",
+    ],
+    intention: "Do once what would otherwise take two, four or twelve times the work.",
+    usefulFor: [
+      "A first bold from a regular: the points stay compatible.",
+      "Drawing an o, an A or a T from one half.",
+      "Patterns, flowers and asterisks.",
+    ],
+    where: ["Right sidebar → Shape Effects"],
+    related: ["smart-shapes", "stroke-weight"],
   },
   {
     id: "stroke-weight",

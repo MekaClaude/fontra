@@ -1,3 +1,5 @@
+import pathlib
+
 from ..core.classes import FontSource, LineMetric
 from ..core.protocols import WritableFontBackend
 from . import newFileSystemBackend
@@ -52,4 +54,8 @@ async def createNewFontAndPopulate(fontPath):
     # Create a new empty project on disk
     destBackend = newFileSystemBackend(fontPath)
     await populateBackend(destBackend)
+    # Without a family name, exported fonts are called "New Font" in other apps
+    fontInfo = await destBackend.getFontInfo()
+    fontInfo.familyName = pathlib.Path(fontPath).stem
+    await destBackend.putFontInfo(fontInfo)
     await destBackend.aclose()

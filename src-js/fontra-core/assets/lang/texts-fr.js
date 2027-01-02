@@ -326,6 +326,7 @@ export const texts = {
   "add square": "ajout d’un carré",
   "add ellipse": "ajout d’une ellipse",
   "add circle": "ajout d’un cercle",
+  "add smart shape": "ajout d’une forme intelligente",
   "convert to discrete": "conversion en axe discret",
   "convert to continuous": "conversion en axe continu",
   "Show global axes": "Afficher les axes globaux",

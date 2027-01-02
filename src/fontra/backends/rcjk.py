@@ -36,7 +36,12 @@ from ..core.classes import (
     unstructure,
 )
 from ..core.security import validateImageIdentifier
-from .designspace import packContourStrokes, unpackContourStrokes
+from .designspace import (
+    packContourShapes,
+    packContourStrokes,
+    unpackContourShapes,
+    unpackContourStrokes,
+)
 from .extras import isPlistSafe, packExtras, splitPlistSafe, unpackExtras
 from .sourceimages import SOURCE_IMAGES_FOLDER_NAME, SourceImagesMixin
 
@@ -245,6 +250,7 @@ def _collectLayerExtras(layer: Layer) -> dict[str, Any]:
         "verticalOrigin": glyph.verticalOrigin,
         "guidelines": unstructure(glyph.guidelines),
         "strokes": packContourStrokes(glyph.path),
+        "shapes": packContourShapes(glyph.path),
         "customData": layer.customData,
     }
     if glyph.backgroundImage is not None:
@@ -296,6 +302,7 @@ def _applyLayerExtras(layer: Layer, extras: dict[str, Any]) -> None:
     glyph.guidelines = structure(extras.get("guidelines", []), list[Guideline])
     layer.customData = extras.get("customData", {})
     unpackContourStrokes(glyph.path, extras.get("strokes"))
+    unpackContourShapes(glyph.path, extras.get("shapes"))
     if "backgroundImage" in extras:
         glyph.backgroundImage = structure(extras["backgroundImage"], BackgroundImage)
 

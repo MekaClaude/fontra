@@ -24,10 +24,11 @@ body {
   cursor: grab;
   outline: none;
   touch-action: none;
+  user-select: none;
 }
 
 .testpage-stage.dragging {
-  cursor: grabbing;
+  cursor: grabbing !important;
 }
 
 .testpage-stage:focus-visible::after {
@@ -50,19 +51,60 @@ body {
   box-shadow: var(--ui-shadow-raised);
 }
 
-.testpage-block {
+/* What is chosen, above the page */
+.testpage-stage > .testpage-overlay {
+  pointer-events: none;
+}
+
+/* Floats above the page */
+.testpage-tools {
   position: absolute;
-  outline: 1px solid transparent;
-  outline-offset: 4px;
-  cursor: pointer;
+  bottom: 1rem;
+  left: 50%;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.2rem;
+  width: max-content;
+  max-width: calc(100% - 2rem);
+  box-sizing: border-box;
+  padding: 0.3rem;
+  cursor: default;
+  background-color: var(--ui-surface-color);
+  border: 1px solid var(--ui-border-color);
+  border-radius: var(--ui-radius-m);
+  box-shadow: var(--ui-shadow-raised);
+  transform: translateX(-50%);
 }
 
-.testpage-stage.dragging .testpage-block {
-  cursor: grabbing;
+.testpage-tools .testpage-icon {
+  width: 2.3rem;
+  height: 2.3rem;
+  touch-action: none;
 }
 
-.testpage-block:hover {
-  outline-color: var(--accent-color);
+.testpage-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 1.9rem;
+  height: 1.9rem;
+  padding: 0.35rem;
+  background: none;
+  border: 1px solid transparent;
+}
+
+.testpage-icon > inline-svg {
+  width: 100%;
+  height: 100%;
+}
+
+.testpage-icon:hover:not(:disabled) {
+  background-color: var(--ui-hover-color);
+}
+
+.testpage-icon:disabled {
+  opacity: 0.4;
 }
 
 /* === Settings === */
@@ -174,26 +216,115 @@ body {
   color: var(--ui-error-color);
 }
 
-.testpage-tabs {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0.2rem;
+/* What is on the page */
+.testpage-list {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  gap: 1px;
+  max-height: 11.5rem;
+  overflow: hidden auto;
 }
 
-.testpage-tabs > button {
-  min-height: var(--ui-control-height);
+.testpage-list > button {
+  display: flex;
+  flex: none;
+  gap: 0.5rem;
+  align-items: center;
+  min-height: 1.8rem;
   padding: 0 0.5rem;
+  text-align: start;
   background: none;
   border: 1px solid transparent;
 }
 
-.testpage-tabs > button:hover {
+.testpage-list > button > inline-svg {
+  flex: none;
+  width: 1.15rem;
+  height: 1.15rem;
+}
+
+.testpage-list > button > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.testpage-list > button:hover {
   background-color: var(--ui-hover-color);
 }
 
-.testpage-tabs > button[aria-selected="true"] {
+.testpage-list > button[aria-pressed="true"] {
   background-color: var(--accent-soft-color);
   border-color: var(--accent-color);
+}
+
+#testpage .testpage-list > button:focus-visible {
+  outline-offset: -2px;
+}
+
+/* What is chosen */
+.testpage-item-head {
+  display: flex;
+  gap: 0.1rem;
+  align-items: center;
+}
+
+.testpage-item-head > .testpage-title {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.testpage-item .fontra-button[hidden],
+.testpage-item [hidden] {
+  display: none;
+}
+
+.testpage-layouts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.4rem;
+}
+
+.testpage-row > input[type="checkbox"] {
+  justify-self: start;
+}
+
+.testpage-align {
+  display: flex;
+  justify-content: space-between;
+}
+
+.testpage-place {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.4rem 0.9rem;
+}
+
+.testpage-place > label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 4.6rem;
+  gap: 0.4rem;
+  align-items: center;
+}
+
+.testpage-place input {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.testpage-note {
+  font-size: 0.9em;
+  line-height: 1.4;
+  color: var(--ui-muted-color);
+}
+
+.testpage-glyph-list {
+  display: block;
+  height: min(28rem, 60vh);
 }
 
 /* Always in sight at the bottom of the settings */

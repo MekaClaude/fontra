@@ -1,6 +1,13 @@
 // The test page: a sheet of paper with text in the font that is being designed. This
 // module has its data and some calculations, but nothing about the font or the screen.
 
+import {
+  completeObjects,
+  completeOrder,
+  packObjects,
+  round,
+} from "./testpage-objects.js";
+
 export const TEST_PAGES_KEY = "fontra.testPages";
 const DATA_VERSION = 1;
 
@@ -25,6 +32,7 @@ export const FORMATS = {
 };
 
 export const BLOCKS = ["title", "intro", "body", "caption"];
+const BACK_TO_FRONT = [...BLOCKS].reverse();
 export const ALIGNMENTS = ["left", "center", "right", "justify"];
 
 export const COLOR_PRESETS = [
@@ -48,12 +56,42 @@ const DEFAULT_PAGE = {
   paper: "#ffffff",
 };
 
-// Sizes in points, on A4
+// The running text. Sizes are in points, on A4. A block with an x, y and width was
+// moved by hand, all others follow each other on the page.
 const DEFAULT_BLOCKS = {
-  title: { size: 64, lineHeight: 1, tracking: 0, align: "left" },
-  intro: { size: 18, lineHeight: 1.3, tracking: 0, align: "left" },
-  body: { size: 10, lineHeight: 1.4, tracking: 0, align: "left", columns: 2 },
-  caption: { size: 7, lineHeight: 1.4, tracking: 0, align: "left" },
+  title: {
+    size: 64,
+    lineHeight: 1,
+    tracking: 0,
+    align: "left",
+    rotation: 0,
+    type: "text",
+  },
+  intro: {
+    size: 18,
+    lineHeight: 1.3,
+    tracking: 0,
+    align: "left",
+    rotation: 0,
+    type: "text",
+  },
+  body: {
+    size: 10,
+    lineHeight: 1.4,
+    tracking: 0,
+    align: "left",
+    rotation: 0,
+    type: "text",
+    columns: 2,
+  },
+  caption: {
+    size: 7,
+    lineHeight: 1.4,
+    tracking: 0,
+    align: "left",
+    rotation: 0,
+    type: "text",
+  },
 };
 
 export function getPageSize({ format, landscape }) {
@@ -95,7 +133,41 @@ export function completePage(stored) {
       },
     ])
   );
+  page.objects = completeObjects(stored.objects);
+  page.order = completeOrder(stored.order, [
+    ...BACK_TO_FRONT,
+    ...Object.keys(page.objects),
+  ]);
   return page;
+}
+
+export const getItem = (page, id) => page.blocks[id] ?? page.objects[id];
+
+// Change items of a stored page, in place
+export function editItems(stored, changes) {
+  for (const [id, values] of Object.entries(changes)) {
+    const isBlock = BLOCKS.includes(id);
+    if (isBlock || stored.objects?.[id]) {
+      const items = isBlock ? (stored.blocks ??= {}) : stored.objects;
+      items[id] = { ...items[id], ...values };
+    }
+  }
+  return stored;
+}
+
+// Give the running text a place of its own, where it is now, so that moving one block
+// doesn't move the others. `boxes` are from layoutPage().
+export function freezeBlocks(stored, boxes) {
+  const { blocks } = completePage(stored);
+  const places = Object.entries(blocks)
+    .filter(([name, { x }]) => x === undefined && boxes[name])
+    .map(([name, { columns = 1 }]) => {
+      const { x, y, width, height } = boxes[name];
+      const place = { x: round(x), y: round(y), width: round(width) };
+      // Columns don't all have the same height
+      return [name, columns > 1 ? { ...place, height: round(height) } : place];
+    });
+  return editItems(stored, Object.fromEntries(places));
 }
 
 // Leave out what is the same as without it. Never stores null or undefined.
@@ -103,7 +175,11 @@ export function packPage(stored) {
   const defaults = completePage({ ...stored, blocks: {} });
   const packed = {};
   for (const [key, value] of Object.entries(stored)) {
-    if (key !== "blocks" && value != null && value !== DEFAULT_PAGE[key]) {
+    if (
+      !["blocks", "objects", "order"].includes(key) &&
+      value != null &&
+      value !== DEFAULT_PAGE[key]
+    ) {
       packed[key] = value;
     }
   }
@@ -121,6 +197,15 @@ export function packPage(stored) {
   }
   if (Object.keys(blocks).length) {
     packed.blocks = blocks;
+  }
+  if (Object.keys(stored.objects ?? {}).length) {
+    packed.objects = packObjects(stored.objects);
+  }
+  // Files don't keep the order of the objects themselves
+  const objectIds = Object.keys(stored.objects ?? {});
+  const order = completeOrder(stored.order, [...BACK_TO_FRONT, ...objectIds]);
+  if (objectIds.length || order.join() !== BACK_TO_FRONT.join()) {
+    packed.order = order;
   }
   return packed;
 }

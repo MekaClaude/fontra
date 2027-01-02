@@ -30,8 +30,8 @@ export class ViewController {
     remoteFontEngine.on("initializationError", (error) =>
       controller.handleInitializationError(error)
     );
-    remoteFontEngine.on("messageFromServer", (headline, msg) =>
-      controller.messageFromServer(headline, msg)
+    remoteFontEngine.on("messageFromServer", (headline, msg, translation) =>
+      controller.messageFromServer(headline, msg, translation)
     );
     remoteFontEngine.on("externalChange", (change, isLiveChange) =>
       controller.externalChange(change, isLiveChange)
@@ -196,8 +196,13 @@ export class ViewController {
    *
    * @param {*} headline
    * @param {*} msg
+   * @param {*} translation The same in keys: {headline: key, message: [[key, ...args]]}
    */
-  async messageFromServer(headline, msg) {
+  async messageFromServer(headline, msg, translation) {
+    if (translation) {
+      headline = translate(translation.headline);
+      msg = translation.message.map((item) => translate(...item)).join("\n\n");
+    }
     // don't await the dialog result, the server doesn't need an answer
     message(headline, msg);
   }

@@ -84,6 +84,7 @@ def results(tmp_path_factory):
         "uses the language that was chosen in Fontra",
         "reloads a page that had a dialog",
         "opens a copy of the font",
+        "closes a tab that is asking where to save",
         "closes a tab",
         "can ask a page to clean up its memory",
         "server knows the font was closed",

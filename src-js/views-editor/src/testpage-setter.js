@@ -6,9 +6,10 @@ import {
   strokeOutlinePath,
 } from "@fontra/core/stroke-expand.js";
 import { guessDirectionFromCodePoints } from "@fontra/core/glyph-data.js";
-import { mapObjectKeys } from "@fontra/core/utils.ts";
+import { mapObjectKeys, mapObjectValues } from "@fontra/core/utils.ts";
+import { VarPackedPath } from "@fontra/core/var-path.js";
 import { normalizeLocation, unnormalizeLocation } from "@fontra/core/var-model.js";
-import { breakLines, placeLine } from "./testpage-layout.js";
+import { breakLines, getCarets, placeLine } from "./testpage-layout.js";
 
 const SPACE_WIDTH = 0.25; // In ems, if the font has no space yet
 
@@ -18,6 +19,24 @@ const isWhiteSpace = (character) => /^\s$/u.test(character);
 class Outline {
   constructor(glyph) {
     this.path = glyph.flattenedPath;
+  }
+
+  // With shapes instead of lines
+  getFilledPath() {
+    const { path } = this;
+    const stroked = new Set(getStrokedContourIndices(path));
+    if (!stroked.size) {
+      return path;
+    }
+    const filled = new VarPackedPath();
+    for (let i = 0; i < path.numContours; i++) {
+      if (stroked.has(i)) {
+        filled.appendPath(strokeOutlinePath(path, i));
+      } else {
+        filled.appendContour(path.getContour(i));
+      }
+    }
+    return filled;
   }
 
   drawToPath2d(path2d) {
@@ -158,6 +177,28 @@ export class TextSetter {
     );
   }
 
+  // One glyph by its name: { outline, bounds, advance }, with the bounds in ems.
+  // `outline` has no getFilledPath() if the font doesn't have the glyph.
+  async getGlyph(glyphName, userLocation) {
+    const { fontController } = this;
+    const { unitsPerEm } = fontController;
+    const style = await this.getStyle(userLocation);
+    if (!(glyphName in style.glyphs) && glyphName in fontController.glyphMap) {
+      style.glyphs[glyphName] =
+        (await fontController.getGlyphInstance(glyphName, style.location)) ?? null;
+    }
+    const glyph = style.glyphs[glyphName];
+    const advance = glyph?.xAdvance ?? 0.6 * unitsPerEm;
+    const outline = glyph ? this.getOutline(glyph) : this.getMissingOutline(advance);
+    const bounds = outline?.getFilledPath?.().getBounds() ?? {
+      xMin: 0,
+      yMin: 0,
+      xMax: advance || 0.3 * unitsPerEm,
+      yMax: 0.7 * unitsPerEm,
+    };
+    return { outline, bounds: mapObjectValues(bounds, (v) => v / unitsPerEm), advance };
+  }
+
   async shape(style, codePoints, direction) {
     const { fontController } = this;
     const options = { ...style.options, direction };
@@ -258,12 +299,19 @@ export class TextSetter {
     const style = await this.getStyle(block.location);
     const letterSpace = (tracking / 1000) * size;
     const lines = [];
+    let paragraphStart = 0;
     for (const paragraph of text.replace(/\r\n?/g, "\n").split("\n")) {
       const characters = [...paragraph];
+      const textStart = paragraphStart;
+      paragraphStart += paragraph.length + 1;
       if (!characters.length) {
-        lines.push({ items: [] });
+        const x = { center: maxWidth / 2, right: maxWidth }[align] ?? 0;
+        lines.push({ items: [], carets: [{ index: textStart, x }] });
         continue;
       }
+      // Places in the text are in UTF-16, like those of a text field
+      const indices = [textStart];
+      characters.forEach((character, i) => indices.push(indices[i] + character.length));
       const isRTL =
         guessDirectionFromCodePoints(characters.map((c) => c.codePointAt(0))) === "rtl";
       const direction = isRTL ? "rtl" : "ltr";
@@ -295,6 +343,15 @@ export class TextSetter {
           items: glyphs
             .map(({ outline, dy }, j) => ({ outline, x: positions[j], dy }))
             .filter(({ outline }) => outline),
+          carets: getCarets(
+            glyphs.map((glyph, j) => ({
+              cluster: glyph.cluster,
+              left: positions[j] - glyph.offset,
+              advance: glyph.advance,
+            })),
+            indices.slice(start, end + 1),
+            isRTL
+          ),
         });
       }
     }

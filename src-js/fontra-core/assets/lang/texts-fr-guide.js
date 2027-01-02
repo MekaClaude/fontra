@@ -1513,14 +1513,10 @@ export const texts = {
   "Back on the Images page, drag a side of the crop, and click “Update in glyphs”. The crop changes, and the letter stays in its place.":
     "De retour sur la page Images, tirez un côté du recadrage et cliquez sur « Mettre à jour dans les glyphes ». Le recadrage change et la lettre reste à sa place.",
   "Test Page: your font on paper": "Page d’épreuve : votre police sur le papier",
-  "See your font on a real page, from A6 to B2: a title, an introduction, body copy and a caption, in the colors you choose.":
-    "Voyez votre police sur une vraie page, de l’A6 au B2 : un titre, un chapô, du texte courant et une légende, dans les couleurs de votre choix.",
   "Choose Font › Test Page. The page starts with a sample text, so there is something to look at right away.":
     "Choisissez Police › Page d’épreuve. La page contient déjà un texte type : vous avez tout de suite quelque chose à regarder.",
   "Choose a format, such as A4 or B2, and set the margins.":
     "Choisissez un format, par exemple A4 ou B2, et réglez les marges.",
-  "Click a text on the page to change its words, size, line height, tracking, alignment and columns.":
-    "Cliquez sur un texte de la page pour modifier ses mots, son corps, son interlignage, son interlettrage, son alignement et ses colonnes.",
   "Click a color pair, or choose your own colors for the text and the background. The contrast tells you if the text is easy to read. Press X to swap the colors.":
     "Cliquez sur une paire de couleurs, ou choisissez vous-même celles du texte et du fond. Le contraste vous indique si le texte est facile à lire. Appuyez sur X pour inverser les couleurs.",
   "Choose a master, or move the axis sliders, to test another weight of the font.":
@@ -1536,25 +1532,139 @@ export const texts = {
   "Seeing which letters are still missing for a real text.":
     "Voir quelles lettres manquent encore pour composer un vrai texte.",
   "Font › Test Page": "Police › Page d’épreuve",
-  "Look at your font as a reader does: on a page, in a real text.":
-    "Regarder votre police comme un lecteur : sur une page, dans un vrai texte.",
   "Choose Font › Test Page.": "Choisissez Police › Page d’épreuve.",
   "Letters that are not in the font yet show as empty frames. Click “Only use letters in the font” at the bottom for a text without them.":
     "Les lettres qui ne sont pas encore dans la police apparaissent comme des cadres vides. Cliquez en bas sur « N’utiliser que les lettres de la police » pour obtenir un texte qui s’en passe.",
-  "Under “Format”, choose A4. Then click the percentage at the bottom right to see the page at real size, and read the body copy.":
-    "Sous « Format », choisissez A4. Cliquez ensuite sur le pourcentage en bas à droite pour voir la page en taille réelle, et lisez le texte courant.",
-  "“Whole page” at the bottom brings the whole page back.":
-    "« Page entière », en bas, affiche de nouveau toute la page.",
-  "Click the body copy on the page, and drag the “Size (pt)” slider to 9. Do the words still hold together?":
-    "Cliquez sur le texte courant dans la page et amenez le curseur « Corps (pt) » à 9. Les mots tiennent-ils encore ensemble ?",
-  "If you see holes or dark spots, look at the spacing of those letters first.":
-    "Si vous voyez des trous ou des taches sombres, regardez d’abord l’approche de ces lettres.",
   "Under “Colors”, click white on black. Do the letters look bolder now?":
     "Sous « Couleurs », cliquez sur la paire blanc sur noir. Les lettres paraissent-elles plus grasses ?",
   "That is normal: light shapes seem to grow on a dark background. Press X to swap the colors and compare.":
     "C’est normal : les formes claires semblent grossir sur un fond sombre. Appuyez sur X pour inverser les couleurs et comparer.",
-  "Click the title, and type the name of your font.":
-    "Cliquez sur le titre et tapez le nom de votre police.",
   "Click “Save as PDF…”, and print the page at 100%. Paper shows things that a screen hides.":
     "Cliquez sur « Enregistrer en PDF… » et imprimez la page à 100 %. Le papier montre ce que l’écran cache.",
+  "Smart Shapes": "Formes intelligentes",
+  "Draw circles, stars, bowls, arches and stems, and keep changing them with sliders afterwards.":
+    "Dessinez des cercles, des étoiles, des panses, des arches et des fûts, puis continuez à les régler avec des curseurs.",
+  "Double-click a glyph to edit it, and open Smart Shapes in the right sidebar.":
+    "Double-cliquez sur un glyphe pour le modifier, puis ouvrez Formes intelligentes dans le panneau de droite.",
+  "Choose a shape, and drag on the canvas to draw it. Hold Shift for the same width and height.":
+    "Choisissez une forme et glissez sur le canevas pour la dessiner. Maintenez Maj pour une largeur et une hauteur égales.",
+  "Move the sliders. The shape changes while you look at it.":
+    "Déplacez les curseurs. La forme change sous vos yeux.",
+  "Move or stretch the shape as usual. Select it later to get its sliders back, also after saving.":
+    "Déplacez ou étirez la forme comme d’habitude. Sélectionnez-la plus tard pour retrouver ses curseurs, même après l’enregistrement.",
+  "Combine shapes with the Shape Builder to make a letter.":
+    "Combinez des formes avec le Concepteur de forme pour construire une lettre.",
+  "Get from nothing to the first letters in minutes, with parts that fit together.":
+    "Passer de la page blanche aux premières lettres en quelques minutes, avec des éléments qui vont ensemble.",
+  "The first n and o of a new font.":
+    "Le premier n et le premier o d’une nouvelle police.",
+  "Trying how thick a stem should be.": "Essayer différentes graisses de fût.",
+  "Dots, stars and other symbols.": "Les points, les étoiles et d’autres symboles.",
+  "Right sidebar → Smart Shapes": "Panneau de droite → Formes intelligentes",
+  "Curve Harmonizer": "Harmoniseur de courbes",
+  "Make the curves of a letter flow with one click, and set how round or square they are.":
+    "Rendez les courbes d’une lettre fluides en un clic, et réglez leur tension, de ronde à carrée.",
+  "Double-click a glyph to edit it, and open Curve Harmonizer in the right sidebar.":
+    "Double-cliquez sur un glyphe pour le modifier, puis ouvrez Harmoniseur de courbes dans le panneau de droite.",
+  "Click “Harmonize Curves”, or press Shift+H. Flow shows how well the curves run into each other.":
+    "Cliquez sur « Harmoniser les courbes » ou appuyez sur Maj+H. « Fluidité » montre la qualité du passage d’une courbe à l’autre.",
+  "Choose a curve, from soft to square, or move the Fullness slider.":
+    "Choisissez une courbe, de douce à carrée, ou déplacez le curseur Tension.",
+  "Select some points first to change only their curves.":
+    "Sélectionnez d’abord des points pour ne modifier que leurs courbes.",
+  "Type a letter at “Same curves as” to give this letter the curves of that one.":
+    "Tapez une lettre dans « Mêmes courbes que » pour donner à cette lettre les courbes de l’autre.",
+  "Smooth curves take years of practice. Get them now, and see what makes them smooth.":
+    "Dessiner des courbes fluides demande des années de pratique. Obtenez-les dès maintenant, et voyez ce qui les rend fluides.",
+  "Cleaning up a traced or a quickly drawn letter.":
+    "Nettoyer une lettre vectorisée ou dessinée rapidement.",
+  "Giving all round letters the same character.":
+    "Donner le même caractère à toutes les lettres rondes.",
+  "Turning a geometric font into a squarer one.":
+    "Rendre plus carrée une police géométrique.",
+  "Right sidebar → Curve Harmonizer": "Panneau de droite → Harmoniseur de courbes",
+  "Shift+H": "Maj+H",
+  "Shape Effects": "Effets de forme",
+  "Live symmetry, thicker or thinner strokes, pucker and bloat, and repeated shapes.":
+    "Symétrie en direct, traits plus gras ou plus maigres, pincement et gonflement, formes répétées.",
+  "Double-click a glyph to edit it, and open Shape Effects in the right sidebar.":
+    "Double-cliquez sur un glyphe pour le modifier, puis ouvrez Effets de forme dans le panneau de droite.",
+  "Turn on live symmetry, and drag a point of a symmetric shape. Its mirror image moves along.":
+    "Activez la symétrie en direct et déplacez un point d’une forme symétrique. Son reflet se déplace aussi.",
+  "Move the Stems or Horizontals slider to make strokes thicker or thinner. The height stays the same.":
+    "Déplacez le curseur Fûts ou Horizontales pour rendre les traits plus gras ou plus maigres. La hauteur ne change pas.",
+  "Set the copies, distance and turn, and click “Repeat shape”.":
+    "Réglez les copies, la distance et la rotation, puis cliquez sur « Répéter la forme ».",
+  "Do once what would otherwise take two, four or twelve times the work.":
+    "Faire une seule fois ce qui demanderait deux, quatre ou douze fois plus de travail.",
+  "A first bold from a regular: the points stay compatible.":
+    "Un premier gras à partir d’un romain : les points restent compatibles.",
+  "Drawing an o, an A or a T from one half.":
+    "Dessiner un o, un A ou un T à partir d’une moitié.",
+  "Patterns, flowers and asterisks.": "Les motifs, les fleurs et les astérisques.",
+  "Right sidebar → Shape Effects": "Panneau de droite → Effets de forme",
+  "Draw an o with sliders instead of points.":
+    "Dessinez un o avec des curseurs au lieu de points.",
+  "Open Smart Shapes in the right sidebar.":
+    "Ouvrez Formes intelligentes dans le panneau de droite.",
+  "Choose the Bowl, and drag on the canvas from the baseline to the x-height.":
+    "Choisissez la panse et glissez sur le canevas, de la ligne de base à la hauteur d’x.",
+  "Move the Stem and the Thin part sliders until you like the o.":
+    "Déplacez les curseurs Fût et Délié jusqu’à ce que le o vous plaise.",
+  "Round letters look best when the sides are a bit thicker than the top.":
+    "Les lettres rondes sont plus justes quand les côtés sont un peu plus épais que le haut.",
+  "Choose the Pointer Tool and stretch the shape. Select it again: the sliders are still there.":
+    "Choisissez l’outil Sélection et étirez la forme. Sélectionnez-la à nouveau : les curseurs sont toujours là.",
+  "After you move a single point by hand, it is an ordinary outline. “Use settings again” brings the shape back.":
+    "Dès que vous déplacez un point à la main, c’est un contour ordinaire. « Reprendre les réglages » rétablit la forme.",
+  "Make bumpy curves flow, and see the difference.":
+    "Rendez fluides des courbes bosselées, et voyez la différence.",
+  "Open Curve Harmonizer in the right sidebar.":
+    "Ouvrez Harmoniseur de courbes dans le panneau de droite.",
+  "Pull a handle of a round letter too far, so that the curve gets a bump. Flow goes down.":
+    "Tirez trop loin une poignée d’une lettre ronde pour créer une bosse. La fluidité baisse.",
+  "Click “Harmonize Curves”. The bump is gone, and your points are where they were.":
+    "Cliquez sur « Harmoniser les courbes ». La bosse a disparu et vos points n’ont pas bougé.",
+  "Move the Fullness slider. The thin line shows the shape before.":
+    "Déplacez le curseur Tension. La ligne fine montre la forme d’avant.",
+  "Use the same fullness in all round letters, and they look like a family.":
+    "Avec la même tension dans toutes les lettres rondes, elles forment une famille.",
+  "Change both sides of a letter at once, and make it bolder.":
+    "Modifiez les deux côtés d’une lettre à la fois, et rendez-la plus grasse.",
+  "Open Shape Effects in the right sidebar.":
+    "Ouvrez Effets de forme dans le panneau de droite.",
+  "Turn on “Left and right” under Live symmetry. Drag a point at the side of a symmetric shape, such as an o.":
+    "Activez « Gauche et droite » sous « Symétrie en direct ». Déplacez un point sur le côté d’une forme symétrique, comme un o.",
+  "A dashed line shows the middle. No line? Click “Make symmetric” first.":
+    "Une ligne pointillée montre le milieu. Pas de ligne ? Cliquez d’abord sous « Rendre symétrique ».",
+  "Move the Stems slider to the right. The letter gets bolder, at the same height.":
+    "Déplacez le curseur Fûts vers la droite. La lettre devient plus grasse, à la même hauteur.",
+  "See your font on a real page, from A6 to B2, and make a page to present it: write, move and draw right on the paper.":
+    "Voyez votre police sur une vraie page, de A6 à B2, et composez une page pour la présenter : écrivez, déplacez et dessinez directement sur le papier.",
+  "Click something on the page to choose it, and drag it where you want. Dotted lines show when it is in line with something else. Pull the squares to resize it, and the circle to turn it.":
+    "Cliquez sur un élément de la page pour le choisir, puis faites-le glisser où vous voulez. Des lignes pointillées indiquent qu’il est aligné sur un autre élément. Tirez les carrés pour le redimensionner et le cercle pour le tourner.",
+  "Double-click a text to write on the page. Its size, line height, tracking, alignment and columns are in the panel at the right.":
+    "Double-cliquez sur un texte pour écrire sur la page. Le corps, l’interlignage, l’interlettrage, l’alignement et les colonnes se règlent dans le panneau de droite.",
+  "The bar at the bottom has more: text, glyphs, rectangles, ellipses, polygons, stars, lines and arrows. Click one, or drag it onto the page.":
+    "La barre du bas permet d’ajouter des textes, des glyphes, des rectangles, des ellipses, des polygones, des étoiles, des filets et des flèches. Cliquez sur un bouton, ou faites-le glisser sur la page.",
+  "Double-click a shape or a glyph to move its points. That makes a copy on the page: the glyph in the font stays as it is. Click “Edit in the Font” to change the glyph itself.":
+    "Double-cliquez sur une forme ou un glyphe pour déplacer ses points. Cela crée une copie sur la page : le glyphe de la police reste tel quel. Cliquez sur « Modifier dans la police » pour modifier le glyphe lui-même.",
+  "“Ready-made layouts” make a poster, the alphabet, a list of sizes or a list of masters. Everything in them can be changed.":
+    "Les « mises en page prêtes à l’emploi » composent une affiche, l’alphabet, une échelle de corps ou la liste des masters. Tout y reste modifiable.",
+  "Making a poster or a specimen page when your font is finished.":
+    "Composer une affiche ou une page de spécimen une fois votre police terminée.",
+  "Look at your font as a reader does, and make a poster to present it.":
+    "Regardez votre police comme un lecteur, et composez une affiche pour la présenter.",
+  "Under “Ready-made layouts”, click Poster. Then double-click the title on the page, and type the name of your font.":
+    "Sous « Mises en page prêtes à l’emploi », cliquez sur Affiche. Double-cliquez ensuite sur le titre de la page et tapez le nom de votre police.",
+  "Press Escape when you’re done. Ctrl+Z (⌘Z on a Mac) brings the text page back.":
+    "Appuyez sur Échap quand vous avez fini. Ctrl+Z (⌘Z sur Mac) fait revenir la page de texte.",
+  "Dotted lines show when something is centered, or in line with something else.":
+    "Des lignes pointillées indiquent qu’un élément est centré ou aligné sur un autre.",
+  "Under “Format”, choose A4, and click the percentage at the bottom right for the real size. Then click the body copy, and drag the “Size (pt)” slider to 9. Do the words still hold together?":
+    "Sous « Format », choisissez A4, puis cliquez sur le pourcentage en bas à droite pour passer à la taille réelle. Cliquez ensuite sur le texte courant et réglez le curseur « Corps (pt) » sur 9. Les mots se tiennent-ils encore ?",
+  "If you see holes or dark spots, look at the spacing of those letters first. “Whole page” at the bottom brings the whole page back.":
+    "Si vous voyez des trous ou des taches sombres, vérifiez d’abord l’approche de ces lettres. « Page entière », en bas, réaffiche toute la page.",
+  "Drag the star from the bar at the bottom onto the page, and choose a color for it. Click “Move Backward” until it is behind the large letter.":
+    "Faites glisser l’étoile de la barre du bas vers la page et choisissez-lui une couleur. Cliquez sur « Reculer » jusqu’à ce qu’elle passe derrière la grande lettre.",
 };

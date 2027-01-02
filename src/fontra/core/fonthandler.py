@@ -3,6 +3,7 @@ import base64
 import functools
 import itertools
 import logging
+import os
 import traceback
 from collections import UserDict, defaultdict
 from contextlib import asynccontextmanager
@@ -32,6 +33,7 @@ from .protocols import (
     WritableFontBackend,
 )
 from .security import validateImageIdentifier
+from .writeerrors import WriteErrorDescription, describeWriteError
 
 logger = logging.getLogger(__name__)
 
@@ -159,12 +161,35 @@ class FontHandler:
         # before that has to be written here. Don't await anything after the last
         # check, or edits could stay behind.
         while self._dataScheduledForWriting:
-            await self._writeScheduledData()
+            connection, isWritten = await self._writeScheduledData()
             if self.versionHandler is not None:
                 # Edits can arrive while this saves a version
                 await self.versionHandler.afterEdits()
+                # If an edit failed too, there was a message about that already
+                if connection is not None and isWritten:
+                    self._reportAutomaticVersionError(connection)
 
-    async def _writeScheduledData(self) -> None:
+    def _reportAutomaticVersionError(self, connection) -> None:
+        assert self.versionHandler is not None
+        error = self.versionHandler.takeAutomaticError()
+        if error is None:
+            return
+        # Don't wait for the client: the next edits have to be written
+        scheduleTaskAndLogException(
+            sendWriteErrorMessage(
+                connection,
+                "Fontra can’t save versions of this font",
+                "automatic",
+                "Your edits are saved in the font, so you can keep working. Fontra "
+                "will try again later.",
+                error,
+            )
+        )
+
+    async def _writeScheduledData(self) -> tuple[Any, bool]:
+        """Return the connection of the last edit, and whether all edits were written"""
+        lastConnection = None
+        isWritten = True
         writeFunc: Callable[
             [], Awaitable[None]
         ]  # inferencing with partial() goes wrong
@@ -174,11 +199,13 @@ class FontHandler:
             )
             logger.info(f"write to backend -- {funcName(writeFunc)} {writeKey}")
             isEdit = not isExclusiveKey(writeKey)
+            lastConnection = connection or lastConnection
             if self.versionHandler is not None and isEdit:
                 await self.versionHandler.beforeEdit()
             try:
                 await writeFunc()
             except Exception as e:
+                isWritten = False
                 logger.error("exception while writing data: %r", e)
                 traceback.print_exc()
                 if connection is None:
@@ -187,14 +214,23 @@ class FontHandler:
                     raise
                 try:
                     await self.reloadData(reloadPattern)
-                    await connection.proxy.messageFromServer(
-                        "The data could not be saved due to an error.",
-                        f"The edit has been reverted.\n\n{e!r}",
+                    await sendWriteErrorMessage(
+                        connection,
+                        "The edit could not be saved",
+                        "edit",
+                        "It has been undone.",
+                        describeWriteError(e, self._getFontPath()),
                     )
                 except Exception as messageError:
                     # The connection may be closed. The other edits must be written.
                     logger.error("can't report the error: %r", messageError)
             await asyncio.sleep(0)
+        return lastConnection, isWritten
+
+    def _getFontPath(self) -> str:
+        if self.versionHandler is not None:
+            return os.fspath(self.versionHandler.versions.fontPath)
+        return self.projectIdentifier
 
     async def runExclusively(self, func: Callable[[], Awaitable[Any]]) -> Any:
         """Await `func()` in between writes, when all earlier edits are on disk."""
@@ -785,6 +821,22 @@ class FontHandler:
         if self.versionHandler is None:
             raise PermissionError("this font can't have versions")
         return await self.versionHandler.runCommand(command, arguments or {})
+
+
+async def sendWriteErrorMessage(
+    connection, headline: str, key: str, message: str, error: WriteErrorDescription
+) -> None:
+    await connection.proxy.messageFromServer(
+        headline,
+        f"{error}\n\n{message}",
+        {
+            "headline": f"write-error.{key}.title",
+            "message": [
+                [f"write-error.{error.key}", *error.arguments],
+                [f"write-error.{key}"],
+            ],
+        },
+    )
 
 
 def _isReadOnlyConnection(connection) -> bool:

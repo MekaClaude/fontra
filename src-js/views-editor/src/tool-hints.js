@@ -80,6 +80,12 @@ const EDITING_HINTS = {
   "knife-tool": [hint("knife.cut", "Drag"), hint("constrain-angle", "Shift")],
   "shape-tool-rectangle": shapeHints("rectangle"),
   "shape-tool-ellipse": shapeHints("ellipse"),
+  "shape-tool-smart": [
+    hint("smart-shape.draw", "Drag"),
+    hint("smart-shape.same-size", "Shift"),
+    hint("shape.from-center", "Alt"),
+    hint("shape.counter", "Command"),
+  ],
   "power-ruler-tool": [
     hint("ruler.measure", "Drag"),
     hint("constrain-angle", "Shift"),

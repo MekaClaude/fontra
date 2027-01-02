@@ -1,4 +1,5 @@
 import asyncio
+import errno
 import pathlib
 import shutil
 import subprocess
@@ -435,6 +436,79 @@ async def test_openFont_automaticFailureDoesNotBlockEditing(openFont, monkeypatc
         "saveVersion", {"name": "x"}, connection=openFont.connection
     )
     assert "error" in result
+
+
+@pytest.fixture
+def messages(openFont, monkeypatch):
+    received = []
+
+    async def messageFromServer(headline, message, translation=None):
+        received.append((headline, message, translation))
+
+    monkeypatch.setattr(
+        openFont.connection.proxy, "messageFromServer", messageFromServer, raising=False
+    )
+    return received
+
+
+async def test_openFont_automaticFailureIsReportedOnce(openFont, messages, monkeypatch):
+    versions = openFont.handler.versionHandler.versions
+    folder = openFont.path.parent
+
+    def refuse(*args, **kwargs):
+        raise PermissionError(errno.EACCES, "no", str(folder / "Versions"))
+
+    async def edit():
+        await openFont.edit("A", 5)
+        await openFont.handler.finishWriting()
+        await asyncio.sleep(0.01)
+
+    monkeypatch.setattr(fontversionhandler, "automaticVersionInterval", 0)
+    await openFont.command("setAutomatic", isAutomatic=True)
+    with monkeypatch.context() as context:
+        context.setattr(versions, "save", refuse)
+        await edit()
+        await edit()
+    ((headline, message, translation),) = messages
+    assert "versions" in headline
+    assert f"write in the folder “{folder}”" in message
+    assert translation["headline"] == "write-error.automatic.title"
+    assert translation["message"][0][1:] == [str(folder)]
+
+    # After a version could be saved, a new problem is worth a new message
+    await edit()
+    assert len(messages) == 1
+    with monkeypatch.context() as context:
+        context.setattr(versions, "save", refuse)
+        await edit()
+    assert len(messages) == 2
+
+
+async def test_openFont_editFailureIsExplained(openFont, messages, monkeypatch):
+    # One message, not another one about the automatic version
+    def refuse(*args, **kwargs):
+        raise PermissionError(errno.EACCES, "no", str(openFont.path / "x"))
+
+    async def refuseGlyph(*args, **kwargs):
+        refuse()
+
+    await openFont.command("setAutomatic", isAutomatic=True)
+    monkeypatch.setattr(openFont.handler.versionHandler.versions, "save", refuse)
+    monkeypatch.setattr(openFont.handler.backend, "putGlyph", refuseGlyph)
+    x = await openFont.getX("A")
+    await openFont.edit("A", 5)
+    await openFont.handler.finishWriting()
+    await asyncio.sleep(0.01)
+    ((headline, message, translation),) = messages
+    assert headline == "The edit could not be saved"
+    assert f"“{openFont.path.parent}”" in message
+    assert await openFont.getX("A") == x
+
+    result = await openFont.handler.versionCommand(
+        "saveVersion", {"name": "x"}, connection=openFont.connection
+    )
+    assert result["errorKey"].startswith("write-error.no-access")
+    assert result["errorArguments"] == [str(openFont.path.parent)]
 
 
 async def test_openFont_duplicate(openFont):

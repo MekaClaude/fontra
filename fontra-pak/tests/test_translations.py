@@ -34,7 +34,10 @@ def usedTexts():
 
 
 def test_everyTextHasATranslation():
-    missing = {text for text in usedTexts() if text not in translations.TEXTS["fr"]}
+    from fontra.core.writeerrors import writeErrorTexts
+
+    texts = {*usedTexts(), *writeErrorTexts.values()} - {"%0"}
+    missing = {text for text in texts if text not in translations.TEXTS["fr"]}
     assert not missing
 
 

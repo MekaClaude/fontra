@@ -3,6 +3,7 @@
 The dialogs are replaced by their answers, and the settings by a file of our own.
 """
 
+import errno
 import os
 import sys
 from pathlib import Path
@@ -73,6 +74,20 @@ def test_newFont(app, tmp_path):
     assert len(app.opened) == 1
     assert len(app.messages) == 1
     assert fontPath.stat().st_mtime_ns == before
+
+
+def test_newFont_refused(app, tmp_path, monkeypatch):
+    def refuse(path, *args, **kwargs):
+        raise PermissionError(errno.EACCES, "Permission denied", str(path))
+
+    app.answer = str(tmp_path / "My Typeface")
+    monkeypatch.setattr(pak.os, "makedirs", refuse)
+    Main.newFont(app)
+    assert not app.opened
+    ((title, text),) = app.messages
+    assert title == "The new font could not be saved"
+    assert f"write in the folder “{tmp_path}”" in text
+    assert "Permission denied" not in text
 
 
 def test_newFont_withoutProjectFolder(app, tmp_path):

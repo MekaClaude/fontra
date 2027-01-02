@@ -17,6 +17,7 @@ import secrets
 import sys
 
 import psutil
+from PyQt6 import sip
 from PyQt6.QtCore import (
     QBuffer,
     QIODevice,
@@ -184,6 +185,9 @@ window.fontraPakCollectGarbage && requestIdleCallback(
 IN_TAB_SCRIPT = (
     "window.fontraPak = Object.assign(window.fontraPak ?? {}, { isInTab: %s });"
 )
+CAN_UPDATE_SCRIPT = (
+    "window.fontraPak = Object.assign(window.fontraPak ?? {}, { canUpdate: true });"
+)
 
 
 def setChromiumFlags() -> None:
@@ -331,6 +335,12 @@ class FontWindowManager:
             styleNativeTitleBar(popup, self.appearance)
         if self.appearanceCallback is not None:
             self.appearanceCallback()
+
+    def setUpdateCommand(self, command) -> None:
+        """Let pages offer to look for a new version. Not every app can be updated,
+        so call this before opening pages, and only if this one can."""
+        self.commands["checkForUpdates"] = command
+        self.profile.scripts().insert(makeScript(CAN_UPDATE_SCRIPT, "canUpdate"))
 
     def runCommand(self, name: str) -> None:
         command = self.commands.get(name)
@@ -494,13 +504,21 @@ class FontWindowManager:
         )
         parent = next((v for v in self.views if v.page() is download.page()), None)
         suffix = pathlib.Path(download.suggestedFileName()).suffix
-        path, _ = QFileDialog.getSaveFileName(
-            parent,
-            translate("Save File..."),
-            str(pathlib.Path(folder) / download.suggestedFileName()),
-            # With a filter, a name typed without extension gets one
-            f"*{suffix}" if suffix else "",
-        )
+        if parent is not None:
+            parent.openDialogs += 1
+        try:
+            path, _ = QFileDialog.getSaveFileName(
+                parent,
+                translate("Save File..."),
+                str(pathlib.Path(folder) / download.suggestedFileName()),
+                # With a filter, a name typed without extension gets one
+                f"*{suffix}" if suffix else "",
+            )
+        finally:
+            if parent is not None:
+                parent.dialogClosed()
+        if sip.isdeleted(download):
+            return  # The page was closed in the meantime
         if not path:
             download.cancel()
             return
@@ -615,6 +633,9 @@ class PageView(QWebEngineView):
         self.initialURL = url
         self.isClosing = False
         self.isClosed = False
+        # Dialogs that belong to this page, and whether it has to close after them
+        self.openDialogs = 0
+        self.closeAfterDialogs = False
         self.reloadWhenShown = False
         self.devToolsView = None
         self.sourceView = None
@@ -842,6 +863,10 @@ class PageView(QWebEngineView):
     def pageClosed(self):
         if self.isClosed:
             return
+        if self.openDialogs:
+            # Deleting the page would delete the dialog while it is still running
+            self.closeAfterDialogs = True
+            return
         self.isClosed = True
         self.closeTimer.stop()
         if self.devToolsView is not None:
@@ -849,6 +874,12 @@ class PageView(QWebEngineView):
         if self.sourceView is not None:
             self.sourceView.close()
         self.manager.viewClosed(self)
+
+    def dialogClosed(self):
+        self.openDialogs -= 1
+        if self.closeAfterDialogs and not self.openDialogs:
+            # Not now: the answer of the dialog still has to be handled
+            QTimer.singleShot(0, self.pageClosed)
 
 
 class SourceView(QWebEngineView):

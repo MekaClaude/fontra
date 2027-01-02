@@ -106,6 +106,31 @@ FRENCH = {
     "Fonts": "Polices",
     "Untitled": "Sans titre",
     "The new font could not be saved": "La nouvelle police n’a pas pu être enregistrée",
+    # Why it could not be saved, see writeerrors.py of Fontra
+    "Fontra isn’t allowed to write in the folder “%0”.\n\nCheck the permissions of the folder, or use another one.": (
+        "Fontra n’est pas autorisé à écrire dans le dossier « %0 ».\n\nVérifiez les autorisations du dossier ou choisissez-en un autre."
+    ),
+    "Fontra isn’t allowed to write in the folder “%0”.\n\nYou can allow it in System Settings > Privacy & Security > Files & Folders, or use another folder.": (
+        "Fontra n’est pas autorisé à écrire dans le dossier « %0 ».\n\nVous pouvez l’y autoriser dans Réglages Système > Confidentialité et sécurité > Fichiers et dossiers, ou choisir un autre dossier."
+    ),
+    "Fontra isn’t allowed to write in the folder “%0”.\n\nCheck the permissions of the folder, or use another one. If Windows protects this folder, allow Fontra in Windows Security > Ransomware protection.": (
+        "Fontra n’est pas autorisé à écrire dans le dossier « %0 ».\n\nVérifiez les autorisations du dossier ou choisissez-en un autre. Si Windows protège ce dossier, autorisez Fontra dans Sécurité Windows > Protection contre les ransomwares."
+    ),
+    "The disk with the folder “%0” can only be read.\n\nUse a folder on another disk.": (
+        "Le disque qui contient le dossier « %0 » est en lecture seule.\n\nChoisissez un dossier sur un autre disque."
+    ),
+    "The disk with the folder “%0” is full.\n\nMake some space, and try again.": (
+        "Le disque qui contient le dossier « %0 » est plein.\n\nLibérez de l’espace, puis réessayez."
+    ),
+    "Another program is using “%0”.\n\nClose it there, and try again.": (
+        "Un autre logiciel utilise « %0 ».\n\nFermez-le dans ce logiciel, puis réessayez."
+    ),
+    "The folder “%0” can’t be found.\n\nIt may have been moved or renamed, or its disk may not be connected.": (
+        "Le dossier « %0 » est introuvable.\n\nIl a peut-être été déplacé ou renommé, ou son disque n’est pas connecté."
+    ),
+    "Fontra can’t write in the folder “%0”.\n\n%1": (
+        "Fontra ne peut pas écrire dans le dossier « %0 ».\n\n%1"
+    ),
     "Cannot open %0": "Impossible d’ouvrir %0",
     "Not a font, or not a supported font format": (
         "Ce n’est pas une police, ou son format n’est pas pris en charge"

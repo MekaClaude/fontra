@@ -57,22 +57,37 @@ async function deflate(text) {
   return new Uint8Array(await new Response(stream).arrayBuffer());
 }
 
-// `items` have a `path` with a method drawToPath2d(), a scale, and x and y in points,
-// with y going down
-export async function makePDF({ size, items, ink, paper, title }) {
+// Not in the notation with an exponent, which PDF doesn't know
+const formatFactor = (value) => `${Number(value.toFixed(6))}`.replace(/^.*e.*$/, "0");
+
+// `items` have a `path` with a method drawToPath2d(), a matrix to the page in points,
+// with y going down, and a color. With an `outline`, the weight of a line in points,
+// they are not filled.
+export async function makePDF({ size, items, paper, title }) {
   const color = (value) => parseColor(value).map(format).join(" ");
-  const numbers = new Map(); // path -> number
+  const forms = new Map(); // path and weight -> { path, weight, number }
   const content = [
     `${color(paper)} rg 0 0 ${format(size.width)} ${format(size.height)} re f`,
-    `${color(ink)} rg`,
   ];
-  for (const { path, scale, x, y } of items) {
-    if (!numbers.has(path)) {
-      numbers.set(path, numbers.size);
+  const pathNumbers = new Map();
+  let currentColor;
+  for (const { path, matrix, color: itemColor, outline } of items) {
+    if (!pathNumbers.has(path)) {
+      pathNumbers.set(path, pathNumbers.size);
     }
-    const s = Math.round(scale * 1e6) / 1e6;
+    const [a, b, c, d, e, f] = matrix;
+    const weight = outline ? outline / Math.hypot(a, b) : 0;
+    const key = `${pathNumbers.get(path)} ${weight}`;
+    if (!forms.has(key)) {
+      forms.set(key, { path, weight, number: forms.size });
+    }
+    if (itemColor !== currentColor) {
+      currentColor = itemColor;
+      content.push(`${color(itemColor)} rg ${color(itemColor)} RG`);
+    }
+    const factors = [a, -b, c, -d].map(formatFactor).join(" ");
     content.push(
-      `q ${s} 0 0 ${s} ${format(x)} ${format(size.height - y)} cm /G${numbers.get(path)} Do Q`
+      `q ${factors} ${format(e)} ${format(size.height - f)} cm /G${forms.get(key).number} Do Q`
     );
   }
 
@@ -101,8 +116,10 @@ export async function makePDF({ size, items, ink, paper, title }) {
   };
 
   const FIRST_GLYPH = 6;
-  const glyphNames = [...numbers.values()].map((i) => `/G${i} ${FIRST_GLYPH + i} 0 R`);
-  const box = `[0 0 ${format(size.width)} ${format(size.height)}]`;
+  const glyphNames = [...forms.values()].map(
+    ({ number: i }) => `/G${i} ${FIRST_GLYPH + i} 0 R`
+  );
+  const pageBox = `[0 0 ${format(size.width)} ${format(size.height)}]`;
   // Text in a PDF is UTF-16 if it starts with a byte order mark
   const titleHex = `\ufeff${title}`
     .split("")
@@ -115,19 +132,23 @@ export async function makePDF({ size, items, ink, paper, title }) {
   writeObject(2, "/Type /Pages /Kids [3 0 R] /Count 1");
   writeObject(
     3,
-    `/Type /Page /Parent 2 0 R /MediaBox ${box} /Contents 4 0 R ` +
+    `/Type /Page /Parent 2 0 R /MediaBox ${pageBox} /Contents 4 0 R ` +
       `/Resources << /XObject << ${glyphNames.join(" ")} >> >>`
   );
   writeObject(4, "", await deflate(content.join("\n")));
   writeObject(5, `/Title <${titleHex}> /Producer (Fontra)`);
-  for (const [path, i] of numbers) {
+  for (const { path, weight, number: i } of forms.values()) {
     const pdfPath = new PDFPath();
     path.drawToPath2d(pdfPath);
     const bounds = pdfPath.items.length ? pdfPath.bounds : [0, 0, 0, 0];
+    // Corners of a line stick out further than half its weight
+    const box = bounds.map((value, j) => value + (j < 2 ? -5 : 5) * weight);
     writeObject(
       FIRST_GLYPH + i,
-      `/Type /XObject /Subtype /Form /BBox [${bounds.map(format).join(" ")}]`,
-      await deflate(`${pdfPath.items.join("\n")}\nf`)
+      `/Type /XObject /Subtype /Form /BBox [${box.map(format).join(" ")}]`,
+      await deflate(
+        `${weight ? `${format(weight)} w\n` : ""}${pdfPath.items.join("\n")}\n${weight ? "S" : "f"}`
+      )
     );
   }
 

@@ -109,9 +109,14 @@ export function getVersionTitle(version) {
 }
 
 function getErrorMessage(error) {
-  return error instanceof VersionError && error.key
-    ? translate(`versions.error.${error.key}`, ...error.arguments)
-    : error.message || String(error);
+  if (!(error instanceof VersionError && error.key)) {
+    return error.message || String(error);
+  }
+  // The keys of write errors are complete, as they are not only about versions
+  const key = error.key.startsWith("write-error.")
+    ? error.key
+    : `versions.error.${error.key}`;
+  return translate(key, ...error.arguments);
 }
 
 async function showError(headline, error) {

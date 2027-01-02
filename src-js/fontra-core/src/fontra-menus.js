@@ -184,10 +184,21 @@ function getHelpMenu() {
             window.open("https://discord.gg/SeZWugEYzd", "fontra.discord");
           },
         },
+        ...(window.fontraPak?.canUpdate || window.fontraPak?.viewSource
+          ? [MenuItemDivider]
+          : []),
+        // Only the desktop app can update itself
+        ...(window.fontraPak?.canUpdate
+          ? [
+              {
+                title: translate("menubar.help.check-for-updates"),
+                callback: () => window.fontraPak.command("checkForUpdates"),
+              },
+            ]
+          : []),
         // For developers. A web browser has its own command for this.
         ...(window.fontraPak?.viewSource
           ? [
-              MenuItemDivider,
               {
                 title: translate("menubar.help.view-source"),
                 callback: () => window.fontraPak.viewSource(),

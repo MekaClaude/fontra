@@ -9,22 +9,53 @@ import { makeFontraMenuBar } from "@fontra/core/fontra-menus.js";
 import * as html from "@fontra/core/html-utils.js";
 import { loaderSpinner } from "@fontra/core/loader-spinner.js";
 import { languageController, translate } from "@fontra/core/localization.js";
+import { normalizeShape, SHAPE_KINDS } from "@fontra/core/smart-shapes.js";
 import { ViewController } from "@fontra/core/view-controller.js";
+import { dumpURLFragment } from "@fontra/core/utils.ts";
+import "@fontra/web-components/glyph-search-list.js";
+import { InlineSVG } from "@fontra/web-components/inline-svg.js";
+import { MenuItemDivider, showMenu } from "@fontra/web-components/menu-panel.js";
+import { dialogSetup } from "@fontra/web-components/modal-dialog.js";
 import { RangeSlider } from "@fontra/web-components/range-slider.js";
 import { changeFont } from "./image-crop-glyphs.js";
 import { getFileName } from "./studio-screenshot.js";
+import { PageCanvas } from "./testpage-canvas.js";
 import {
   ALIGNMENTS,
   BLOCKS,
   COLOR_PRESETS,
   completePage,
+  editItems,
   FORMATS,
+  freezeBlocks,
   getContrast,
+  getItem,
+  getPageSize,
   getStoredPage,
+  POINTS_PER_MM,
   rateContrast,
   storePage,
 } from "./testpage-data.js";
-import { layoutPage } from "./testpage-layout.js";
+import { isPlaced, layoutPage } from "./testpage-layout.js";
+import { LAYOUTS, makeLayout } from "./testpage-layouts.js";
+import {
+  alignBoxes,
+  distributeBoxes,
+  fitToFrame,
+  getBox,
+  getFrame,
+  makeId,
+  makeMatrix,
+  makeOutline,
+  MIN_SIZE,
+  NEW_SHAPES,
+  OBJECT_DEFAULTS,
+  OUTLINE_UNITS,
+  reorder,
+  rotateItem,
+  round,
+  scaleItem,
+} from "./testpage-objects.js";
 import { makePDF } from "./testpage-pdf.js";
 import {
   FONT_LETTERS,
@@ -43,6 +74,36 @@ const STAGE_MARGIN = 32; // Pixels, around a page that fits
 const MIN_VISIBLE = 80; // Pixels of the page that can't be moved out of sight
 const TYPING_PAUSE = 1200; // Milliseconds
 
+const CLIPBOARD_KEY = "fontra.testpage.clipboard";
+const COPY_DISTANCE = 12; // Points
+const SHOWN_LETTERS = ["a", "g", "R", "A", "n"]; // The first that the font has
+
+const ICONS = {
+  text: "/images/tool-text.svg",
+  glyph: "/images/testpage-glyph.svg",
+  rectangle: "/images/tool-rectangle.svg",
+  ellipse: "/images/tool-ellipse.svg",
+  polygon: "/images/testpage-polygon.svg",
+  star: "/images/testpage-star.svg",
+  line: "/images/testpage-line.svg",
+  arrow: "/images/testpage-arrow.svg",
+  path: "/images/testpage-path.svg",
+};
+
+const ALIGN_ICONS = {
+  left: "/tabler-icons/vertical-align-left.svg",
+  center: "/tabler-icons/vertical-align-center.svg",
+  right: "/tabler-icons/vertical-align-right.svg",
+  top: "/tabler-icons/horizontal-align-top.svg",
+  middle: "/tabler-icons/horizontal-align-center.svg",
+  bottom: "/tabler-icons/horizontal-align-bottom.svg",
+};
+
+const DISTRIBUTE_ICONS = {
+  x: "/tabler-icons/layout-distribute-vertical.svg",
+  y: "/tabler-icons/layout-distribute-horizontal.svg",
+};
+
 const text = (key, ...args) => translate(`testpage.${key}`, ...args);
 
 export class TestPageController extends ViewController {
@@ -55,7 +116,10 @@ export class TestPageController extends ViewController {
 
     this.undoStack = new UndoStack();
     this.stored = getStoredPage(this.fontController.customData);
-    this.blockName = "title";
+    this.selection = []; // Of blocks and objects, the last one is the main one
+    this.frames = {};
+    this.drawn = {};
+    this.outlines = new Map(); // id -> { key, outline }
     this.zoom = 1;
     this.origin = { x: 0, y: 0 }; // Of the page, in pixels
     this.isFitted = true;
@@ -118,8 +182,26 @@ export class TestPageController extends ViewController {
     return completePage(this.draft ?? this.stored);
   }
 
+  // The item that the settings are about
   get block() {
-    return this.page.blocks[this.blockName];
+    return getItem(this.page, this.selection.at(-1));
+  }
+
+  get isText() {
+    return this.selection.length === 1 && this.block?.type === "text";
+  }
+
+  // With a text cursor on the page
+  get isWriting() {
+    return this.isText && document.activeElement === this.textArea;
+  }
+
+  get pixelsPerPoint() {
+    return this.zoom * PIXELS_PER_POINT;
+  }
+
+  complete(page) {
+    return completePage(page);
   }
 
   get sample() {
@@ -136,14 +218,33 @@ export class TestPageController extends ViewController {
     return this.cachedSample;
   }
 
-  getText(blockName) {
-    return this.page.blocks[blockName].text ?? this.sample[blockName];
+  getText(id, page = this.page) {
+    return getItem(page, id)?.text ?? this.sample[id] ?? "";
   }
 
   setDraft(editFunc) {
     this.draft = structuredClone(this.draft ?? this.stored);
     editFunc(this.draft);
     this.scheduleRender();
+  }
+
+  setDraftPage(page) {
+    this.draft = page;
+    this.scheduleRender();
+  }
+
+  dropDraft() {
+    this.draft = undefined;
+    this.refresh();
+  }
+
+  // A copy to change items in. Running text gets a place of its own first.
+  getEditablePage(ids) {
+    const page = structuredClone(this.draft ?? this.stored);
+    const { blocks } = this.page;
+    return ids.some((id) => blocks[id] && !isPlaced(blocks[id]))
+      ? freezeBlocks(page, this.layout.blocks)
+      : page;
   }
 
   // Change the page, and keep it in the font
@@ -167,13 +268,19 @@ export class TestPageController extends ViewController {
     }
   }
 
-  editBlock(page, values) {
-    page.blocks ??= {};
-    page.blocks[this.blockName] = { ...page.blocks[this.blockName], ...values };
+  // Change everything that is selected and has these settings
+  editSelection(page, values) {
+    const complete = completePage(page);
+    const [key] = Object.keys(values);
+    const ids = this.selection.filter((id) => {
+      const { type } = getItem(complete, id) ?? {};
+      return key === "color" || key in (OBJECT_DEFAULTS[type] ?? {});
+    });
+    editItems(page, Object.fromEntries(ids.map((id) => [id, values])));
   }
 
   changeBlock(values, isDraft) {
-    const edit = (page) => this.editBlock(page, values);
+    const edit = (page) => this.editSelection(page, values);
     if (isDraft) {
       this.setDraft(edit);
     } else {
@@ -190,10 +297,27 @@ export class TestPageController extends ViewController {
     }
   }
 
+  // Everything that has a place of its own goes along with the size of the page
+  changeFormat(values) {
+    this.change("undo.format", (stored) => {
+      const before = completePage(stored);
+      Object.assign(stored, values);
+      const [from, to] = [before, completePage(stored)].map((page) => {
+        const { width, height } = getPageSize(page);
+        return { width: width * POINTS_PER_MM, height: height * POINTS_PER_MM };
+      });
+      const changes = before.order
+        .filter((id) => this.frames[id] && isPlaced(getItem(before, id)))
+        .map((id) => [id, scaleItem(getItem(before, id), this.frames[id], from, to)]);
+      editItems(stored, Object.fromEntries(changes));
+    });
+  }
+
   typeText(value) {
+    const [id] = this.selection;
     this.setDraft((page) =>
-      this.editBlock(page, {
-        text: value === this.sample[this.blockName] ? undefined : value,
+      editItems(page, {
+        [id]: { text: value === this.sample[id] ? undefined : value },
       })
     );
     this.isTyping = true;
@@ -212,11 +336,485 @@ export class TestPageController extends ViewController {
   chooseSample(sample) {
     this.commitText();
     this.change("undo.text", (page) => {
+      // What was removed from a page that someone arranged stays away
+      const isArranged = Object.values(page.blocks ?? {}).some(isPlaced);
       page.sample = sample;
       for (const block of Object.values(page.blocks ?? {})) {
-        delete block.text;
+        if (!(isArranged && block.text === "" && !isPlaced(block))) {
+          delete block.text;
+        }
       }
     });
+  }
+
+  // === Items: add, copy, remove, arrange ===
+
+  // In place of another object, in place of a block it isn't possible
+  replaceObject(page, id, object) {
+    return { ...page, objects: { ...page.objects, [id]: object } };
+  }
+
+  // As an object that doesn't depend on the sample text or the running text
+  getCopy(page, id) {
+    const item = getItem(completePage(page), id);
+    if (!BLOCKS.includes(id)) {
+      return structuredClone(item);
+    }
+    const { x, y, width } = this.frames[id] ?? {};
+    return {
+      ...structuredClone(item),
+      text: this.getText(id),
+      ...(isPlaced(item) ? {} : { x: round(x), y: round(y), width: round(width) }),
+    };
+  }
+
+  // Returns the page and the ids of the copies
+  addObjects(page, objects) {
+    page = structuredClone(page);
+    page.objects ??= {};
+    const ids = objects.map((object) => {
+      const id = makeId(page.objects);
+      page.objects[id] = object;
+      return id;
+    });
+    return [page, ids];
+  }
+
+  addCopies(page, ids, distance) {
+    const { order } = this.page;
+    const copies = [...ids]
+      .sort((a, b) => order.indexOf(a) - order.indexOf(b))
+      .map((id) => {
+        const copy = this.getCopy(page, id);
+        return { ...copy, x: round(copy.x + distance), y: round(copy.y + distance) };
+      });
+    return this.addObjects(page, copies);
+  }
+
+  duplicate() {
+    const [page, ids] = this.addCopies(
+      this.draft ?? this.stored,
+      this.selection,
+      COPY_DISTANCE
+    );
+    this.selection = ids;
+    this.draft = page;
+    this.change("undo.duplicate");
+  }
+
+  copy() {
+    const page = this.draft ?? this.stored;
+    const { order } = this.page;
+    const items = order
+      .filter((id) => this.selection.includes(id))
+      .map((id) => this.getCopy(page, id));
+    localStorage.setItem(CLIPBOARD_KEY, JSON.stringify({ items, pasted: 0 }));
+  }
+
+  getClipboard() {
+    try {
+      const data = JSON.parse(localStorage.getItem(CLIPBOARD_KEY));
+      return data?.items?.length ? data : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
+  paste() {
+    const { items, pasted } = this.getClipboard() ?? {};
+    if (!items) {
+      return;
+    }
+    const distance = (pasted + 1) * COPY_DISTANCE;
+    const moved = items.map((item) => ({
+      ...item,
+      x: round(item.x + distance),
+      y: round(item.y + distance),
+    }));
+    localStorage.setItem(CLIPBOARD_KEY, JSON.stringify({ items, pasted: pasted + 1 }));
+    const [page, ids] = this.addObjects(this.draft ?? this.stored, moved);
+    this.selection = ids;
+    this.draft = page;
+    this.change("undo.paste");
+  }
+
+  deleteItems(ids, labelKey = "undo.delete") {
+    const page = this.getEditablePage(ids);
+    for (const id of ids) {
+      if (BLOCKS.includes(id)) {
+        page.blocks = { ...page.blocks, [id]: { text: "" } };
+      } else {
+        delete page.objects[id];
+      }
+    }
+    this.selection = this.selection.filter((id) => !ids.includes(id));
+    this.draft = page;
+    this.change(labelKey);
+  }
+
+  changeOrder(step) {
+    const order = reorder(this.page.order, new Set(this.selection), step);
+    this.change("undo.order", (page) => (page.order = order));
+  }
+
+  moveItems(labelKey, moves) {
+    const page = this.getEditablePage(this.selection);
+    const complete = completePage(page);
+    editItems(
+      page,
+      Object.fromEntries(
+        moves.map(([id, { dx, dy }]) => {
+          const { x, y } = getItem(complete, id);
+          return [id, { x: round(x + dx), y: round(y + dy) }];
+        })
+      )
+    );
+    this.draft = page;
+    this.change(labelKey);
+  }
+
+  align(side) {
+    const { size, margin } = this.layout;
+    const ids = this.selection.filter((id) => this.frames[id]);
+    const area = {
+      x: margin,
+      y: margin,
+      width: size.width - 2 * margin,
+      height: size.height - 2 * margin,
+    };
+    const boxes = ids.map((id) => getBox([this.frames[id]]));
+    const moves = alignBoxes(boxes, side, area);
+    this.moveItems(
+      "undo.move",
+      ids.map((id, i) => [id, moves[i]])
+    );
+  }
+
+  distribute(axis) {
+    const ids = this.selection.filter((id) => this.frames[id]);
+    const moves = distributeBoxes(
+      ids.map((id) => getBox([this.frames[id]])),
+      axis
+    );
+    this.moveItems(
+      "undo.move",
+      ids.map((id, i) => [id, moves[i]])
+    );
+  }
+
+  // With the arrow keys: one step in the undo history for as long as a key is down
+  nudge(dx, dy) {
+    const page = this.getEditablePage(this.selection);
+    const complete = completePage(page);
+    const changes = this.selection
+      .filter((id) => this.frames[id])
+      .map((id) => {
+        const { x, y } = getItem(complete, id);
+        return [id, { x: round(x + dx), y: round(y + dy) }];
+      });
+    this.isNudging = true;
+    this.setDraftPage(editItems(page, Object.fromEntries(changes)));
+  }
+
+  endNudge() {
+    if (this.isNudging) {
+      this.isNudging = false;
+      this.change("undo.move");
+    }
+  }
+
+  // A number for the place or size of an item
+  setPlace(key, value) {
+    const [id] = this.selection;
+    const frame = this.frames[id];
+    if (!frame || !Number.isFinite(value)) {
+      this.refresh();
+      return;
+    }
+    const page = this.getEditablePage([id]);
+    const item = getItem(completePage(page), id);
+    let changes;
+    if (key === "rotation") {
+      changes = rotateItem(item, frame, value);
+    } else {
+      const points = value * POINTS_PER_MM;
+      const isSize = key === "width" || key === "height";
+      const changed = { ...frame, [key]: isSize ? Math.max(MIN_SIZE, points) : points };
+      if (item.type === "glyph" && isSize) {
+        const scale = changed[key] / frame[key];
+        changed.width = frame.width * scale;
+        changed.height = frame.height * scale;
+      }
+      changes = fitToFrame(item, frame, changed, [1, 0]);
+      if (item.type === "text" && key === "height") {
+        changes = { height: round(changed.height) };
+      }
+    }
+    this.draft = editItems(page, { [id]: changes });
+    this.change(key === "rotation" ? "undo.turn" : "undo.place");
+  }
+
+  get glyphToShow() {
+    const { glyphMap } = this.fontController;
+    return (
+      SHOWN_LETTERS.find((name) => glyphMap[name]?.length) ??
+      Object.keys(glyphMap).find((name) => glyphMap[name].length) ??
+      Object.keys(glyphMap)[0]
+    );
+  }
+
+  async measureGlyph(name) {
+    return { name, bounds: (await this.setter.getGlyph(name, {})).bounds };
+  }
+
+  // A new item with its center at this point of the page: { object, frame }. `glyph`
+  // comes from measureGlyph().
+  makeNewItem(kind, point, glyph) {
+    const { size } = this.layout;
+    const unit = Math.min(size.width, size.height);
+    let object;
+    const info = {};
+    if (kind === "text") {
+      const textSize = Math.round(unit / 25);
+      object = {
+        type: "text",
+        text: text("new-text"),
+        size: textSize,
+        width: round(unit * 0.45),
+      };
+      info.height = textSize;
+    } else if (kind === "glyph") {
+      object = { type: "glyph", glyph: glyph.name, size: Math.round(unit * 0.5) };
+      info.bounds = glyph.bounds;
+    } else {
+      object = structuredClone(NEW_SHAPES[kind]);
+      object.width = round(unit * 0.25);
+      if (object.type === "line") {
+        object.width = round(unit * 0.4);
+        object.weight = round((unit / 600) * (object.weight ?? 1));
+      } else {
+        object.height = object.width;
+      }
+    }
+    const zero = getFrame({ ...OBJECT_DEFAULTS[object.type], ...object }, info);
+    object.x = round(point.x - zero.x - zero.width / 2);
+    object.y = round(point.y - zero.y - zero.height / 2);
+    const frame = getFrame({ ...OBJECT_DEFAULTS[object.type], ...object }, info);
+    return { object, frame };
+  }
+
+  // In the middle of what is in sight
+  async addItem(kind) {
+    this.commitText();
+    let glyph;
+    if (kind === "glyph") {
+      const name = await this.chooseGlyph();
+      if (!name) {
+        return;
+      }
+      glyph = await this.measureGlyph(name);
+    }
+    const { left, top, width, height } = this.stage.getBoundingClientRect();
+    const { size } = this.layout;
+    const middle = this.pageCanvas.getPagePoint({
+      clientX: left + width / 2,
+      clientY: top + height / 2,
+    });
+    const { object } = this.makeNewItem(
+      kind,
+      {
+        x: Math.min(size.width, Math.max(0, middle.x)),
+        y: Math.min(size.height, Math.max(0, middle.y)),
+      },
+      glyph
+    );
+    const [page, ids] = this.addObjects(this.stored, [object]);
+    this.pageCanvas.stopPoints();
+    this.selection = ids;
+    this.draft = page;
+    this.change("undo.add");
+    await this.isRendering;
+    if (kind === "text") {
+      this.pageCanvas.editItem(ids[0]);
+    } else {
+      this.stage.focus({ preventScroll: true });
+    }
+  }
+
+  // Drag a button of the tool bar onto the page
+  initToolDrag(button, kind) {
+    let start;
+    let glyph;
+    let wasDragged = false;
+    button.addEventListener("pointerdown", async (event) => {
+      wasDragged = false;
+      if (event.button === 0 && this.layout) {
+        start = { x: event.clientX, y: event.clientY };
+        button.setPointerCapture(event.pointerId);
+        if (kind === "glyph") {
+          glyph = undefined;
+          glyph = await this.measureGlyph(this.glyphToShow);
+        }
+      }
+    });
+    button.addEventListener("pointermove", (event) => {
+      if (
+        !start ||
+        (kind === "glyph" && !glyph) ||
+        Math.hypot(event.clientX - start.x, event.clientY - start.y) < 6
+      ) {
+        return;
+      }
+      start = undefined;
+      wasDragged = true;
+      const { pointerId, clientX, clientY } = event;
+      const { pageCanvas } = this;
+      this.commitText();
+      pageCanvas.stopPoints();
+      const point = pageCanvas.getPagePoint(event);
+      const { object, frame } = this.makeNewItem(kind, point, glyph);
+      const [base, ids] = this.addObjects(this.stored, [object]);
+      this.selection = ids;
+      this.stage.focus({ preventScroll: true });
+      const gesture = pageCanvas.makeMove(ids, point, {
+        base,
+        frames: { [ids[0]]: frame },
+        labelKey: "undo.add",
+      });
+      const isOnPage = () => {
+        const { x, y } = this.lastToolPoint;
+        const { width, height } = this.layout.size;
+        return x > 0 && y > 0 && x < width && y < height;
+      };
+      pageCanvas.startGesture(
+        { pointerId, clientX, clientY },
+        {
+          ...gesture,
+          move: (place, moveEvent) => {
+            this.lastToolPoint = place;
+            gesture.move(place, moveEvent);
+          },
+          // Next to the page is nowhere
+          end: () => (isOnPage() ? gesture.end() : gesture.cancel()),
+        },
+        0
+      );
+    });
+    const end = () => (start = undefined);
+    button.addEventListener("pointerup", end);
+    button.addEventListener("pointercancel", end);
+    button.addEventListener(
+      "click",
+      (event) => {
+        if (wasDragged) {
+          wasDragged = false;
+          event.stopImmediatePropagation();
+        }
+      },
+      { capture: true }
+    );
+  }
+
+  async chooseGlyph(glyphName) {
+    const dialog = await dialogSetup(text("choose-glyph"), null, [
+      { title: translate("dialog.cancel"), isCancelButton: true },
+      { title: translate("dialog.okay"), isDefaultButton: true, resultValue: true },
+    ]);
+    const list = document.createElement("glyph-search-list");
+    list.classList.add("testpage-glyph-list");
+    list.glyphMap = this.fontController.glyphMap;
+    list.addEventListener("selectedGlyphNameDoubleClicked", () =>
+      dialog.defaultButton?.click()
+    );
+    dialog.setContent(list);
+    setTimeout(() => {
+      list.focusSearchField();
+      if (glyphName) {
+        list.setSelectedGlyphName(glyphName);
+      }
+    }, 0);
+    const isChosen = await dialog.run();
+    return isChosen ? list.getSelectedGlyphName() : undefined;
+  }
+
+  async changeGlyph() {
+    const [id] = this.selection;
+    const glyph = await this.chooseGlyph(this.block.glyph);
+    if (glyph) {
+      this.change("undo.glyph", (page) => editItems(page, { [id]: { glyph } }));
+    }
+  }
+
+  // The glyph itself, in the editor
+  openGlyph() {
+    const { glyph, location } = this.block;
+    const url = new URL(window.location);
+    url.pathname = url.pathname.replace(/[^/]*$/, "editor.html");
+    const codePoint = this.fontController.glyphMap[glyph]?.[0];
+    url.hash = dumpURLFragment({
+      location: location ?? {},
+      text:
+        codePoint === undefined
+          ? `/${glyph}`
+          : codePoint === 0x2f
+            ? "//"
+            : String.fromCodePoint(codePoint),
+      selectedGlyph: { lineIndex: 0, glyphIndex: 0, isEditing: true },
+    });
+    window.open(url.toString());
+  }
+
+  // === Ready-made layouts ===
+
+  async useLayout(id) {
+    this.commitText();
+    const { setter, sample } = this;
+    const { size, margin } = this.layout;
+    const setText = (string, width, style) =>
+      setter.setText(string, { ...OBJECT_DEFAULTS.text, ...style }, width, new Set());
+    const layout = await loaderSpinner(
+      makeLayout(id, {
+        size,
+        margin,
+        sample: Object.fromEntries(BLOCKS.map((name) => [name, sample[name]])),
+        masters: Object.values(this.masters),
+        glyphName: this.glyphToShow,
+        hasCharacter: (character) => setter.hasCharacter(character),
+        getGlyph: (name) => setter.getGlyph(name, {}),
+        fit: async (string, width, height, { maxLines = Infinity, ...style }) => {
+          let [low, high] = [8, Math.ceil(2 * height)]; // In halves of a point
+          while (low < high) {
+            const half = Math.ceil((low + high) / 2);
+            const lineHeight = (half / 2) * (style.lineHeight ?? 1);
+            const lines = await setText(string, width, { ...style, size: half / 2 });
+            const fits =
+              lines.length <= maxLines &&
+              (lines.length - 1) * lineHeight + half / 2 <= height;
+            [low, high] = fits ? [half, high] : [low, half - 1];
+          }
+          return low / 2;
+        },
+        fitLine: async (string, width, style) => {
+          const [line] = await setText(string, width, style);
+          return string.slice(0, line.carets.at(-1).index);
+        },
+      })
+    );
+    this.pageCanvas.stopPoints();
+    this.selection = [];
+    this.change("undo.layout", (stored) => {
+      const texts = Object.entries(stored.blocks ?? {})
+        .filter(([, block]) => block.text)
+        .map(([name, block]) => [name, { text: block.text }]);
+      // Keep the words of the texts that are in the new layout too
+      stored.blocks = { ...Object.fromEntries(texts) };
+      for (const [name, block] of Object.entries(layout.blocks)) {
+        stored.blocks[name] = { ...stored.blocks[name], ...block };
+      }
+      stored.objects = layout.objects;
+      delete stored.order;
+    });
+    this.fit();
   }
 
   swapColors() {
@@ -225,6 +823,9 @@ export class TestPageController extends ViewController {
   }
 
   async doUndoRedo(isRedo) {
+    if (this.pageCanvas.cancel()) {
+      return;
+    }
     this.commitText();
     let undoRecord = this.undoStack.popUndoRedoRecord(isRedo);
     if (!undoRecord) {
@@ -276,38 +877,90 @@ export class TestPageController extends ViewController {
   async render() {
     const { page } = this;
     const missing = new Set();
-    const layout = await layoutPage(page, (blockName, width) =>
-      this.setter.setText(
-        this.getText(blockName),
-        page.blocks[blockName],
-        width,
-        missing
-      )
+    const layout = await layoutPage(page, (id, width) =>
+      this.setter.setText(this.getText(id, page), getItem(page, id), width, missing)
     );
     const { unitsPerEm } = this.fontController;
-    const items = layout.lines.flatMap(({ block, items, x, y }) =>
-      items.map((item) => ({
-        path: item.outline,
-        scale: page.blocks[block].size / unitsPerEm,
-        x: x + item.x,
-        y: y - item.dy,
-      }))
-    );
-    this.layout = layout;
-    this.drawing = {
-      size: layout.size,
-      items,
-      ink: page.ink,
-      paper: page.paper,
-    };
-    this.updateBlocks();
+    const frames = {};
+    const drawn = {};
+    const items = [];
+    const lines = Map.groupBy(layout.lines, ({ block }) => block);
+    for (const id of page.order) {
+      const item = getItem(page, id);
+      const color = item.color ?? page.ink;
+      if (item.type === "text") {
+        if (!layout.blocks[id]) {
+          continue;
+        }
+        const frame = { ...layout.blocks[id], rotation: item.rotation, isText: true };
+        frames[id] = frame;
+        for (const { items: glyphs, x, y } of lines.get(id) ?? []) {
+          for (const { outline, x: glyphX, dy } of glyphs) {
+            items.push({
+              path: outline,
+              matrix: makeMatrix(frame, x + glyphX, y - dy, item.size / unitsPerEm),
+              color,
+              reach: 3 * item.size, // No glyph is larger, or it is a rare one
+            });
+          }
+        }
+        continue;
+      }
+      let outline;
+      let frame;
+      let matrix;
+      if (item.type === "glyph") {
+        const glyph = await this.setter.getGlyph(item.glyph, item.location);
+        ({ outline } = glyph);
+        frame = getFrame(item, glyph);
+        matrix = makeMatrix(frame, item.x, item.y, item.size / unitsPerEm);
+      } else {
+        outline = this.getShapeOutline(id, item);
+        frame = getFrame(item);
+        matrix = makeMatrix(frame, frame.x, frame.y + frame.height, 1 / OUTLINE_UNITS);
+      }
+      const weight = item.outline ?? 0;
+      frames[id] = frame;
+      drawn[id] = { outline, matrix, weight };
+      if (outline) {
+        const reach = Math.hypot(frame.width, frame.height) + 5 * weight + item.size;
+        items.push({
+          path: outline,
+          matrix,
+          color,
+          outline: weight,
+          reach: Number.isFinite(reach) ? 2 * reach : Infinity,
+        });
+      }
+    }
+    for (const id of this.outlines.keys()) {
+      if (!drawn[id]) {
+        this.outlines.delete(id); // Of an object that is gone
+      }
+    }
+    Object.assign(this, { layout, frames, drawn });
+    this.drawing = { size: layout.size, items, paper: page.paper };
+    this.missing = missing;
     this.updateView();
-    this.updateNotes(missing);
+    this.updateNotes();
+    this.updatePlace();
+  }
+
+  // The same one for as long as the shape doesn't change
+  getShapeOutline(id, item) {
+    const { type, shape, width, height, weight, arrow, contours } = item;
+    const key = JSON.stringify([type, shape, width, height, weight, arrow, contours]);
+    let known = this.outlines.get(id);
+    if (known?.key !== key) {
+      known = { key, outline: makeOutline(item) };
+      this.outlines.set(id, known);
+    }
+    return known.outline;
   }
 
   // Draw the page, or the part of it that is in sight. `scale` is in pixels per point.
   draw(context, scale, origin) {
-    const { size, items, ink, paper } = this.drawing;
+    const { size, items, paper } = this.drawing;
     context.setTransform(1, 0, 0, 1, 0, 0);
     context.fillStyle = paper;
     const [left, top] = [Math.round(origin.x), Math.round(origin.y)];
@@ -317,23 +970,28 @@ export class TestPageController extends ViewController {
       Math.round(origin.x + size.width * scale) - left,
       Math.round(origin.y + size.height * scale) - top
     );
-    context.fillStyle = ink;
     const { width, height } = context.canvas;
-    const { unitsPerEm } = this.fontController;
-    for (const { path, scale: itemScale, x, y } of items) {
-      const s = itemScale * scale;
-      const [itemX, itemY] = [origin.x + x * scale, origin.y + y * scale];
-      const reach = 3 * unitsPerEm * s; // No glyph is larger, or it is a rare one
+    for (const { path, matrix, color, outline, reach } of items) {
+      const [a, b, c, d, e, f] = matrix;
+      const [x, y] = [origin.x + e * scale, origin.y + f * scale];
+      const distance = reach * scale;
       if (
-        itemX < -reach ||
-        itemY < -reach ||
-        itemX > width + reach ||
-        itemY > height + reach
+        x < -distance ||
+        y < -distance ||
+        x > width + distance ||
+        y > height + distance
       ) {
         continue;
       }
-      context.setTransform(s, 0, 0, -s, itemX, itemY);
-      context.fill(this.getPath(path));
+      context.setTransform(a * scale, b * scale, c * scale, d * scale, x, y);
+      if (outline) {
+        context.strokeStyle = color;
+        context.lineWidth = outline / Math.hypot(a, b);
+        context.stroke(this.getPath(path));
+      } else {
+        context.fillStyle = color;
+        context.fill(this.getPath(path));
+      }
     }
   }
 
@@ -363,17 +1021,18 @@ export class TestPageController extends ViewController {
     const { clientWidth, clientHeight } = this.stage;
     if (this.isFitted) {
       const { width, height } = this.layout.size;
+      const freeHeight = clientHeight - this.tools.offsetHeight - STAGE_MARGIN / 2;
       this.zoom = Math.max(
         MIN_ZOOM,
         Math.min(
           (clientWidth - 2 * STAGE_MARGIN) / (width * PIXELS_PER_POINT),
-          (clientHeight - 2 * STAGE_MARGIN) / (height * PIXELS_PER_POINT)
+          (freeHeight - 2 * STAGE_MARGIN) / (height * PIXELS_PER_POINT)
         )
       );
       const rect = this.pageRect;
       this.origin = {
         x: (clientWidth - rect.width) / 2,
-        y: (clientHeight - rect.height) / 2,
+        y: (freeHeight - rect.height) / 2,
       };
     }
     const { width, height } = this.pageRect;
@@ -411,6 +1070,7 @@ export class TestPageController extends ViewController {
       x: origin.x * ratio,
       y: origin.y * ratio,
     });
+    this.pageCanvas.drawNow();
   }
 
   moveView(dx, dy) {
@@ -462,83 +1122,78 @@ export class TestPageController extends ViewController {
       },
       { passive: false }
     );
-    // Drag to move the page, click to choose a text
-    let start;
-    stage.addEventListener("pointerdown", (event) => {
-      if (event.button <= 1) {
-        const { clientX: x, clientY: y, target } = event;
-        start = { x, y, blockName: target.dataset?.block };
-      }
-    });
-    stage.addEventListener("pointermove", (event) => {
-      if (!start) {
-        return;
-      }
-      const { clientX, clientY } = event;
-      const [dx, dy] = [clientX - start.x, clientY - start.y];
-      if (!start.isDragging && Math.hypot(dx, dy) > 4) {
-        start.isDragging = true;
-        stage.setPointerCapture(event.pointerId);
-        stage.classList.add("dragging");
-      }
-      if (start.isDragging) {
-        this.moveView(dx, dy);
-        [start.x, start.y] = [clientX, clientY];
-      }
-    });
-    const end = (event) => {
-      if (start && !start.isDragging && start.blockName && event.type === "pointerup") {
-        this.selectBlock(start.blockName);
-      }
-      start = undefined;
-      stage.classList.remove("dragging");
-    };
-    stage.addEventListener("pointerup", end);
-    stage.addEventListener("pointercancel", end);
-    stage.addEventListener("keydown", (event) => {
-      const step = event.shiftKey ? 200 : 40;
-      const move = {
-        ArrowLeft: [step, 0],
-        ArrowRight: [-step, 0],
-        ArrowUp: [0, step],
-        ArrowDown: [0, -step],
-        PageUp: [0, 0.8 * stage.clientHeight],
-        PageDown: [0, -0.8 * stage.clientHeight],
-      }[event.key];
-      if (move && !event.ctrlKey && !event.metaKey && !event.altKey) {
-        event.preventDefault();
-        this.moveView(...move);
-      }
-    });
+    this.pageCanvas = new PageCanvas(this, stage, this.overlay);
+    stage.addEventListener("keydown", (event) => this.handleStageKey(event));
+    stage.addEventListener("keyup", () => this.endNudge());
+    stage.addEventListener("blur", () => this.endNudge());
   }
 
-  updateBlocks() {
-    const { size, blocks } = this.layout;
-    this.paper.replaceChildren(
-      ...Object.entries(blocks).map(([name, { x, y, width, height }]) => {
-        const area = html.div({
-          class: "testpage-block",
-          title: text(`block.${name}`),
-        });
-        area.dataset.block = name;
-        area.classList.toggle("selected", name === this.blockName);
-        const percent = (value, total) => `${(100 * value) / total}%`;
-        area.style.left = percent(x, size.width);
-        area.style.top = percent(y, size.height);
-        area.style.width = percent(width, size.width);
-        area.style.height = percent(height, size.height);
-        return area;
-      })
-    );
-  }
-
-  selectBlock(blockName, hasFocus = true) {
-    this.commitText();
-    this.blockName = blockName;
-    this.refresh();
-    if (hasFocus) {
-      this.textArea.focus();
+  handleStageKey(event) {
+    if (event.ctrlKey || event.metaKey || event.altKey || event.target !== this.stage) {
+      return;
     }
+    const { stage, selection, pageCanvas } = this;
+    if (event.key === "Enter" && selection.length === 1 && !pageCanvas.points) {
+      event.preventDefault();
+      pageCanvas.editItem(selection[0]);
+      return;
+    }
+    const direction = {
+      ArrowLeft: [-1, 0],
+      ArrowRight: [1, 0],
+      ArrowUp: [0, -1],
+      ArrowDown: [0, 1],
+    }[event.key];
+    const page = { PageUp: 0.8, PageDown: -0.8 }[event.key];
+    if (!direction && !page) {
+      return;
+    }
+    event.preventDefault();
+    if (page) {
+      this.moveView(0, page * stage.clientHeight);
+    } else if (pageCanvas.points) {
+      const step = event.shiftKey ? 10 : 1;
+      pageCanvas.nudgePoints(direction[0] * step, direction[1] * step);
+    } else if (selection.length) {
+      const step = event.shiftKey ? 10 : 1;
+      this.nudge(direction[0] * step, direction[1] * step);
+    } else {
+      const step = event.shiftKey ? -200 : -40;
+      this.moveView(direction[0] * step, direction[1] * step);
+    }
+  }
+
+  // === Selection ===
+
+  setSelection(ids) {
+    this.selection = ids;
+    this.pageCanvas.draw();
+  }
+
+  select(ids) {
+    if (ids.join() !== this.selection.join()) {
+      this.commitText();
+      if (this.pageCanvas.points && ids[0] !== this.pageCanvas.points.id) {
+        this.pageCanvas.points = undefined;
+      }
+    }
+    this.selection = ids;
+    this.refreshSelection();
+    this.pageCanvas.draw();
+  }
+
+  selectAll() {
+    if (this.pageCanvas.points) {
+      this.pageCanvas.selectAllPoints();
+    } else {
+      this.select(this.page.order.filter((id) => this.frames[id]));
+    }
+  }
+
+  write() {
+    this.isOnPage = true;
+    this.textArea.focus({ preventScroll: true });
+    this.pageCanvas.showCaret();
   }
 
   // === Save ===
@@ -602,6 +1257,33 @@ export class TestPageController extends ViewController {
     );
     registerActionCallbacks("action.zoom-fit-selection", () => this.fit());
 
+    const hasSelection = () => !!this.selection.length;
+    const hasItems = () => hasSelection() && !this.pageCanvas.points;
+    registerActionCallbacks(
+      "action.cut",
+      () => {
+        this.copy();
+        this.deleteItems(this.selection, "undo.cut");
+      },
+      hasItems
+    );
+    registerActionCallbacks("action.copy", () => this.copy(), hasItems);
+    registerActionCallbacks(
+      "action.paste",
+      () => this.paste(),
+      () => !!this.getClipboard()
+    );
+    registerActionCallbacks(
+      "action.delete",
+      () =>
+        this.pageCanvas.points
+          ? this.pageCanvas.deletePoints()
+          : this.deleteItems(this.selection),
+      hasSelection
+    );
+    registerActionCallbacks("action.select-all", () => this.selectAll());
+    registerActionCallbacks("action.select-none", () => this.select([]), hasSelection);
+
     const topic = "0045-action-topics.testpage";
     registerAction(
       "action.testpage.save-pdf",
@@ -622,6 +1304,61 @@ export class TestPageController extends ViewController {
       { topic, titleKey: "testpage.swap", defaultShortCuts: [{ baseKey: "x" }] },
       () => this.swapColors()
     );
+    const itemActions = {
+      "duplicate": () => this.duplicate(),
+      "edit": () => this.pageCanvas.editItem(this.selection[0]),
+      "forward": () => this.changeOrder(1),
+      "backward": () => this.changeOrder(-1),
+      "to-front": () => this.changeOrder(Infinity),
+      "to-back": () => this.changeOrder(-Infinity),
+    };
+    for (const [key, callback] of Object.entries(itemActions)) {
+      registerAction(
+        `action.testpage.${key}`,
+        {
+          topic,
+          titleKey: `testpage.${key}`,
+          defaultShortCuts:
+            key === "duplicate" ? [{ baseKey: "d", commandKey: true }] : [],
+        },
+        callback,
+        key === "edit"
+          ? () => this.selection.length === 1 && !this.pageCanvas.points
+          : hasItems
+      );
+    }
+    registerAction(
+      "action.testpage.edit-in-font",
+      { topic, titleKey: "testpage.edit-in-font" },
+      () => this.openGlyph(),
+      () => this.selection.length === 1 && !!this.block?.glyph
+    );
+  }
+
+  showContextMenu({ clientX, clientY }) {
+    const action = (actionIdentifier) => ({ actionIdentifier });
+    const items = this.pageCanvas.points
+      ? [action("action.delete"), action("action.select-all")]
+      : this.selection.length
+        ? [
+            action("action.testpage.edit"),
+            ...(this.block?.glyph ? [action("action.testpage.edit-in-font")] : []),
+            "-",
+            action("action.cut"),
+            action("action.copy"),
+            action("action.paste"),
+            action("action.testpage.duplicate"),
+            action("action.delete"),
+            "-",
+            ...["to-front", "forward", "backward", "to-back"].map((key) =>
+              action(`action.testpage.${key}`)
+            ),
+          ]
+        : [action("action.paste"), action("action.select-all")];
+    showMenu(
+      items.map((item) => (item === "-" ? MenuItemDivider : item)),
+      { x: clientX + 1, y: clientY - 1 }
+    );
   }
 
   handleKeyDown(event) {
@@ -629,8 +1366,28 @@ export class TestPageController extends ViewController {
     if (activeElement === document.querySelector("menu-bar")) {
       return;
     }
-    if (event.key === "Escape" && activeElement === this.textArea) {
-      this.stage.focus();
+    if (document.querySelector("modal-dialog")?.isActive?.()) {
+      return;
+    }
+    if (event.key === "Escape") {
+      if (this.pageCanvas.cancel()) {
+        return;
+      }
+      if (activeElement === this.textArea) {
+        this.commitText();
+        this.stage.focus();
+      } else if (this.pageCanvas.points) {
+        this.pageCanvas.stopPoints();
+      } else if (activeElement === this.stage) {
+        this.select([]);
+      }
+      return;
+    }
+    if (
+      this.isOnPage &&
+      activeElement === this.textArea &&
+      this.pageCanvas.handleTextKey(event)
+    ) {
       return;
     }
     const isUndo =
@@ -650,11 +1407,18 @@ export class TestPageController extends ViewController {
 
   buildPage() {
     this.canvas = html.createDomElement("canvas");
+    this.overlay = html.createDomElement("canvas", { class: "testpage-overlay" });
     this.paper = html.div({ class: "testpage-paper" });
-    this.stage = html.div({ class: "testpage-stage", tabindex: 0 }, [
-      this.canvas,
-      this.paper,
-    ]);
+    this.tools = this.buildTools();
+    this.stage = html.div(
+      {
+        "class": "testpage-stage",
+        "tabindex": 0,
+        "role": "application",
+        "aria-label": text("title"),
+      },
+      [this.paper, this.canvas, this.overlay, this.tools]
+    );
     this.zoomLabel = this.makeButton("real-size", () => this.setZoom(1));
     this.zoomLabel.title = text("real-size");
     this.notes = html.div({ class: "testpage-notes", role: "status" });
@@ -664,9 +1428,11 @@ export class TestPageController extends ViewController {
       .append(
         this.stage,
         html.div({ class: "testpage-settings" }, [
+          this.buildList(),
+          this.buildItem(),
+          this.buildLayouts(),
           this.buildFormat(),
           this.buildColors(),
-          this.buildText(),
           html.div({ class: "testpage-buttons" }, [
             this.makeButton("save-pdf", () => this.savePDF(), "primary"),
             this.makeButton("save-picture", () => this.savePicture()),
@@ -690,6 +1456,20 @@ export class TestPageController extends ViewController {
 
   makeRow(key, control) {
     return html.label({ class: "testpage-row" }, [html.span({}, [text(key)]), control]);
+  }
+
+  makeIconButton(key, icon, onclick) {
+    const title = text(key);
+    return html.button(
+      {
+        "type": "button",
+        "class": "testpage-icon",
+        title,
+        "aria-label": title,
+        onclick,
+      },
+      [new InlineSVG(icon)]
+    );
   }
 
   makeSelect(options, onchange) {
@@ -717,26 +1497,59 @@ export class TestPageController extends ViewController {
     ]);
   }
 
+  // Click to add, or drag to where it should go
+  buildTools() {
+    const buttons = ["text", "glyph", ...Object.keys(NEW_SHAPES)].map((kind) => {
+      const button = this.makeIconButton(`add.${kind}`, ICONS[kind], () =>
+        this.addItem(kind)
+      );
+      this.initToolDrag(button, kind);
+      return button;
+    });
+    return html.div(
+      { "class": "testpage-tools", "role": "toolbar", "aria-label": text("add") },
+      buttons
+    );
+  }
+
+  buildLayouts() {
+    return this.makeSection("layouts", [
+      html.div(
+        { class: "testpage-layouts" },
+        LAYOUTS.map((id) => {
+          const button = this.makeButton(`layout.${id}`, () => this.useLayout(id));
+          button.title = text(`layout.${id}.info`);
+          return button;
+        })
+      ),
+    ]);
+  }
+
   buildFormat() {
     this.formatSelect = this.makeSelect(
       Object.entries(FORMATS).map(([format, [width, height]]) => [
         format,
         `${/^[AB]\d$/.test(format) ? format : text(`format.${format}`)} (${width} × ${height} mm)`,
       ]),
-      (format) => this.changePage("undo.format", { format })
+      (format) => this.changeFormat({ format })
     );
     this.orientationSelect = this.makeSelect(
       ["portrait", "landscape"].map((key) => [key, text(`orientation.${key}`)]),
-      (value) => this.changePage("undo.format", { landscape: value === "landscape" })
+      (value) => this.changeFormat({ landscape: value === "landscape" })
     );
     this.marginSlider = this.makeSlider(
       { minValue: 0, maxValue: 60, step: 1, defaultValue: 20 },
       (margin, isDragging) => this.changePage("undo.format", { margin }, isDragging)
     );
+    this.sampleSelect = this.makeSelect(
+      [...Object.keys(SAMPLES), FONT_LETTERS].map((id) => [id, text(`sample.${id}`)]),
+      (sample) => this.chooseSample(sample)
+    );
     return this.makeSection("page", [
       this.makeRow("format", this.formatSelect),
       this.makeRow("orientation", this.orientationSelect),
       this.makeRow("margin", this.marginSlider),
+      this.makeRow("sample", this.sampleSelect),
     ]);
   }
 
@@ -778,30 +1591,257 @@ export class TestPageController extends ViewController {
     ]);
   }
 
+  // Everything on the page, with what is in front at the top
+  buildList() {
+    this.list = html.div({ class: "testpage-list" });
+    return this.makeSection("on-page", [this.list]);
+  }
+
+  getItemName(id) {
+    if (BLOCKS.includes(id)) {
+      return text(`block.${id}`);
+    }
+    const item = this.page.objects[id];
+    if (item.type === "text") {
+      return item.text.trim().split(/\s+/).slice(0, 6).join(" ") || text("text");
+    }
+    return item.type === "glyph"
+      ? text("name.glyph", item.glyph)
+      : item.type === "path" && item.glyph
+        ? text("name.copy", item.glyph)
+        : text(`name.${this.getKind(item)}`);
+  }
+
+  getKind({ type, shape, arrow }) {
+    if (type === "line") {
+      return arrow ? "arrow" : "line";
+    }
+    if (type !== "shape") {
+      return type;
+    }
+    const { corners = 4, radius = 0, depth = 0 } = shape;
+    return depth
+      ? "star"
+      : corners !== 4
+        ? "polygon"
+        : radius === 100
+          ? "ellipse"
+          : "rectangle";
+  }
+
+  updateList() {
+    const { page, selection } = this;
+    const entries = page.order
+      .filter(
+        (id) =>
+          page.objects[id] || this.getText(id, page) !== "" || selection.includes(id)
+      )
+      .reverse()
+      .map((id) => [id, this.getItemName(id), ICONS[this.getKind(getItem(page, id))]]);
+    const key = JSON.stringify(entries);
+    if (key !== this.listKey) {
+      this.listKey = key;
+      const focused = document.activeElement?.dataset?.item;
+      this.list.replaceChildren(
+        ...entries.map(([id, name, icon]) => {
+          const button = html.button(
+            {
+              type: "button",
+              title: name,
+              onclick: (event) => {
+                const isAdding = event.shiftKey || event.ctrlKey || event.metaKey;
+                const others = this.selection.filter((other) => other !== id);
+                this.select(
+                  !isAdding
+                    ? [id]
+                    : others.length < this.selection.length
+                      ? others
+                      : [...others, id]
+                );
+              },
+              ondblclick: () => this.pageCanvas.editItem(id),
+            },
+            [new InlineSVG(icon), html.span({}, [name])]
+          );
+          button.dataset.item = id;
+          return button;
+        })
+      );
+      if (focused) {
+        this.list.querySelector(`[data-item="${CSS.escape(focused)}"]`)?.focus();
+      }
+    }
+    for (const button of this.list.children) {
+      const isSelected = selection.includes(button.dataset.item);
+      button.ariaPressed = `${isSelected}`;
+      if (isSelected && selection.length === 1) {
+        button.scrollIntoView({ block: "nearest" });
+      }
+    }
+  }
+
+  // The settings of what is selected
+  buildItem() {
+    this.itemTitle = html.div({ class: "testpage-title" });
+    this.itemButtons = [
+      this.makeIconButton("duplicate", "/phosphor-icons/copy.svg", () =>
+        this.duplicate()
+      ),
+      this.makeIconButton("forward", "/images/testpage-forward.svg", () =>
+        this.changeOrder(1)
+      ),
+      this.makeIconButton("backward", "/images/testpage-backward.svg", () =>
+        this.changeOrder(-1)
+      ),
+      this.makeIconButton("delete", "/tabler-icons/trash.svg", () =>
+        this.deleteItems(this.selection)
+      ),
+    ];
+    this.item = html.div({ class: "testpage-section testpage-item" }, [
+      html.div({ class: "testpage-item-head" }, [this.itemTitle, ...this.itemButtons]),
+      this.buildText(),
+      this.buildShape(),
+      this.buildLocationArea(),
+      this.buildItemColor(),
+      this.buildPlace(),
+    ]);
+    return this.item;
+  }
+
+  buildLocationArea() {
+    this.location = html.div({ class: "testpage-section" });
+    return this.location;
+  }
+
+  buildShape() {
+    const change = (key) => (value, isDragging) =>
+      this.changeBlock({ [key]: value }, isDragging);
+    const changeShape = (key) => (value, isDragging) =>
+      this.changeBlock({ shape: { ...this.block.shape, [key]: value } }, isDragging);
+    const { corners, radius, depth, tension } = SHAPE_KINDS.polygon;
+    const slider = ({ min, max, defaultValue }, onChange) =>
+      this.makeSlider(
+        { minValue: min, maxValue: max, step: 1, defaultValue },
+        onChange
+      );
+    this.shapeSliders = {
+      corners: slider(corners, changeShape("corners")),
+      radius: slider(radius, changeShape("radius")),
+      tension: slider(tension, changeShape("tension")),
+      depth: slider(depth, changeShape("depth")),
+    };
+    this.glyphSize = this.makeSlider(
+      { minValue: 10, maxValue: 1000, step: 1, defaultValue: 200 },
+      change("size")
+    );
+    const weight = { minValue: 0, maxValue: 30, step: 0.25, defaultValue: 0 };
+    this.outlineSlider = this.makeSlider(weight, change("outline"));
+    this.weightSlider = this.makeSlider(
+      { ...weight, minValue: 0.25, defaultValue: 1 },
+      change("weight")
+    );
+    this.arrowInput = html.input({
+      type: "checkbox",
+      onchange: () => this.changeBlock({ arrow: this.arrowInput.checked }),
+    });
+    this.glyphButton = html.button(
+      { type: "button", class: "fontra-button", onclick: () => this.changeGlyph() },
+      []
+    );
+    this.pointsButton = this.makeButton("edit-points", () => {
+      if (this.pageCanvas.points) {
+        this.pageCanvas.stopPoints();
+      } else {
+        this.pageCanvas.editItem(this.selection[0]);
+        this.stage.focus({ preventScroll: true });
+      }
+    });
+    this.fontButton = this.makeButton("edit-in-font", () => this.openGlyph());
+    this.pointsNote = html.div({ class: "testpage-note" });
+    this.shapeRows = {
+      glyph: this.makeRow("glyph", this.glyphButton),
+      size: this.makeRow("size", this.glyphSize),
+      corners: this.makeRow("corners", this.shapeSliders.corners),
+      radius: this.makeRow("radius", this.shapeSliders.radius),
+      tension: this.makeRow("tension", this.shapeSliders.tension),
+      depth: this.makeRow("depth", this.shapeSliders.depth),
+      outline: this.makeRow("outline", this.outlineSlider),
+      weight: this.makeRow("weight", this.weightSlider),
+      arrow: this.makeRow("arrowhead", this.arrowInput),
+    };
+    this.shapeRows.outline.title = text("outline.info");
+    this.shape = html.div({ class: "testpage-section" }, [
+      ...Object.values(this.shapeRows),
+      html.div({ class: "testpage-layouts" }, [this.pointsButton, this.fontButton]),
+      this.pointsNote,
+    ]);
+    return this.shape;
+  }
+
+  buildItemColor() {
+    const setColor = (isDraft) =>
+      this.changeBlock({ color: this.colorInput.value }, isDraft);
+    this.colorInput = html.input({
+      type: "color",
+      oninput: () => setColor(true),
+      onchange: () => setColor(false),
+    });
+    this.autoColorButton = this.makeButton("color.auto", () =>
+      this.changeBlock({ color: undefined })
+    );
+    return html.div({ class: "testpage-row" }, [
+      html.span({}, [text("color")]),
+      html.div({ class: "testpage-colors" }, [this.colorInput, this.autoColorButton]),
+    ]);
+  }
+
+  buildPlace() {
+    const makeInput = (key) =>
+      html.input({
+        "type": "number",
+        "step": key === "rotation" ? 1 : 0.5,
+        "aria-label": text(`place.${key}`),
+        "onchange": (event) => this.setPlace(key, event.target.valueAsNumber),
+      });
+    this.placeInputs = Object.fromEntries(
+      ["x", "y", "width", "height", "rotation"].map((key) => [key, makeInput(key)])
+    );
+    this.place = html.div(
+      { class: "testpage-place" },
+      Object.entries(this.placeInputs).map(([key, input]) =>
+        html.label({}, [html.span({}, [text(`place.${key}`)]), input])
+      )
+    );
+    const makeButtons = (icons, prefix, callback) =>
+      Object.entries(icons).map(([key, icon]) =>
+        this.makeIconButton(`${prefix}.${key}`, icon, () => callback(key))
+      );
+    this.distributeButtons = makeButtons(DISTRIBUTE_ICONS, "distribute", (axis) =>
+      this.distribute(axis)
+    );
+    return html.div({ class: "testpage-section" }, [
+      html.div({ class: "testpage-align" }, [
+        ...makeButtons(ALIGN_ICONS, "arrange", (side) => this.align(side)),
+        ...this.distributeButtons,
+      ]),
+      this.place,
+    ]);
+  }
+
   buildText() {
-    this.sampleSelect = this.makeSelect(
-      [...Object.keys(SAMPLES), FONT_LETTERS].map((id) => [id, text(`sample.${id}`)]),
-      (sample) => this.chooseSample(sample)
-    );
-    this.blockButtons = Object.fromEntries(
-      BLOCKS.map((name) => [
-        name,
-        html.button(
-          {
-            type: "button",
-            role: "tab",
-            onclick: () => this.selectBlock(name, false),
-          },
-          [text(`block.${name}`)]
-        ),
-      ])
-    );
     this.textArea = html.createDomElement("textarea", {
       "rows": 5,
       "spellcheck": false,
       "aria-label": text("text"),
       "oninput": () => this.typeText(this.textArea.value),
       "onchange": () => this.commitText(),
+      "onpointerdown": () => (this.isOnPage = false),
+      "onfocus": () => this.pageCanvas.showCaret(),
+      "onblur": () => {
+        this.isOnPage = false;
+        this.commitText();
+        this.pageCanvas.showCaret();
+      },
     });
     const slider = (key, options) =>
       this.makeSlider(options, (value, isDragging) =>
@@ -833,21 +1873,15 @@ export class TestPageController extends ViewController {
       (align) => this.changeBlock({ align })
     );
     this.columnsRow = this.makeRow("columns", this.sliders.columns);
-    this.location = html.div({ class: "testpage-section" });
-    return this.makeSection("text", [
-      this.makeRow("sample", this.sampleSelect),
-      html.div(
-        { class: "testpage-tabs", role: "tablist" },
-        Object.values(this.blockButtons)
-      ),
+    this.textSettings = html.div({ class: "testpage-section" }, [
       this.textArea,
       this.makeRow("size", this.sliders.size),
       this.makeRow("line-height", this.sliders.lineHeight),
       this.makeRow("tracking", this.sliders.tracking),
       this.makeRow("align", this.alignSelect),
       this.columnsRow,
-      this.location,
     ]);
+    return this.textSettings;
   }
 
   // The masters and axes of the font, if it has them
@@ -902,7 +1936,6 @@ export class TestPageController extends ViewController {
         ])
       )
     );
-    this.location.hidden = !this.location.childElementCount;
     this.updateLocation();
   }
 
@@ -927,7 +1960,11 @@ export class TestPageController extends ViewController {
   }
 
   updateLocation() {
-    const { location } = this.block;
+    const { location } = this.block ?? {};
+    this.location.hidden = !this.location.childElementCount || !location;
+    if (!location) {
+      return;
+    }
     const { axes } = this.fontController.axes;
     const getValue = (axis, location) => location[axis.name] ?? axis.defaultValue;
     for (const axis of axes) {
@@ -944,7 +1981,11 @@ export class TestPageController extends ViewController {
 
   // Bring everything up to date with the data
   refresh() {
-    const { page, block, blockName } = this;
+    const { page } = this;
+    this.selection = this.selection.filter((id) => getItem(page, id));
+    if (this.pageCanvas.points && !page.objects[this.pageCanvas.points.id]) {
+      this.pageCanvas.points = undefined;
+    }
     this.formatSelect.value = page.format;
     this.orientationSelect.value = page.landscape ? "landscape" : "portrait";
     this.marginSlider.value = page.margin;
@@ -954,21 +1995,59 @@ export class TestPageController extends ViewController {
     for (const [i, { ink, paper }] of COLOR_PRESETS.entries()) {
       this.presetButtons[i].ariaPressed = `${ink === page.ink && paper === page.paper}`;
     }
-
     this.sampleSelect.value =
       page.sample ?? getDefaultSample(languageController.model.language);
-    for (const [name, button] of Object.entries(this.blockButtons)) {
-      button.ariaSelected = `${name === blockName}`;
+    this.refreshSelection();
+    this.scheduleRender();
+  }
+
+  // The list, and the settings of what is selected
+  refreshSelection() {
+    const { page, block, selection } = this;
+    this.updateList();
+    this.item.hidden = !block;
+    if (!block) {
+      this.updateHint();
+      return;
     }
-    const blockText = this.getText(blockName);
+    const isSingle = selection.length === 1;
+    this.itemTitle.textContent = isSingle
+      ? this.getItemName(selection[0])
+      : text("selected", selection.length);
+    this.textSettings.hidden = !this.isText;
+    this.shape.hidden = !isSingle || block.type === "text";
+    if (this.isText) {
+      this.refreshText();
+    } else if (isSingle) {
+      this.refreshShape();
+    }
+    this.colorInput.value = block.color ?? page.ink;
+    this.autoColorButton.hidden = !block.color;
+    this.distributeButtons.forEach(
+      (button) => (button.disabled = selection.length < 3)
+    );
+    this.updateLocation();
+    this.location.hidden ||= !isSingle;
+    this.updatePlace();
+    this.updateHint();
+  }
+
+  refreshText() {
+    const { block } = this;
+    const [id] = this.selection;
+    const blockText = this.getText(id);
     if (this.textArea.value !== blockText) {
       this.textArea.value = blockText;
     }
     // Large text needs a larger range
-    const { size } = completePage({ ...this.stored, blocks: {} }).blocks[blockName];
-    this.sliders.size.maxValue = Math.max(Math.ceil((4 * size) / 10) * 10, block.size);
+    const isBlock = BLOCKS.includes(id);
+    const { size } = isBlock
+      ? completePage({ ...this.stored, blocks: {} }).blocks[id]
+      : OBJECT_DEFAULTS.text;
+    const maxSize = Math.max(Math.ceil((4 * size) / 10) * 10, block.size, 100);
+    this.sliders.size.maxValue = maxSize;
     this.sliders.size.defaultValue = size;
-    const defaults = completePage({}).blocks[blockName];
+    const defaults = isBlock ? completePage({}).blocks[id] : OBJECT_DEFAULTS.text;
     for (const key of ["lineHeight", "tracking", "columns"]) {
       this.sliders[key].defaultValue = defaults[key] ?? 1;
     }
@@ -976,13 +2055,93 @@ export class TestPageController extends ViewController {
       slider.value = block[key] ?? 1;
     }
     this.alignSelect.value = block.align;
-    this.columnsRow.hidden = blockName !== "body";
-    this.updateLocation();
-    this.scheduleRender();
+    // The running text only has columns in the body copy
+    this.columnsRow.hidden = id !== "body" && !isPlaced(block);
   }
 
-  updateNotes(missing) {
-    const { ink, paper } = this.drawing;
+  refreshShape() {
+    const { block } = this;
+    const { type } = block;
+    const shape = type === "shape" ? normalizeShape(block.shape) : undefined;
+    const isPolygon = shape?.kind === "polygon";
+    const isShown = {
+      glyph: type === "glyph",
+      size: type === "glyph",
+      corners: isPolygon,
+      radius: isPolygon,
+      tension: isPolygon && shape.radius > 0,
+      depth: isPolygon,
+      outline: type === "shape" || type === "path",
+      weight: type === "line",
+      arrow: type === "line",
+    };
+    for (const [key, row] of Object.entries(this.shapeRows)) {
+      row.hidden = !isShown[key];
+    }
+    if (isPolygon) {
+      for (const [key, slider] of Object.entries(this.shapeSliders)) {
+        slider.value = shape[key];
+      }
+    }
+    this.glyphButton.textContent = block.glyph ?? "";
+    if (type === "glyph") {
+      this.glyphSize.maxValue = Math.max(1000, Math.ceil(block.size));
+      this.glyphSize.value = block.size;
+    }
+    this.outlineSlider.value = block.outline ?? 0;
+    this.weightSlider.maxValue = Math.max(30, Math.ceil(block.weight ?? 0));
+    this.weightSlider.value = block.weight ?? 1;
+    this.arrowInput.checked = !!block.arrow;
+    const isEditing = !!this.pageCanvas.points;
+    this.pointsButton.textContent = text(isEditing ? "stop-points" : "edit-points");
+    this.pointsButton.ariaPressed = `${isEditing}`;
+    this.fontButton.hidden = !block.glyph;
+    const note =
+      type === "glyph" && isEditing
+        ? "points.glyph"
+        : type === "path" && block.glyph
+          ? "points.copy"
+          : type === "shape" && isEditing
+            ? "points.shape"
+            : undefined;
+    this.pointsNote.hidden = !note;
+    this.pointsNote.textContent = note ? text(note, block.glyph) : "";
+  }
+
+  updatePlace() {
+    const frame = this.selection.length === 1 && this.frames[this.selection[0]];
+    this.place.hidden = !frame;
+    if (!frame) {
+      return;
+    }
+    for (const [key, input] of Object.entries(this.placeInputs)) {
+      const value = key === "rotation" ? frame[key] : frame[key] / POINTS_PER_MM;
+      const shown = `${Math.round(value * 10) / 10}`;
+      if (document.activeElement !== input || !this.draft) {
+        input.value = shown;
+      }
+    }
+    this.placeInputs.height.disabled = this.block?.type === "line";
+  }
+
+  updateHint() {
+    const { block, pageCanvas } = this;
+    const key = pageCanvas.points
+      ? "hint.points"
+      : this.selection.length > 1
+        ? "hint.several"
+        : block
+          ? block.type === "text"
+            ? "hint.text"
+            : "hint.object"
+          : "hint";
+    this.hint ??= html.span({ class: "muted" });
+    this.hint.textContent = text(key);
+  }
+
+  updateNotes() {
+    const { missing } = this;
+    const { ink, paper } = this.page;
     const contrast = getContrast(ink, paper);
     const rating = rateContrast(contrast);
     this.contrastLabel.dataset.rating = rating;
@@ -1006,12 +2165,11 @@ export class TestPageController extends ViewController {
     if (overflow.length) {
       notes.push(
         html.span({}, [
-          text("overflow", overflow.map((name) => text(`block.${name}`)).join(", ")),
+          text("overflow", overflow.map((id) => this.getItemName(id)).join(", ")),
         ])
       );
     }
-    this.notes.replaceChildren(
-      ...(notes.length ? notes : [html.span({ class: "muted" }, [text("hint")])])
-    );
+    this.updateHint();
+    this.notes.replaceChildren(...notes, this.hint);
   }
 }

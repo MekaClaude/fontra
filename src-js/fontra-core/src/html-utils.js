@@ -151,6 +151,8 @@ export function createDomElement(tagName, attributes, children) {
         .slice(5)
         .replace(/-([a-z])/g, (_, letter) => letter.toUpperCase());
       element.dataset[dataKey] = value;
+    } else if (key.startsWith("aria-")) {
+      element.setAttribute(key, value); // as a property it would do nothing
     } else {
       element[attrExceptions[key] || key] = value;
     }

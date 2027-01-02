@@ -126,6 +126,74 @@ export const FEATURE_TUTORIALS = {
       },
     ],
   },
+  "smart-shapes": {
+    minutes: 3,
+    goal: "Draw an o with sliders instead of points.",
+    steps: [
+      {
+        text: "Double-click a letter to open it for editing. An empty glyph is best.",
+        done: { editing: true },
+      },
+      openPanel("smart-shapes", "Open Smart Shapes in the right sidebar."),
+      {
+        text: "Choose the Bowl, and drag on the canvas from the baseline to the x-height.",
+        target: { panel: "smart-shapes" },
+        done: { edited: 1 },
+      },
+      {
+        text: "Move the Stem and the Thin part sliders until you like the o.",
+        tip: "Round letters look best when the sides are a bit thicker than the top.",
+        target: { panel: "smart-shapes" },
+        done: { edited: 1 },
+      },
+      {
+        text: "Choose the Pointer Tool and stretch the shape. Select it again: the sliders are still there.",
+        tip: "After you move a single point by hand, it is an ordinary outline. “Use settings again” brings the shape back.",
+        target: { tool: "pointer-tools" },
+      },
+    ],
+  },
+  "curve-harmonizer": {
+    minutes: 2,
+    goal: "Make bumpy curves flow, and see the difference.",
+    steps: [
+      openGlyph,
+      openPanel("curve-harmonizer", "Open Curve Harmonizer in the right sidebar."),
+      {
+        text: "Pull a handle of a round letter too far, so that the curve gets a bump. Flow goes down.",
+        done: { edited: 1 },
+      },
+      {
+        text: "Click “Harmonize Curves”. The bump is gone, and your points are where they were.",
+        target: { panel: "curve-harmonizer" },
+        done: { edited: 1 },
+      },
+      {
+        text: "Move the Fullness slider. The thin line shows the shape before.",
+        tip: "Use the same fullness in all round letters, and they look like a family.",
+        target: { panel: "curve-harmonizer" },
+      },
+    ],
+  },
+  "shape-effects": {
+    minutes: 2,
+    goal: "Change both sides of a letter at once, and make it bolder.",
+    steps: [
+      openGlyph,
+      openPanel("shape-effects", "Open Shape Effects in the right sidebar."),
+      {
+        text: "Turn on “Left and right” under Live symmetry. Drag a point at the side of a symmetric shape, such as an o.",
+        tip: "A dashed line shows the middle. No line? Click “Make symmetric” first.",
+        target: { panel: "shape-effects" },
+        done: { edited: 1 },
+      },
+      {
+        text: "Move the Stems slider to the right. The letter gets bolder, at the same height.",
+        target: { panel: "shape-effects" },
+        done: { edited: 1 },
+      },
+    ],
+  },
   "stroke-weight": {
     minutes: 3,
     goal: "Draw a line, make it thick, and turn it into a shape.",
@@ -391,8 +459,8 @@ export const FEATURE_TUTORIALS = {
     ],
   },
   "test-page": {
-    minutes: 3,
-    goal: "Look at your font as a reader does: on a page, in a real text.",
+    minutes: 5,
+    goal: "Look at your font as a reader does, and make a poster to present it.",
     inEditor: false,
     steps: [
       {
@@ -400,19 +468,20 @@ export const FEATURE_TUTORIALS = {
         tip: "Letters that are not in the font yet show as empty frames. Click “Only use letters in the font” at the bottom for a text without them.",
       },
       {
-        text: "Under “Format”, choose A4. Then click the percentage at the bottom right to see the page at real size, and read the body copy.",
-        tip: "“Whole page” at the bottom brings the whole page back.",
-      },
-      {
-        text: "Click the body copy on the page, and drag the “Size (pt)” slider to 9. Do the words still hold together?",
-        tip: "If you see holes or dark spots, look at the spacing of those letters first.",
+        text: "Under “Format”, choose A4, and click the percentage at the bottom right for the real size. Then click the body copy, and drag the “Size (pt)” slider to 9. Do the words still hold together?",
+        tip: "If you see holes or dark spots, look at the spacing of those letters first. “Whole page” at the bottom brings the whole page back.",
       },
       {
         text: "Under “Colors”, click white on black. Do the letters look bolder now?",
         tip: "That is normal: light shapes seem to grow on a dark background. Press X to swap the colors and compare.",
       },
       {
-        text: "Click the title, and type the name of your font.",
+        text: "Under “Ready-made layouts”, click Poster. Then double-click the title on the page, and type the name of your font.",
+        tip: "Press Escape when you’re done. Ctrl+Z (⌘Z on a Mac) brings the text page back.",
+      },
+      {
+        text: "Drag the star from the bar at the bottom onto the page, and choose a color for it. Click “Move Backward” until it is behind the large letter.",
+        tip: "Dotted lines show when something is centered, or in line with something else.",
       },
       {
         text: "Click “Save as PDF…”, and print the page at 100%. Paper shows things that a screen hides.",

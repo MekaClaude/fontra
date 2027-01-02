@@ -150,8 +150,13 @@ class RemoteClientProxy:
     def __init__(self, connection):
         self._connection = connection
 
-    async def messageFromServer(self, headline, message):
-        return await self._connection.callMethod("messageFromServer", headline, message)
+    async def messageFromServer(self, headline, message, translation=None):
+        """`translation` is for clients that know our texts:
+        `{"headline": key, "message": [[key, *arguments], ...]}`
+        """
+        return await self._connection.callMethod(
+            "messageFromServer", headline, message, translation
+        )
 
     async def externalChange(self, change, isLiveChange):
         return await self._connection.callMethod("externalChange", change, isLiveChange)

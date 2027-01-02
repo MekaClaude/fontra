@@ -36,6 +36,7 @@ import { constrainHorVerDiag, EditBehaviorFactory } from "./edit-behavior.js";
 import { BaseTool, getStepDirection, shouldInitiateDrag } from "./edit-tools-base.js";
 import { handlesEqual } from "./edit-tools-pen.js";
 import { getTextFrameLabelAtPoint, getTextFrameMenuItems } from "./edit-tools-text.js";
+import { startSymmetricDrag } from "./live-symmetry.js";
 import { getPinPoint } from "./selection-transformations.js";
 import { equalGlyphSelection } from "./scene-controller.js";
 import { getSnapping } from "./snapping.js";
@@ -235,7 +236,7 @@ export class PointerTool extends BaseTool {
           await textFrames.handleDrag(eventStream, initialEvent, activeId);
         }
       } else {
-      eventStream.done();
+        eventStream.done();
       }
       return;
     }
@@ -426,6 +427,7 @@ export class PointerTool extends BaseTool {
           shouldConnect: false,
           behaviorFactory,
           editBehavior: behaviorFactory.getBehavior(behaviorName),
+          symmetry: startSymmetricDrag(layerGlyph.path, sceneController.selection),
         };
       });
 
@@ -469,8 +471,15 @@ export class PointerTool extends BaseTool {
 
         const deepEditChanges = [];
         for (const layer of layerInfo) {
-          const editChange = layer.editBehavior.makeChangeForDelta(delta);
+          let editChange = layer.editBehavior.makeChangeForDelta(
+            layer.symmetry?.constrainDelta(delta) ?? delta
+          );
           applyChange(layer.layerGlyph, editChange);
+          if (layer.symmetry) {
+            const mirrorChange = layer.symmetry.getChange(layer.layerGlyph.path);
+            applyChange(layer.layerGlyph, mirrorChange);
+            editChange = consolidateChanges([editChange, mirrorChange]);
+          }
           deepEditChanges.push(consolidateChanges(editChange, layer.changePath));
           layer.shouldConnect = layer.connectDetector.shouldConnect(
             layer.isPrimaryLayer
@@ -486,7 +495,12 @@ export class PointerTool extends BaseTool {
         editChange,
         consolidateChanges(
           layerInfo.map((layer) =>
-            consolidateChanges(layer.editBehavior.rollbackChange, layer.changePath)
+            consolidateChanges(
+              layer.symmetry
+                ? [layer.editBehavior.rollbackChange, layer.symmetry.rollbackChange]
+                : layer.editBehavior.rollbackChange,
+              layer.changePath
+            )
           )
         )
       );
@@ -766,9 +780,9 @@ export class PointerTool extends BaseTool {
     const resizeHandles = getTransformHandles(bounds, handleMargin + handleSize / 2);
     const rotationHandles = rotation
       ? getTransformHandles(
-        bounds,
-        handleMargin + (handleSize * rotationHandleSizeFactor) / 2 + handleSize / 2
-      )
+          bounds,
+          handleMargin + (handleSize * rotationHandleSizeFactor) / 2 + handleSize / 2
+        )
       : {};
     for (const [handleName, handle] of Object.entries(resizeHandles)) {
       const inCircle = pointInCircleHandle(point, handle, handleSize);

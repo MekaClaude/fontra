@@ -1,4 +1,13 @@
+import { translate } from "@fontra/core/localization.js";
+import { ObservableController } from "@fontra/core/observable-object.ts";
 import * as rectangle from "@fontra/core/rectangle.ts";
+import {
+  SHAPE_KINDS,
+  SHAPE_PRESETS,
+  makeShapeContours,
+  normalizeShape,
+  isUnusedSetting,
+} from "@fontra/core/smart-shapes.js";
 import { commandKeyProperty, range } from "@fontra/core/utils.ts";
 import { VarPackedPath, packContour } from "@fontra/core/var-path.js";
 import { BaseTool, shouldInitiateDrag } from "./edit-tools-base.js";
@@ -11,7 +20,7 @@ import { translateText } from "@fontra/core/translate-text.js";
 
 export class ShapeTool {
   identifier = "shape-tool";
-  subTools = [ShapeToolRect, ShapeToolEllipse];
+  subTools = [ShapeToolRect, ShapeToolEllipse, ShapeToolSmart];
 }
 
 export class ShapeToolRect extends BaseTool {
@@ -137,7 +146,7 @@ export class ShapeToolRect extends BaseTool {
     return path.drawToPath2d(path2d);
   }
 
-  drawShapeVarPackedPath(mouseRect, event) {
+  getShapeBox(mouseRect, event) {
     let x = mouseRect.xMin;
     let y = mouseRect.yMin;
     let width = mouseRect.xMax - mouseRect.xMin;
@@ -157,7 +166,11 @@ export class ShapeToolRect extends BaseTool {
       width *= 2;
       height *= 2;
     }
+    return { x, y, width, height };
+  }
 
+  drawShapeVarPackedPath(mouseRect, event) {
+    const { x, y, width, height } = this.getShapeBox(mouseRect, event);
     const varPackedPath = VarPackedPath.fromUnpackedContours(
       this.getUnpackedContours(x, y, width, height)
     );
@@ -220,6 +233,65 @@ export class ShapeToolEllipse extends ShapeToolRect {
     let cy = y + height / 2;
     let shape = getUnpackedContoursEllipse(cx, cy, width / 2, height / 2);
     return [this.reversePackedContour(shape[0])];
+  }
+}
+
+// Draws what is chosen in the Smart Shapes panel. See @fontra/core/smart-shapes.js
+export class ShapeToolSmart extends ShapeToolRect {
+  iconPath = "/images/tool-smart-shape.svg";
+  identifier = "shape-tool-smart";
+  shapeNames = ["smart shape", "smart shape"];
+
+  constructor(editor) {
+    super(editor);
+    this.settingsController = new ObservableController({ shape: SHAPE_PRESETS.circle });
+    this.settingsController.synchronizeWithLocalStorage("fontra-smart-shape-", true);
+  }
+
+  get settings() {
+    return normalizeShape(this.settingsController.model.shape);
+  }
+
+  updateSettings(changes) {
+    this.settingsController.model.shape = normalizeShape({
+      ...this.settings,
+      ...changes,
+    });
+  }
+
+  drawShapeVarPackedPath(mouseRect, event) {
+    const { x, y, width, height } = this.getShapeBox(mouseRect, event);
+    const box = {
+      xMin: Math.min(x, x + width),
+      yMin: Math.min(y, y + height),
+      xMax: Math.max(x, x + width),
+      yMax: Math.max(y, y + height),
+    };
+    return box.xMax - box.xMin < 2 || box.yMax - box.yMin < 2
+      ? new VarPackedPath()
+      : VarPackedPath.fromUnpackedContours(makeShapeContours(this.settings, box));
+  }
+
+  async addShapePath(path, event) {
+    if (path.numContours) {
+      await super.addShapePath(path, event);
+    }
+  }
+
+  /** For the tool options bar, see tool-options.js */
+  getToolOptions() {
+    const panel = this.editor.getSidebarPanel("smart-shapes");
+    const shape = panel?.getSelectedShapes()[0]?.shape ?? this.settings;
+    return Object.entries(SHAPE_KINDS[shape.kind])
+      .filter(([name]) => !isUnusedSetting(name, shape))
+      .map(([name, { min, max }]) => ({
+        type: "number",
+        title: translate(`sidebar.smart-shapes.${name}`),
+        value: shape[name],
+        min,
+        max,
+        onChange: (value) => panel?.change({ [name]: value }),
+      }));
   }
 }
 

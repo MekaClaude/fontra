@@ -36,10 +36,7 @@ import {
   removeTinySegments,
   reverseContour,
 } from "@fontra/core/outline-checks.js";
-import {
-  matchContourOrder,
-  matchStartPoints,
-} from "@fontra/core/compatibility.js";
+import { matchContourOrder, matchStartPoints } from "@fontra/core/compatibility.js";
 import {
   canConvertCurveType,
   convertCurveType,
@@ -180,7 +177,10 @@ import GlyphSearchPanel from "./panel-glyph-search.js";
 import ReferenceFontPanel from "./panel-reference-font.js";
 import RelatedGlyphsPanel from "./panel-related-glyphs.js";
 import ProAdvicePanel from "./panel-pro-advice.js";
+import CurveHarmonizerPanel from "./panel-curve-harmonizer.js";
 import ShapeCoachPanel from "./panel-shape-coach.js";
+import ShapeEffectsPanel from "./panel-shape-effects.js";
+import SmartShapesPanel from "./panel-smart-shapes.js";
 import SpeedPunkPanel from "./panel-speedpunk.js";
 import SelectionInfoPanel from "./panel-selection-info.js";
 import TextEntryPanel from "./panel-text-entry.js";
@@ -1698,6 +1698,9 @@ export class EditorController extends ViewController {
     this.addSidebarPanel(new SpeedPunkPanel(this), "right");
     this.addSidebarPanel(new BrushPanel(this), "right");
     this.addSidebarPanel(new StrokePanel(this), "right");
+    this.addSidebarPanel(new SmartShapesPanel(this), "right");
+    this.addSidebarPanel(new CurveHarmonizerPanel(this), "right");
+    this.addSidebarPanel(new ShapeEffectsPanel(this), "right");
     this.addSidebarPanel(new FeatureCodePanel(this), "right");
     this._addingCorePanels = false;
 

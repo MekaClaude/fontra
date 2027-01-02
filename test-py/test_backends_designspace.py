@@ -1819,6 +1819,7 @@ def unpackSources(sources):
 
 async def test_contourStrokes_roundTrip(writableTestFont):
     stroke = {"weight": 72, "cap": "round", "join": "miter"}
+    shape = {"version": 1, "kind": "stem", "stem": 90, "size": [90, 700]}
     glyphMap = await writableTestFont.getGlyphMap()
     glyph = await writableTestFont.getGlyph("A")
     originalData = readGLIFData("A", writableTestFont.ufoLayers)
@@ -1836,6 +1837,15 @@ async def test_contourStrokes_roundTrip(writableTestFont):
                     ],
                     "isClosed": False,
                 },
+                {
+                    "points": [
+                        {"x": 0, "y": 0, "attrs": {"fontra.shape": shape}},
+                        {"x": 90, "y": 0},
+                        {"x": 90, "y": 700},
+                        {"x": 0, "y": 700},
+                    ],
+                    "isClosed": True,
+                },
             ]
         )
         path.appendPath(line)
@@ -1846,11 +1856,11 @@ async def test_contourStrokes_roundTrip(writableTestFont):
     for layerName, layer in glyph.layers.items():
         before = layer.glyph.path.unpackedContours()
         after = glyph2.layers[layerName].glyph.path.unpackedContours()
-        assert after == before[:-2] + before[-1:]
+        assert after == before[:-3] + before[-2:]
 
     # Without the lines, the files are what they were
     for path in paths:
-        path.deleteContour(-1)
-        path.deleteContour(-1)
+        for _ in range(3):
+            path.deleteContour(-1)
     await writableTestFont.putGlyph("A", glyph, glyphMap["A"])
     assert readGLIFData("A", writableTestFont.ufoLayers) == originalData

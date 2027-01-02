@@ -25,6 +25,7 @@ from .projectfolder import (
 from .protocols import ReadBackgroundImage, WritableFontBackend, WriteBackgroundImage
 from .versions import FontVersions, VersionsError
 from .workers import runInWorker
+from .writeerrors import WriteErrorDescription, describeWriteError
 
 if TYPE_CHECKING:
     from .fonthandler import FontHandler
@@ -44,6 +45,9 @@ class FontVersionHandler:
         self.isAutomatic = False  # Until a client asks for it
         self._lastVersionTime: float | None = None
         self._hasEdits = False
+        # The user is told once that automatic versions fail, until one is saved again
+        self._automaticError: WriteErrorDescription | None = None
+        self._isAutomaticErrorReported = False
         self._previewBackends: dict[pathlib.Path, Any] = {}
 
     @classmethod
@@ -87,6 +91,18 @@ class FontVersionHandler:
             await runInWorker(self._saveAndThinOut, reason)
         except Exception as e:
             logger.exception("can't save an automatic version: %r", e)
+            self._automaticError = describeWriteError(e, self.versions.fontPath)
+        else:
+            self._automaticError = None
+            self._isAutomaticErrorReported = False
+
+    def takeAutomaticError(self) -> WriteErrorDescription | None:
+        """What to tell the user, or None if there is nothing new"""
+        error, self._automaticError = self._automaticError, None
+        if error is None or self._isAutomaticErrorReported:
+            return None
+        self._isAutomaticErrorReported = True
+        return error
 
     def _saveAndThinOut(self, reason: str) -> None:
         self.versions.save(reason=reason)
@@ -110,7 +126,12 @@ class FontVersionHandler:
             return {"error": str(e), "errorKey": e.key, "errorArguments": e.arguments}
         except OSError as e:
             logger.exception("version command failed: %r", e)
-            return {"error": e.strerror or repr(e)}
+            description = describeWriteError(e, self.versions.fontPath)
+            return {
+                "error": str(description),
+                "errorKey": f"write-error.{description.key}",
+                "errorArguments": description.arguments,
+            }
 
     async def command_setAutomatic(self, isAutomatic: bool) -> None:
         self.isAutomatic = bool(isAutomatic)

@@ -74,6 +74,7 @@ import * as vector from "@fontra/core/vector.js";
 import { dialog, message } from "@fontra/web-components/modal-dialog.js";
 import { getEditingLayerGlyphs, getEditingLayerNames } from "./editing-layers.js";
 import { EditBehaviorFactory } from "./edit-behavior.js";
+import { startSymmetricDrag } from "./live-symmetry.js";
 import { SceneModel } from "./scene-model.js";
 import { TextFrames } from "./text-frames.js";
 
@@ -975,18 +976,27 @@ export class SceneController {
           editBehavior: behaviorFactory.getBehavior(
             event.altKey ? "alternate" : "default"
           ),
+          symmetry: startSymmetricDrag(layerGlyph.path, this.selection),
         };
       });
 
       const editChanges = [];
       const rollbackChanges = [];
-      for (const { layerGlyph, changePath, editBehavior } of layerInfo) {
-        const editChange = editBehavior.makeChangeForDelta(delta);
+      for (const { layerGlyph, changePath, editBehavior, symmetry } of layerInfo) {
+        const editChange = editBehavior.makeChangeForDelta(
+          symmetry?.constrainDelta(delta) ?? delta
+        );
         applyChange(layerGlyph, editChange);
         editChanges.push(consolidateChanges(editChange, changePath));
         rollbackChanges.push(
           consolidateChanges(editBehavior.rollbackChange, changePath)
         );
+        if (symmetry) {
+          const mirrorChange = symmetry.getChange(layerGlyph.path);
+          applyChange(layerGlyph, mirrorChange);
+          editChanges.push(consolidateChanges(mirrorChange, changePath));
+          rollbackChanges.push(consolidateChanges(symmetry.rollbackChange, changePath));
+        }
       }
 
       let changes = ChangeCollector.fromChanges(
@@ -1127,6 +1137,7 @@ export class SceneController {
         actionIdentifier: "action.join-contours",
       },
       { actionIdentifier: "action.convert-stroke-to-shape" },
+      { actionIdentifier: "action.harmonize-curves" },
       { actionIdentifier: "action.break-contour" },
       { actionIdentifier: "action.reverse-contour" },
       { actionIdentifier: "action.set-contour-start" },

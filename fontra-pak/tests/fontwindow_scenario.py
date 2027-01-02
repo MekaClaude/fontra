@@ -575,6 +575,59 @@ def main():
 
         check("opens a copy of the font", duplicates)
 
+        def closesWhileSaving():
+            """Close a tab while its Save dialog asks about replacing a file"""
+            from PyQt6.QtWidgets import QFileDialog, QMessageBox
+
+            count = len(views)
+            js(overview, "window.open(location.href)")
+            if not waitFor(lambda: len(views) == count + 1):
+                return "no tab"
+            view = views[-1]
+            waitFor(lambda: js(view, "return !!window.fontOverviewController") is True)
+            existing = resultPath.with_name("existing.txt")
+            existing.write_text("before")
+            pak.applicationSettings.setValue("activeFolder", str(existing.parent))
+            steps = []
+
+            # The dialogs have event loops of their own, so we work with a timer. It
+            # is a new one each time: a timer doesn't go off during its own function.
+            def step():
+                if "answered" in steps:
+                    return
+                QTimer.singleShot(100, step)
+                widgets = QApplication.topLevelWidgets()
+                dialog = next((w for w in widgets if isinstance(w, QFileDialog)), None)
+                boxes = [w for w in widgets if isinstance(w, QMessageBox)]
+                question = next((w for w in boxes if w.isVisible()), None)
+                if not steps and dialog is not None and dialog.isVisible():
+                    steps.append("dialog")
+                    dialog.accept()  # returns when the question is answered
+                elif steps == ["dialog"] and question is not None:
+                    steps.append("question")
+                    view.requestClose()
+                    # Longer than the page gets to close by itself
+                    QTimer.singleShot(5000, lambda: steps.append("waited"))
+                elif steps[-1:] == ["waited"]:
+                    steps.append("answered")
+                    if question is not None:
+                        question.button(QMessageBox.StandardButton.Yes).click()
+
+            step()
+            js(
+                view,
+                """const link = document.createElement("a");
+                link.href = URL.createObjectURL(new Blob(["after"]));
+                link.download = "existing.txt";
+                link.click();""",
+            )
+            waitFor(lambda: "answered" in steps, 15)
+            closed = bool(waitFor(lambda: len(views) == count, 8))
+            expected = ["dialog", "question", "waited", "answered"]
+            return (closed and steps == expected) or [closed, steps]
+
+        check("closes a tab that is asking where to save", closesWhileSaving)
+
         def closes():
             count = len(views)
             tabs.setCurrentWidget(editor)

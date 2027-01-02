@@ -105,17 +105,25 @@ async def test_fontHandler_externalChange(testFontHandler):
         features = await testFontHandler.getFeatures()
         assert "# testing external write" not in features.text
 
-        await asyncio.sleep(0.3)
+        # We should see the "after", because the external change watcher clears
+        # the cache. The changes can be reported late, and one by one.
+        async def seesChanges():
+            _, layer = firstLayerItem(await testFontHandler.getGlyph("A"))
+            fontInfo = await testFontHandler.getFontInfo()
+            features = await testFontHandler.getFeatures()
+            return (
+                layer.glyph.path.coordinates[0] == -100,
+                "License same as MutatorMath" not in fontInfo.copyright,
+                "# testing external write" in features.text,
+            )
 
-        # We should see the "after", because the external change
-        # watcher cleared the cache
-        glyph = await testFontHandler.getGlyph("A")
-        layerName, layer = firstLayerItem(glyph)
-        assert -100 == layer.glyph.path.coordinates[0]
-        fontInfo = await testFontHandler.getFontInfo()
-        assert "License same as MutatorMath" not in fontInfo.copyright
-        features = await testFontHandler.getFeatures()
-        assert "# testing external write" in features.text
+        endTime = asyncio.get_running_loop().time() + 10
+        while (seen := await seesChanges()) != (True, True, True):
+            if asyncio.get_running_loop().time() > endTime:
+                break
+            await asyncio.sleep(0.05)
+
+        assert (True, True, True) == seen
 
 
 @pytest.mark.asyncio

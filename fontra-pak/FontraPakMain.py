@@ -454,6 +454,8 @@ class FontraMainWidget(QMainWindow):
         self.update_ = None
         self.updateDialog = None
         self.updateToInstall = None
+        self.isCheckingForUpdate = False
+        self.isUpdateRequested = False
         self.runningExports = 0
 
         menuBar = self.menuBar()
@@ -718,6 +720,8 @@ class FontraMainWidget(QMainWindow):
             "quit": self.quit,
             "aiAgents": self.showAIAgents,
         }
+        if self.canUpdate:
+            fontWindowManager.setUpdateCommand(self.checkForUpdateNow)
         self.setupNativeFrame()
         self.updateRecentList()
 
@@ -930,7 +934,9 @@ class FontraMainWidget(QMainWindow):
                 markProjectFolder(os.path.dirname(fontPath))
         except Exception as e:
             showMessageDialog(
-                translate("The new font could not be saved"), repr(e), parent=self
+                translate("The new font could not be saved"),
+                explainWriteError(e, fontPath),
+                parent=self,
             )
             return
 
@@ -960,7 +966,11 @@ class FontraMainWidget(QMainWindow):
                 message = moveFontErrors.get(getattr(e, "key", None))
                 showMessageDialog(
                     translate("The font was not moved"),
-                    translate(message, *e.arguments) if message else str(e),
+                    (
+                        translate(message, *e.arguments)
+                        if message
+                        else explainWriteError(e, path)
+                    ),
                     parent=self,
                 )
                 return
@@ -1164,12 +1174,13 @@ class FontraMainWidget(QMainWindow):
                     with open(logFilePath, encoding="utf-8") as logFile:
                         logData = logFile.read()
                         logLines = logData.splitlines()
-                        infoText = (
+                        writeError = readExportWriteError(resultFilePath)
+                        infoText = writeError or (
                             logLines[-1]
                             if logLines
                             else translate("The reason is not clear.")
                         )
-                        if not usePreviousExport:
+                        if not usePreviousExport and not writeError:
                             infoText += "\n\n" + translate(
                                 "If this font could be exported before, turn on “%0” "
                                 "in the preferences and try again.",
@@ -1187,7 +1198,7 @@ class FontraMainWidget(QMainWindow):
                     if result["notes"]:
                         response = showMessageDialog(
                             translate("The font was exported as “%0”", result["name"]),
-                            "\n\n".join(translate(*note) for note in result["notes"]),
+                            formatExportNotes(result["notes"]),
                             icon=QMessageBox.Icon.Information,
                             buttons=QMessageBox.StandardButton.Ok
                             | QMessageBox.StandardButton.Open,
@@ -1267,6 +1278,11 @@ class FontraMainWidget(QMainWindow):
         self.startUpdateCheck(True)
 
     def startUpdateCheck(self, isRequested):
+        # A font tab can ask for it while a regular check is running: show its result
+        self.isUpdateRequested = self.isUpdateRequested or isRequested
+        if self.isCheckingForUpdate:
+            return
+
         def check():
             update = error = None
             try:
@@ -1274,12 +1290,15 @@ class FontraMainWidget(QMainWindow):
             except Exception as e:
                 print("Failed to check for updates:", repr(e))
                 error = e
-            callInMainThread(self.updateCheckFinished, isRequested, update, error)
+            callInMainThread(self.updateCheckFinished, update, error)
 
+        self.isCheckingForUpdate = True
         self.updateAction.setEnabled(False)
         threading.Thread(target=check, daemon=True).start()
 
-    def updateCheckFinished(self, isRequested, update, error):
+    def updateCheckFinished(self, update, error):
+        isRequested = self.isUpdateRequested
+        self.isCheckingForUpdate = self.isUpdateRequested = False
         self.updateAction.setEnabled(True)
         if error is None:
             self.update_ = update
@@ -1602,6 +1621,33 @@ def _fetchLatestReleaseInfo(timeout=None) -> tuple[str, str | None]:
     return latestVersion, assetInfos[0]["browser_download_url"] if assetInfos else None
 
 
+def explainWriteError(error, fontPath):
+    """Which folder it is about, and what to do"""
+    from fontra.core.writeerrors import describeWriteError, writeErrorTexts
+
+    description = describeWriteError(error, fontPath)
+    return translate(writeErrorTexts[description.key], *description.arguments)
+
+
+def readExportWriteError(resultFilePath):
+    """The explanation if the export failed because of a file or folder, or None"""
+    from fontra.core.writeerrors import writeErrorTexts
+
+    try:
+        with open(resultFilePath, encoding="utf-8") as resultFile:
+            key, *arguments = json.load(resultFile)["error"]
+    except (OSError, ValueError, KeyError):
+        return None  # It failed for another reason
+    return translate(writeErrorTexts[key], *arguments)
+
+
+def formatExportNotes(notes):
+    # A note is a text, or a text with its arguments
+    return "\n\n".join(
+        translate(note) if isinstance(note, str) else translate(*note) for note in notes
+    )
+
+
 def exportFontToPath(
     sourcePath,
     destPath,
@@ -1631,6 +1677,14 @@ def exportFontToPath(
         )
         with open(resultFilePath, "w", encoding="utf-8") as resultFile:
             json.dump({"name": resultPath.name, "notes": notes}, resultFile)
+    except OSError as e:
+        from fontra.core.writeerrors import describeWriteError
+
+        # For the message to the user. The log has the details.
+        description = describeWriteError(e, destPath)
+        with open(resultFilePath, "w", encoding="utf-8") as resultFile:
+            json.dump({"error": [description.key, *description.arguments]}, resultFile)
+        raise
     finally:
         logFile.flush()
 
@@ -2006,6 +2060,19 @@ def importFontWindowManager():
     return FontWindowManager
 
 
+def getQtArguments(arguments, platform=sys.platform):
+    # The default font engine of Qt on Windows keeps data of all installed fonts in
+    # memory: 50 to 60 MB with a few thousand fonts. The web pages don't use it.
+    # This is not an environment variable, because other programs would inherit it.
+    if (
+        platform != "win32"
+        or "QT_QPA_PLATFORM" in os.environ
+        or "-platform" in arguments
+    ):
+        return list(arguments)
+    return [*arguments, "-platform", "windows:fontengine=gdi"]
+
+
 def logException(*exceptionInfo):
     # By default, PyQt ends the application if there is an error in a callback. All
     # open fonts are in our window, so it's better to continue.
@@ -2070,7 +2137,7 @@ def main():
     # so we close the parent's one.
     parentWatchRead.close()
 
-    app = FontraApplication(sys.argv)
+    app = FontraApplication(getQtArguments(sys.argv))
     app.setWindowIcon(QIcon(str(resourcePath("icon/FontraIcon.ico"))))
     setLanguage(applicationSettings.value(LANGUAGE_KEY, "en"))
 

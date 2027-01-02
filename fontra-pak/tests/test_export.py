@@ -10,7 +10,7 @@ import time
 from contextlib import aclosing
 
 import pytest
-from FontraPakMain import exportFontToPath
+from FontraPakMain import exportFontToPath, formatExportNotes, readExportWriteError
 from fontTools.pens.boundsPen import BoundsPen
 from fontTools.ttLib import TTFont
 
@@ -72,7 +72,7 @@ def test_export_font_file(tmp_path, sourcePath, extension, usePreviousExport):
     assert os.listdir(destPath.parent) == [destPath.name]
     result = json.loads((sourcePath.parent / "result.json").read_text("utf-8"))
     assert result["name"] == destPath.name
-    assert "italic" in result["notes"][0]
+    assert "italic" in formatExportNotes(result["notes"])
 
 
 async def addStrokes(sourcePath):
@@ -128,6 +128,9 @@ def test_export_variable_ufo(tmp_path, sourcePath, usePreviousExport):
     assert os.listdir(destPath.parent) == ["Test UFO"]
     result = json.loads((sourcePath.parent / "result.json").read_text("utf-8"))
     assert result["name"] == "Test UFO"
+    # The text of a note, and not only its first letter
+    assert all(note in formatExportNotes(result["notes"]) for note in result["notes"])
+    assert "separate steps: a, b." in formatExportNotes([["separate steps: %0.", "a, b"]])
 
 
 def test_failed_export(tmp_path, sourcePath):
@@ -139,6 +142,17 @@ def test_failed_export(tmp_path, sourcePath):
     process.join()
     assert process.exitcode
     assert os.listdir(destPath.parent) == []
+    # Not a problem with a file or folder, so the message shows the end of the log
+    assert readExportWriteError(sourcePath.parent / "result.json") is None
+
+
+def test_export_explains_what_is_wrong_with_the_folder(tmp_path, sourcePath):
+    (tmp_path / "out").write_text("not a folder")
+    process = startExport(sourcePath, tmp_path / "out" / "Test.ufo")
+    process.join()
+    assert process.exitcode
+    explanation = readExportWriteError(sourcePath.parent / "result.json")
+    assert f"in the folder “{tmp_path}”" in explanation
 
 
 def test_cancelled_export(tmp_path, sourcePath):
