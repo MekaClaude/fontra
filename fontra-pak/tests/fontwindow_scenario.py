@@ -1,5 +1,6 @@
 """See test_fontwindow.py. Usage: fontwindow_scenario.py FONT RESULT_JSON"""
 
+import faulthandler
 import json
 import multiprocessing
 import pathlib
@@ -10,6 +11,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 
 def main():
+    faulthandler.dump_traceback_later(110)  # shows where it hangs
     fontPath, resultPath = [pathlib.Path(arg) for arg in sys.argv[1:3]]
 
     from PyQt6.QtCore import QEventLoop, QPoint, QSettings, QStandardPaths, Qt, QTimer

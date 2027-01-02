@@ -94,6 +94,8 @@ for moduleName in [
     "cffsubr",
     "openstep_plist",
     "glyphsLib.data",
+    # Since 26.2 it loads some of its parts by name, where PyInstaller doesn't see them
+    "attrs",
 ]:
     moduleDatas, moduleBinaries, moduleImports = collect_all(moduleName)
     datas += moduleDatas

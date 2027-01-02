@@ -32,23 +32,31 @@ def results(tmp_path_factory):
     fontPath = tmpPath / "Test.fontra"
     shutil.copytree(testFont, fontPath)
     resultPath = tmpPath / "result.json"
-    process = subprocess.run(
-        [
-            sys.executable,
-            pathlib.Path(__file__).parent / "fontwindow_scenario.py",
-            fontPath,
-            resultPath,
-        ],
-        env=os.environ
-        | {
-            "QT_QPA_PLATFORM": "offscreen",
-            "QTWEBENGINE_CHROMIUM_FLAGS": "--disable-gpu",
-        },
-        capture_output=True,
-        encoding="utf-8",
-        errors="replace",
-        timeout=120,
-    )
+    try:
+        process = subprocess.run(
+            [
+                sys.executable,
+                pathlib.Path(__file__).parent / "fontwindow_scenario.py",
+                fontPath,
+                resultPath,
+            ],
+            env=os.environ
+            | {
+                "QT_QPA_PLATFORM": "offscreen",
+                "QTWEBENGINE_CHROMIUM_FLAGS": "--disable-gpu",
+            },
+            capture_output=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=120,
+        )
+    except subprocess.TimeoutExpired as error:
+        # Say where it stopped, as that is cut off in the message of the exception
+        output = [
+            text.decode(errors="replace") if isinstance(text, bytes) else text or ""
+            for text in (error.stdout, error.stderr)
+        ]
+        pytest.fail(f"no end after 120 seconds:\n{output[0]}\n{output[1][-4000:]}")
     print(process.stdout)
     print(process.stderr)
     assert resultPath.exists(), "the scenario didn't finish"
